@@ -1,0 +1,35 @@
+# The entry `inv` has the key `scenarios` with an empty list. An entry of `composites` has no
+# `scenarios` key, so rule `entries` (spec/meta/semantics.yaml) refuses the key whatever it holds,
+# at `composites[0].scenarios`. Without the key the entry would be admitted: it is named `inv`,
+# no atom's, and the top composite reaches it.
+format: gatter/1
+composites:
+  - name: inv
+    summary: One not gate, with an empty list of scenarios.
+    inputs:
+      - {name: x, type: bool}
+    outputs:
+      - {name: y, type: bool}
+    instances:
+      - {name: g, kind: not, params: {t: bool}}
+    connections:
+      - {from: x, to: g.a}
+      - {from: g.z, to: y}
+    scenarios: []
+
+composite:
+  name: top
+  summary: Uses inv.
+  inputs:
+    - {name: x, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: n, kind: inv}
+  connections:
+    - {from: x, to: n.x}
+    - {from: n.y, to: y}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composites[0].scenarios

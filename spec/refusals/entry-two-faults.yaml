@@ -1,0 +1,49 @@
+# Two faults meet in one entry. The entry is named `and`, the name of an atom (check 3 of rule
+# `entries`, spec/meta/semantics.yaml), and it has an empty `properties` key (check 2). Check 2
+# comes first, so the refusal is at `composites[0].properties`, not at `composites[0]`. The top
+# composite does not reach the entry either (check 6, later still), and the second entry,
+# `spare`, is named after the top composite (check 5): the entries are held in declaration order,
+# so the first entry's first fault ends the reading.
+format: gatter/1
+composites:
+  - name: and
+    summary: One not gate, named after an atom and with an empty list of properties.
+    inputs:
+      - {name: x, type: bool}
+    outputs:
+      - {name: y, type: bool}
+    instances:
+      - {name: g, kind: not, params: {t: bool}}
+    connections:
+      - {from: x, to: g.a}
+      - {from: g.z, to: y}
+    properties: []
+
+  - name: top
+    summary: Named after the top composite.
+    inputs:
+      - {name: x, type: bool}
+    outputs:
+      - {name: y, type: bool}
+    instances:
+      - {name: g, kind: not, params: {t: bool}}
+    connections:
+      - {from: x, to: g.a}
+      - {from: g.z, to: y}
+
+composite:
+  name: top
+  summary: Uses neither entry.
+  inputs:
+    - {name: x, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: g, kind: not, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: g.z, to: y}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composites[0].properties

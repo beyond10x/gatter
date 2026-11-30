@@ -137,6 +137,7 @@ types:
       - NonFiniteType
       - ExplorationTooLarge
       - SearchTooLarge
+      - CircuitTooLarge
 
   - name: gatter.kernel.ScenarioFailure
     kind: struct
@@ -424,7 +425,7 @@ entities:
 
   - name: gatter.kernel.Composite
     naming:
-      summary: Instances, connections and exposed ports (design § 3.6); `document.composite` of a `gatter/1` composite. Its exposed ports are its `inputs` and `outputs`; its scenarios hold it like an atom's hold the atom. A composite of a document's `composites` is a kind its later composites and the top composite instantiate; composites nest without limit.
+      summary: Instances, connections and exposed ports (design § 3.6); `document.composite` of a `gatter/1` composite. Its exposed ports are its `inputs` and `outputs`; its scenarios hold it like an atom's hold the atom. A composite of a document's `composites` is a kind its later composites and the top composite instantiate; composites nest to any depth, and the flattened circuit has at most `flatten_limit` atom instances (`spec/meta/constants.yaml`).
     identity:
       name: composite_id
       type: gatter.kernel.CompositeId

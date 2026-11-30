@@ -16,8 +16,8 @@ meta:
     - word: MalformedDocument
       commands: [check, run, explore, search]
       rule: "spec/meta/documents.yaml"
-      at: The document key at fault.
-      summary: "A key the shapes do not list, a missing required key, a value of the wrong shape, a name twice where it must be unique, a value a port's or state's type does not have, a mutation point whose first value is not the base circuit's, or an entry of `composites` with `scenarios` or `properties`, with the name of an atom, of an earlier entry or of the top composite, or that the top composite does not reach (rule `nest`)."
+      at: "The document key at fault; for an entry of `composites`, `composites[i]`, or `composites[i].scenarios` and `composites[i].properties` for those keys."
+      summary: "A key the shapes do not list, a missing required key, a value of the wrong shape, a name twice where it must be unique, a value a port's or state's type does not have, a mutation point whose first value is not the base circuit's, or an entry of `composites` with a `scenarios` or `properties` key (even an empty one), with the name of an atom, of an earlier entry or of the top composite, or that the top composite does not reach (rule `entries`, which fixes the order of these checks)."
     - word: UnknownKind
       commands: [check, run, explore, search]
       rule: "design § 3.5"
@@ -73,3 +73,8 @@ meta:
       rule: "design § 7.3"
       at: "`<composite>`"
       summary: "The product of the points' value counts is over `search_limit`. The kernel multiplies in point order and stops once the running product passes the limit, so the detail states \"more than 4,096\" and the point at which it passed, not the exact product."
+    - word: CircuitTooLarge
+      commands: [check, run, explore, search]
+      rule: "spec/meta/semantics.yaml, rule `flatten`"
+      at: "`<composite>`: the name of the entry, or of the top composite, at which the count first passed the limit; for a search, the top composite."
+      summary: "The flattened circuit has more than `flatten_limit` atom instances. `check` counts per entry bottom-up without flattening and gives the word before every other word of rule `check-order`; a search gives it, before any variant is evaluated, for the first variant whose kind choices would pass the limit. The detail states \"more than 65,536\", not the count, and for a search names the variant's delta."

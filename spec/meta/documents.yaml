@@ -22,12 +22,12 @@ meta:
         - {name: format, of: text, required: true, summary: "Always `gatter/1`, the first key; any other value or none is `UnsupportedFormat`."}
         - {name: kind, of: kind, required: false, summary: "A kind declaration. Exactly one of `kind`, `composite`, `meta`."}
         - {name: composite, of: composite, required: false, summary: "A composite: the top composite, the one `check`, `run`, `explore` and `search` are given."}
-        - {name: composites, of: list<composite>, required: false, summary: "Composite documents only: the composites the top composite nests, each a kind that the top composite and every later entry may instantiate by its name (rule `nest`). Default `[]`. An entry has no `scenarios` and no `properties`; its name is no atom's, no earlier entry's and not the top composite's; every entry is instantiated by the top composite or by an entry the top composite reaches. Else `MalformedDocument` at `composites[i]`."}
+        - {name: composites, of: list<composite>, required: false, summary: "Composite documents only: the composites the top composite nests, each a kind that the top composite and every later entry may instantiate by its name (rule `nest`). Default `[]`. An entry has no `scenarios` key and no `properties` key, not even an empty list; its name is no atom's, no earlier entry's and not the top composite's; the top composite reaches every entry. Else `MalformedDocument` at `composites[i].scenarios`, `composites[i].properties` or `composites[i]`, the first fault in the order of rule `entries`, which also says what reaching is."}
         - {name: meta, of: meta, required: false, summary: "A part of the meta-spec."}
         - {name: check, of: check, required: false, summary: "Composite documents only: what `check` gives."}
         - {name: explore, of: explore, required: false, summary: "Composite documents only: the exploration and what it gives."}
         - {name: search, of: search, required: false, summary: "Composite documents only: the search and what it gives."}
-        - {name: refuse, of: refusal, required: false, summary: "Composite documents only: the refusal a command must give; such a document carries no `expect`."}
+        - {name: refuse, of: refusal, required: false, summary: "Composite documents only: the refusal a command must give; such a document carries no `expect`. A refusal document the reader itself refuses (`MalformedDocument`) still names that refusal here, with `command: check`, and the tests read this key without the rest of the document."}
 
     - name: name
       summary: "A name of a kind, composite, port, parameter, instance, scenario, property, point, state, enum variant, record field or parameter word: a lower-case letter, then lower-case letters, digits, `_` and `-`. A port is never named `state`; an enum variant is never named `absent`."
@@ -56,7 +56,7 @@ meta:
       fields: []
 
     - name: path
-      summary: "An instance path (design § 3.6, rule `nest`): the top composite's name, then `/<instance>` per level of nesting, each an instance of the composite above it, then `.<port>` when it names a port: `<composite>`, `<composite>.<port>`, `<composite>/<instance>`, `<composite>/<instance>.<port>`, `<composite>/<instance>/<instance>.<port>`, and so on. A reader refusal names the document key at fault instead (`format`, `composite.instances[2].kind`, `composites[1]`)."
+      summary: "An instance path (design § 3.6, rule `nest`): the top composite's name, then `/<instance>` per level of nesting, each an instance of the composite above it, then `.<port>` when it names a port: `<composite>`, `<composite>.<port>`, `<composite>/<instance>`, `<composite>/<instance>.<port>`, `<composite>/<instance>/<instance>.<port>`, and so on. A reader refusal names the document key at fault instead (`format`, `composite.instances[2].kind`, `composites[1]`, `composites[1].scenarios`)."
       fields: []
 
     - name: kind
@@ -147,8 +147,8 @@ meta:
         - {name: outputs, of: list<port>, required: true, summary: "Exposed output ports."}
         - {name: instances, of: list<instance>, required: true, summary: "In declaration order, which decides the order of states and of refusals."}
         - {name: connections, of: list<connection>, required: true, summary: "Wires."}
-        - {name: scenarios, of: list<composite-scenario>, required: false, summary: "Default `[]`."}
-        - {name: properties, of: list<property>, required: false, summary: "Default `[]`."}
+        - {name: scenarios, of: list<composite-scenario>, required: false, summary: "Default `[]`. The top composite's only: the key on an entry of `composites` is refused, empty or not (rule `entries`)."}
+        - {name: properties, of: list<property>, required: false, summary: "Default `[]`. The top composite's only: the key on an entry of `composites` is refused, empty or not (rule `entries`)."}
 
     - name: instance
       summary: One use of a kind.
@@ -234,7 +234,7 @@ meta:
         - {name: name, of: name, required: true, summary: "Unique in the search."}
         - {name: point, of: word<point>, required: true, summary: "`kind` or `source`."}
         - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`) of the top composite; a point never reaches into a nested composite; no two points of one search name the same place (rule `search`)."}
-        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports as the base instance's kind, or endpoints of outputs (`source`); the first is the base circuit's. Other values are refused up front (rule `search`)."}
+        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports as the base instance's kind, or endpoints of outputs (`source`); the first is the base circuit's. A name that is an entry of `composites` reaches that entry (rule `entries`). Other values are refused up front (rule `search`)."}
 
     - name: search-expect
       summary: The result of `search`.

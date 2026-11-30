@@ -188,7 +188,8 @@ meta:
       text: >-
         Composites nest (design § 3.6) within one document, by name (decided here: a document
         holds every composite it uses, so the kernel reads no other file). The entries of
-        `composites` are kinds: an entry may instantiate atoms and the entries before it, the
+        `composites` are kinds, which the reader holds to rule `entries` and `check` to rule
+        `flatten`: an entry may instantiate atoms and the entries before it, the
         top composite atoms and every entry, so no composite contains itself, and an instance
         that names a later entry or an unknown name is `UnknownKind`. The ports of an instance
         of a composite are that composite's exposed ports, of their types; the instance has no
@@ -208,9 +209,44 @@ meta:
         followed at once by the instances inside it in this same order; it orders states,
         `next`, obligations and the ports of rule `explore`.
 
+    - name: entries
+      text: >-
+        The reader's checks on the entries of `composites` (decided here: the design leaves them
+        open). They run after the shape of the whole document is read (a value of the wrong
+        shape is refused at its own key first), and then entry by entry in declaration order; of
+        one entry they run in this order, and the first fault is the refusal of the document, a
+        `MalformedDocument` at the path named: (1) a `scenarios` key, at `composites[i].scenarios`;
+        (2) a `properties` key, at `composites[i].properties`; (3) a name that is an atom's;
+        (4) a name equal to an earlier entry's; (5) a name equal to the top composite's; (6) an
+        entry that is not reached; (3) to (6) at `composites[i]`. A key counts by being written:
+        `scenarios: []` is refused like a list with scenarios in it, so that a key an entry may
+        not have is refused whatever it holds. The top composite reaches an entry when an
+        instance of the top composite names it, when a value of a `kind` point of the document's
+        `search` names it, or when an instance of an entry that the top composite reaches names
+        it; names are taken as written, so a value that rule `search` later refuses still
+        reaches, and an instance of an entry that no one reaches reaches nothing. An entry that
+        no instance and no `kind` point value names, directly or through reached entries, is not
+        reached.
+
+    - name: flatten
+      text: >-
+        The flattened circuit of a composite has one atom instance for every atom instance at
+        every depth (rule `tick`). Its size is that number, counted without flattening
+        (decided here: the design says composites nest without limit and a circuit that doubles
+        per level is too large to hold): for each entry of `composites` in declaration order,
+        then the top composite, the size is the sum over its instances of the size of the
+        instance's kind: 1 for an atom, the entry's size for an entry (the top composite may name
+        any entry, an entry only earlier ones), and 0 for any other name, which rule
+        `check-order` refuses as `UnknownKind`. The size of a circuit passes the constant
+        `flatten_limit` when it is more than that many; exactly `flatten_limit` is admitted. The
+        first composite in the counting order whose size passes it is refused as
+        `CircuitTooLarge` at its own name (an entry's name, or the top composite's; no instance
+        path), the detail naming it and stating "more than 65,536", not the size. A search also
+        holds each variant to the limit (rule `search`).
+
     - name: check-order
       text: >-
-        `check` gives the first refusal in this order of words: `UnknownKind`,
+        `check` gives the first refusal in this order of words: `CircuitTooLarge`, `UnknownKind`,
         `InvalidParameter`, `UnknownInstance`, `UnknownPort`, `UnmergedFanIn`, `UndrivenInput`,
         `TypeMismatch`, `CombinationalLoop`. Within one word: instances in declaration order,
         then connections in declaration order; for `UnmergedFanIn` and `UndrivenInput`,
@@ -220,7 +256,10 @@ meta:
         declaration order, is checked the same way at `P/<instance>`, and the first refusal ends
         the check; then the other words over the composite itself. A fault inside a nested
         composite is therefore named at its full path through the first instance, in this
-        order, that reaches it. A composite with no refusal is admitted with its obligations.
+        order, that reaches it. `CircuitTooLarge` is decided first, by the count of rule
+        `flatten` over the whole document, before any composite is checked per instance: a
+        circuit that doubles per level costs one count per entry and no walk of its instances.
+        A composite with no refusal is admitted with its obligations.
 
     - name: scenario
       text: >-
@@ -268,14 +307,20 @@ meta:
         earlier one (two `kind` points at one instance, or two `source` points at one input) is
         `MalformedDocument` at `search.points[j]`, j the later point; a value of a `kind` point
         that is not a kind with the same ports as the base instance's kind (design § 7.2, a
-        compatible contract; an unknown kind included; an entry of `composites` is a kind) is
-        `MalformedDocument` at `search.points[i].values[j]`. A point names an instance or an
+        compatible contract; an unknown kind included; an entry of `composites` is a kind, and a value that names one reaches it, rule
+        `entries`) is `MalformedDocument` at `search.points[i].values[j]`. A point names an instance or an
         instance input of the top composite, never one inside a nested composite. A kind point
         therefore never makes a row stillborn. It then
         multiplies the points' value counts in point order and refuses as `SearchTooLarge` once
         the running product passes `search_limit`, naming in the detail "more than 4,096" and
         the point at which it passed, before any variant is evaluated; within the limit the
-        product is stated first. When `require` is not empty, the input combinations of the
+        product is stated first. It then sizes every variant by rule `flatten` without building
+        it: the size of the base circuit with, for each `kind` point, the size of the instance's
+        kind replaced by the size of the point's value, an atom being 1 and an entry its size.
+        The first variant, in the order of the variants below, whose size passes `flatten_limit`
+        refuses the whole search as `CircuitTooLarge` at `<composite>`, the detail naming that
+        variant's delta and stating "more than 65,536", before any variant is evaluated. When
+        `require` is not empty, the input combinations of the
         base are held to `explore_input_limit` before any variant is evaluated, and a variant's
         exploration that passes `explore_state_limit` refuses the whole search as
         `ExplorationTooLarge`, naming that variant's delta. The variants are every combination

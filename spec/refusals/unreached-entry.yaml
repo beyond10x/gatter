@@ -1,0 +1,47 @@
+# The second entry, `spare`, is named by no instance of the top composite, by no instance of an
+# entry the top composite reaches and by no value of a `kind` point (there is no search): rule
+# `entries` (spec/meta/semantics.yaml) refuses it at its path, `composites[1]`. The first entry,
+# `inv`, is reached by the instance `n`. Compare spec/examples/kind-point-entry.yaml, where an
+# entry named only as a kind point's value is admitted.
+format: gatter/1
+composites:
+  - name: inv
+    summary: One not gate.
+    inputs:
+      - {name: x, type: bool}
+    outputs:
+      - {name: y, type: bool}
+    instances:
+      - {name: g, kind: not, params: {t: bool}}
+    connections:
+      - {from: x, to: g.a}
+      - {from: g.z, to: y}
+
+  - name: spare
+    summary: Another not gate that nothing uses.
+    inputs:
+      - {name: x, type: bool}
+    outputs:
+      - {name: y, type: bool}
+    instances:
+      - {name: g, kind: not, params: {t: bool}}
+    connections:
+      - {from: x, to: g.a}
+      - {from: g.z, to: y}
+
+composite:
+  name: top
+  summary: Uses inv and not spare.
+  inputs:
+    - {name: x, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: n, kind: inv}
+  connections:
+    - {from: x, to: n.x}
+    - {from: n.y, to: y}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composites[1]

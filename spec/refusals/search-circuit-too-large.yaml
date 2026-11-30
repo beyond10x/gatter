@@ -1,0 +1,151 @@
+# A search whose variant passes flatten_limit = 65,536 atom instances (spec/meta/constants.yaml).
+# The base circuit is admitted: `g` is a d00, one atom instance, and `extra` one more, 2 in all.
+# The kind point `k` may give `g` the entry d16, which has 2^16 = 65,536 atom instances; the
+# variant then has 65,536 + 1 = 65,537. Rule `search` (spec/meta/semantics.yaml) sizes the
+# variants after the product check (2, within search_limit) and before any is evaluated, and
+# refuses the search as CircuitTooLarge at the top composite, naming the delta `k = d16` and
+# stating "more than 65,536". The entries d01 to d15 are reached through d16, d00 by `g`.
+format: gatter/1
+composites:
+  - name: d00
+    summary: One not gate.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: n, kind: not, params: {t: bool}}]
+    connections: [{from: x, to: n.a}, {from: n.z, to: y}]
+
+  - name: d01
+    summary: Two d00 in a row, so 2 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d00}, {name: b, kind: d00}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d02
+    summary: Two d01 in a row, so 4 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d01}, {name: b, kind: d01}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d03
+    summary: Two d02 in a row, so 8 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d02}, {name: b, kind: d02}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d04
+    summary: Two d03 in a row, so 16 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d03}, {name: b, kind: d03}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d05
+    summary: Two d04 in a row, so 32 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d04}, {name: b, kind: d04}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d06
+    summary: Two d05 in a row, so 64 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d05}, {name: b, kind: d05}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d07
+    summary: Two d06 in a row, so 128 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d06}, {name: b, kind: d06}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d08
+    summary: Two d07 in a row, so 256 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d07}, {name: b, kind: d07}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d09
+    summary: Two d08 in a row, so 512 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d08}, {name: b, kind: d08}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d10
+    summary: Two d09 in a row, so 1024 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d09}, {name: b, kind: d09}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d11
+    summary: Two d10 in a row, so 2048 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d10}, {name: b, kind: d10}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d12
+    summary: Two d11 in a row, so 4096 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d11}, {name: b, kind: d11}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d13
+    summary: Two d12 in a row, so 8192 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d12}, {name: b, kind: d12}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d14
+    summary: Two d13 in a row, so 16384 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d13}, {name: b, kind: d13}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d15
+    summary: Two d14 in a row, so 32768 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d14}, {name: b, kind: d14}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+  - name: d16
+    summary: Two d15 in a row, so 65536 atom instances.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: y, type: bool}]
+    instances: [{name: a, kind: d15}, {name: b, kind: d15}]
+    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]
+
+composite:
+  name: swap
+  summary: One chain entry and one gate; the search may swap the entry for a far larger one.
+  inputs:
+    - {name: x, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: g, kind: d00}
+    - {name: extra, kind: not, params: {t: bool}}
+  connections:
+    - {from: x, to: g.x}
+    - {from: g.y, to: extra.a}
+    - {from: extra.z, to: y}
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {name: k, point: kind, at: g, values: [d00, d16]}
+refuse:
+  command: search
+  word: CircuitTooLarge
+  at: swap
