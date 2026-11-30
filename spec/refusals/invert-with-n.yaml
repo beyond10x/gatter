@@ -1,0 +1,19 @@
+# `n` is given for the modes `retry` and `timeout` only (`only_for` of the parameter in
+# spec/atoms/decorator.yaml); an `invert` with an `n` is `InvalidParameter` at the instance.
+format: gatter/1
+composite:
+  name: flip
+  summary: An invert that was given a count.
+  inputs:
+    - {name: child, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: dec, kind: decorator, params: {mode: invert, n: 2}}
+  connections:
+    - {from: child, to: dec.child}
+    - {from: dec.status, to: status}
+refuse:
+  command: check
+  word: InvalidParameter
+  at: flip/dec

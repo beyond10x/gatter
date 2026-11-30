@@ -1,0 +1,80 @@
+format: gatter/1
+kind:
+  name: parallel
+  summary: "Behaviour tree, k of n: `success` when at least k children succeed, `failure` when more than n - k fail, so that k can no longer be reached, else `running`."
+  parameters:
+    - {name: children, sort: names, min: 1, max: 8}
+    - {name: k, sort: count, min: 1, max: 8}
+  inputs:
+    - {each: children, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: two-of-three
+      summary: "k = 2 of 3: one success short of k is `running`, k successes and more succeed; two failures (n - k + 1) fail, one failure does not."
+      params: {children: [a, b, c], k: 2}
+      ticks:
+        - {in: {a: success, b: running, c: running}, out: {status: running}}
+        - {in: {a: success, b: failure, c: running}, out: {status: running}}
+        - {in: {a: success, b: success, c: running}, out: {status: success}}
+        - {in: {a: success, b: running, c: success}, out: {status: success}}
+        - {in: {a: running, b: success, c: success}, out: {status: success}}
+        - {in: {a: success, b: success, c: success}, out: {status: success}}
+        - {in: {a: failure, b: running, c: running}, out: {status: running}}
+        - {in: {a: failure, b: failure, c: running}, out: {status: failure}}
+        - {in: {a: failure, b: failure, c: failure}, out: {status: failure}}
+        - {in: {a: success, b: failure, c: failure}, out: {status: failure}}
+        - {in: {a: running, b: running, c: running}, out: {status: running}}
+    - name: all-must-succeed
+      summary: "k = n = 3: two successes are `running`, three succeed; a single failure already fails (n - k + 1 = 1)."
+      params: {children: [a, b, c], k: 3}
+      ticks:
+        - {in: {a: success, b: success, c: running}, out: {status: running}}
+        - {in: {a: success, b: success, c: success}, out: {status: success}}
+        - {in: {a: success, b: success, c: failure}, out: {status: failure}}
+        - {in: {a: running, b: running, c: running}, out: {status: running}}
+        - {in: {a: failure, b: running, c: running}, out: {status: failure}}
+        - {in: {a: running, b: failure, c: success}, out: {status: failure}}
+    - name: any-one-succeeds
+      summary: "k = 1 of 3: no success is `running` until all three have failed (n - k + 1 = 3); one success succeeds, and more still succeed."
+      params: {children: [a, b, c], k: 1}
+      ticks:
+        - {in: {a: running, b: running, c: failure}, out: {status: running}}
+        - {in: {a: failure, b: failure, c: running}, out: {status: running}}
+        - {in: {a: failure, b: failure, c: failure}, out: {status: failure}}
+        - {in: {a: failure, b: running, c: success}, out: {status: success}}
+        - {in: {a: success, b: success, c: success}, out: {status: success}}
+        - {in: {a: running, b: running, c: running}, out: {status: running}}
+    - name: two-of-four
+      summary: "k = 2 of 4: three failures (n - k + 1) fail, with one success that is k - 1 still not enough to succeed; two successes succeed whatever the rest do."
+      params: {children: [a, b, c, d], k: 2}
+      ticks:
+        - {in: {a: failure, b: failure, c: running, d: running}, out: {status: running}}
+        - {in: {a: failure, b: failure, c: failure, d: running}, out: {status: failure}}
+        - {in: {a: success, b: failure, c: failure, d: failure}, out: {status: failure}}
+        - {in: {a: success, b: failure, c: failure, d: running}, out: {status: running}}
+        - {in: {a: success, b: success, c: failure, d: failure}, out: {status: success}}
+        - {in: {a: success, b: success, c: success, d: running}, out: {status: success}}
+    - name: one-child-passes-through
+      summary: With one child and k = 1 the node gives that child's status.
+      params: {children: [only], k: 1}
+      ticks:
+        - {in: {only: success}, out: {status: success}}
+        - {in: {only: failure}, out: {status: failure}}
+        - {in: {only: running}, out: {status: running}}
+    - name: absent-is-undecided
+      summary: "k = 2 of 3: an absent child counts for neither side; k successes or n - k + 1 failures among the others still decide, else `absent`, also where every other child is `running`."
+      params: {children: [a, b, c], k: 2}
+      ticks:
+        - {in: {a: success, b: success, c: absent}, out: {status: success}}
+        - {in: {a: failure, b: failure, c: absent}, out: {status: failure}}
+        - {in: {a: success, b: absent, c: success}, out: {status: success}}
+        - {in: {a: success, b: absent, c: running}, out: {status: absent}}
+        - {in: {a: success, b: failure, c: absent}, out: {status: absent}}
+        - {in: {a: running, b: running, c: absent}, out: {status: absent}}
+        - {in: {a: absent, b: absent, c: absent}, out: {status: absent}}

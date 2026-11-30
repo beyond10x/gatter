@@ -3,6 +3,8 @@
 //! port that a connection drives unchanged shares its driver's signal; only a connection that
 //! reshapes a record (rule `rule-1`) stays a step of the tick.
 //! Nesting is walked with an explicit stack, so a deep document needs no deep call stack.
+//! Each placement of an atom takes a copy of its checked unit whose fsm table is shared, so
+//! an entry placed many times holds its tables once.
 
 use std::collections::BTreeMap;
 

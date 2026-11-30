@@ -2,7 +2,7 @@
 //! against the base composite, or the refusal of the first that does not fit it.
 
 use gatter_core::{
-    Catalog, Circuit, Composite, KindRef, MutationPoint, Name, ParameterSort, PointKind, Refusal,
+    Catalog, Circuit, Composite, KindRef, MutationPoint, Name, Parameter, PointKind, Refusal,
     RefusalWord,
 };
 
@@ -173,7 +173,7 @@ fn based(
 }
 
 /// Every value of a kind point is a kind of `catalog` with the same input and output ports as
-/// the base instance's kind (design § 7.2), and with parameters of the same names and sorts,
+/// the base instance's kind (design § 7.2), and with parameter declarations identical to its,
 /// so that the base instance's parameters are valid for it (rule `search`).
 fn kinds(
     catalog: &Catalog,
@@ -211,19 +211,14 @@ fn kinds(
     Ok(())
 }
 
-/// The names and sorts of the parameters of the kind named `name`, sorted by name: an atom's
-/// declared ones, none for a composite; `None` for an unknown name.
-fn parameters(catalog: &Catalog, name: &str) -> Option<Vec<(Name, ParameterSort)>> {
-    let mut parameters: Vec<(Name, ParameterSort)> =
-        match catalog.lookup(name, catalog.composites().len())? {
-            KindRef::Atom(kind) => kind
-                .signature
-                .parameters
-                .iter()
-                .map(|parameter| (parameter.name.clone(), parameter.sort))
-                .collect(),
-            KindRef::Composite(..) => Vec::new(),
-        };
-    parameters.sort_by(|left, right| left.0.cmp(&right.0));
+/// The parameter declarations of the kind named `name`, whole (name, sort, `one_of`, `of`,
+/// `words`, `min`, `max` and `only_for`) and sorted by name: an atom's declared ones, none for
+/// a composite; `None` for an unknown name.
+fn parameters<'a>(catalog: &'a Catalog, name: &str) -> Option<Vec<&'a Parameter>> {
+    let mut parameters: Vec<&Parameter> = match catalog.lookup(name, catalog.composites().len())? {
+        KindRef::Atom(kind) => kind.signature.parameters.iter().collect(),
+        KindRef::Composite(..) => Vec::new(),
+    };
+    parameters.sort_by(|left, right| left.name.cmp(&right.name));
     Some(parameters)
 }

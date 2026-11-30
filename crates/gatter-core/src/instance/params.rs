@@ -19,6 +19,7 @@ pub(super) enum Held {
     State(Name),
     Word(Name),
     Names(Vec<Name>),
+    Count(i64),
     Transitions(Vec<Transition>),
     Table(BTreeMap<Value, Value>),
 }
@@ -30,7 +31,7 @@ pub(super) type Resolved = BTreeMap<Name, Held>;
 /// parameter their `of` names, then those that read the instance's ports.
 #[derive(Clone, Copy)]
 pub(super) enum Phase {
-    /// Sorts `type`, `ports`, `states`, `word` and `names`.
+    /// Sorts `type`, `ports`, `states`, `word`, `names` and `count`.
     Free,
     /// Sorts `value` and `state`.
     Dependent,
@@ -48,6 +49,7 @@ impl Phase {
                     | ParameterSort::States
                     | ParameterSort::Word
                     | ParameterSort::Names
+                    | ParameterSort::Count
             ),
             Phase::Dependent => matches!(sort, ParameterSort::Value | ParameterSort::State),
             Phase::Ported => matches!(sort, ParameterSort::Transitions | ParameterSort::Table),
@@ -102,7 +104,8 @@ pub(super) fn read(parameter: &Parameter, node: &Node, held: &Resolved) -> Resul
                 .map(Held::Word)
                 .ok_or_else(|| format!("`{text}` is not one of the parameter's words"))
         }
-        ParameterSort::Names => names(node).map(Held::Names),
+        ParameterSort::Names => names(node, parameter).map(Held::Names),
+        ParameterSort::Count => count(node, parameter).map(Held::Count),
         ParameterSort::Transitions | ParameterSort::Table => {
             Err("this parameter is read after the ports".to_owned())
         }
@@ -135,13 +138,24 @@ fn port_list(node: &Node) -> Result<Vec<Port>, String> {
         .collect()
 }
 
-/// A list of at least one name, no name twice.
-fn names(node: &Node) -> Result<Vec<Name>, String> {
+/// A list of at least the parameter's `min` names (1 when it states none) and at most its
+/// `max`, no name twice.
+fn names(node: &Node, parameter: &Parameter) -> Result<Vec<Name>, String> {
     let items = node
         .as_seq()
         .ok_or_else(|| format!("names are a list, not {}", node.shape()))?;
-    if items.is_empty() {
-        return Err("the list holds at least one name".to_owned());
+    let length = i128::try_from(items.len()).unwrap_or(i128::MAX);
+    let fewest = parameter.min.unwrap_or(1);
+    if length < i128::from(fewest) {
+        return Err(format!(
+            "the list holds at least {fewest} name{}",
+            if fewest == 1 { "" } else { "s" }
+        ));
+    }
+    if let Some(most) = parameter.max
+        && length > i128::from(most)
+    {
+        return Err(format!("the list holds at most {most} names, not {length}"));
     }
     let mut names: Vec<Name> = Vec::with_capacity(items.len());
     for item in items {
@@ -155,6 +169,26 @@ fn names(node: &Node) -> Result<Vec<Name>, String> {
         names.push(name);
     }
     Ok(names)
+}
+
+/// An integer from the parameter's `min` to its `max`, both included; a bound the parameter
+/// does not state does not bound it.
+fn count(node: &Node, parameter: &Parameter) -> Result<i64, String> {
+    let Node::Int(value) = node else {
+        return Err(format!("a count is an integer, not {}", node.shape()));
+    };
+    let below = parameter.min.is_some_and(|min| *value < i128::from(min));
+    let above = parameter.max.is_some_and(|max| *value > i128::from(max));
+    if below || above {
+        let bound =
+            |bound: Option<i64>| bound.map_or_else(|| "unbounded".to_owned(), |b| b.to_string());
+        return Err(format!(
+            "{value} is not from {} to {}",
+            bound(parameter.min),
+            bound(parameter.max)
+        ));
+    }
+    i64::try_from(*value).map_err(|_| format!("{value} is out of range"))
 }
 
 /// The type a type expression of the kind stands for.

@@ -1,0 +1,20 @@
+# `n` of a `timeout` is at most 1024 (rule `decorator`): the fsm it compiles to has n + 1 states.
+# 1024 is admitted, 1025 is `InvalidParameter` at the instance. `timeout` 0 is refused the same
+# way, below the range's least value of 1.
+format: gatter/1
+composite:
+  name: late
+  summary: A timeout of 1025 ticks.
+  inputs:
+    - {name: child, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: dec, kind: decorator, params: {mode: timeout, n: 1025}}
+  connections:
+    - {from: child, to: dec.child}
+    - {from: dec.status, to: status}
+refuse:
+  command: check
+  word: InvalidParameter
+  at: late/dec

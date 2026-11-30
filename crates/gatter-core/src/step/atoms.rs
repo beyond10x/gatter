@@ -1,6 +1,7 @@
 //! What each atom gives at a tick and the state it takes next (the rules `absent`, `gates`,
 //! `register`, `fsm`, `mux`, `compare`, `map`, `records`, `merge`, `counter` and `timer` of
-//! `spec/meta/semantics.yaml`).
+//! `spec/meta/semantics.yaml`). A behaviour-tree atom runs the fsm it was compiled to (rule
+//! `behaviour-tree`), its state the number of the fsm state.
 
 use std::cmp::Ordering;
 
@@ -43,7 +44,8 @@ pub(super) fn emit(unit: &Unit, state: &Value, inputs: &[Value]) -> Vec<Value> {
         Machine::Register => vec![state.clone()],
         Machine::Counter { .. } => vec![state.clone()],
         Machine::Timer { .. } => vec![Value::from(*state == Value::Int(1))],
-        Machine::Fsm(fsm) => match fire(fsm, state, inputs) {
+        Machine::Fsm(fsm) | Machine::Compiled(fsm) => match fire(fsm, current(unit, state), inputs)
+        {
             Some(transition) => transition.out.clone(),
             None => vec![Value::Absent; unit.outputs.len()],
         },
@@ -67,19 +69,34 @@ pub(super) fn advance(unit: &Unit, state: &Value, inputs: &[Value]) -> Value {
             Value::Int(count) if *count > 0 => Value::Int(count - 1),
             _ => Value::Int(0),
         },
-        Machine::Fsm(fsm) => fire(fsm, state, inputs)
+        Machine::Fsm(fsm) => fire(fsm, current(unit, state), inputs)
             .and_then(|transition| fsm.states.get(transition.to))
             .map_or_else(|| state.clone(), |to| Value::Variant(to.clone())),
+        Machine::Compiled(fsm) => fire(fsm, current(unit, state), inputs)
+            .and_then(|transition| i64::try_from(transition.to).ok())
+            .map_or_else(|| state.clone(), Value::Int),
         _ => state.clone(),
     }
 }
 
-/// The first enabled transition from the current state, in declared order.
-fn fire<'a>(fsm: &'a Fsm, state: &Value, inputs: &[Value]) -> Option<&'a Transition> {
-    let Value::Variant(current) = state else {
-        return None;
+/// The index of the current state of a unit evaluated by an fsm table: an `fsm`'s state by
+/// name; a compiled atom's by its number, or `s0` for one without state; `None` for a state
+/// the table does not have.
+fn current(unit: &Unit, state: &Value) -> Option<usize> {
+    let index = match (&unit.machine, state) {
+        (Machine::Fsm(fsm), Value::Variant(name)) => {
+            fsm.states.iter().position(|known| known == name)?
+        }
+        (Machine::Compiled(_), _) if unit.state.is_none() => 0,
+        (Machine::Compiled(_), Value::Int(number)) => usize::try_from(*number).ok()?,
+        _ => return None,
     };
-    let current = fsm.states.iter().position(|name| name == current)?;
+    Some(index)
+}
+
+/// The first enabled transition from the state of index `current`, in declared order.
+fn fire<'a>(fsm: &'a Fsm, current: Option<usize>, inputs: &[Value]) -> Option<&'a Transition> {
+    let current = current?;
     let read = |index: &usize| inputs.get(*index).unwrap_or(&ABSENT);
     fsm.transitions.iter().find(|transition| {
         transition.from == current

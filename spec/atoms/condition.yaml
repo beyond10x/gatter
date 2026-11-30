@@ -1,0 +1,28 @@
+format: gatter/1
+kind:
+  name: condition
+  summary: "Behaviour tree leaf: a bool `holds` as a status: `success` when true, `failure` when false; never `running`."
+  inputs:
+    - {name: holds, type: bool}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: true-is-success-false-is-failure
+      summary: Each value of `holds` gives its own status, in either order.
+      ticks:
+        - {in: {holds: true}, out: {status: success}}
+        - {in: {holds: false}, out: {status: failure}}
+        - {in: {holds: false}, out: {status: failure}}
+        - {in: {holds: true}, out: {status: success}}
+    - name: absent-is-absent
+      summary: "No value, no claim: an absent `holds` gives an absent status, and the next present value is read afresh."
+      ticks:
+        - {in: {holds: absent}, out: {status: absent}}
+        - {in: {holds: true}, out: {status: success}}
+        - {in: {holds: absent}, out: {status: absent}}
+        - {in: {holds: false}, out: {status: failure}}

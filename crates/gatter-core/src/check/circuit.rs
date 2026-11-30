@@ -2,11 +2,11 @@
 //! a signal for every port at every depth, in the order of rule `nest`; a port that a connection
 //! drives unchanged reads its driver's signal.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::check::bind::BoundProperty;
 use crate::document::{Obligation, Port};
-use crate::instance::Unit;
+use crate::instance::{Fsm, Unit};
 use crate::name::Name;
 use crate::path::Path;
 use crate::scenario::Scenario;
@@ -102,6 +102,19 @@ impl Circuit {
     /// The atom instances at every depth, in the order of rule `nest`.
     pub fn units(&self) -> &[Unit] {
         &self.units
+    }
+
+    /// The fsm transitions the circuit holds: those of every distinct table its units evaluate
+    /// (an `fsm`'s own, or the one a behaviour-tree atom compiles to), each table counted once
+    /// however many units share it.
+    pub fn held_transitions(&self) -> usize {
+        let mut seen: BTreeSet<*const Fsm> = BTreeSet::new();
+        self.units
+            .iter()
+            .filter_map(Unit::fsm)
+            .filter(|fsm| seen.insert(*fsm as *const Fsm))
+            .map(|fsm| fsm.transitions().len())
+            .sum()
     }
 
     /// The atom instances with state, in the order of rule `nest`: the order of a [`State`]'s

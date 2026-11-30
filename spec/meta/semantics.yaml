@@ -13,7 +13,8 @@ meta:
         `spec/meta/documents.yaml`, else `MalformedDocument`. A kind name in an instance is
         resolved against the kinds the kernel knows, the atoms of `spec/atoms/` (`and`, `or`,
         `not`, `xor`, `mux`, `compare`, `map`, `pack`, `unpack`, `merge`, `register`, `counter`,
-        `timer`, `fsm`), and against the document's `composites` as rule `nest` admits them.
+        `timer`, `fsm`, `sequence`, `fallback`, `parallel`, `decorator`, `condition`, `action`),
+        and against the document's `composites` as rule `nest` admits them.
 
     - name: tick
       text: >-
@@ -42,7 +43,11 @@ meta:
         `sel` is absent, whatever its other inputs carry; a `merge` skips absent inputs and
         gives `absent` only when every input is absent; a `counter` and a `timer` read an
         input as true only when it is `true`, so an absent input acts as `false`, and their
-        outputs are never absent. The initial value of a register may be `absent`; a `map`
+        outputs are never absent; the behaviour-tree atoms take `absent` as a `value` too, as
+        the fsm they compile to does, and rule `behaviour-tree` says what that gives each of
+        them (`action` reads an absent flag as `false`; the others give `absent` when the
+        present inputs do not decide the status). The initial value of a register may be
+        `absent`; a `map`
         row may give `absent`. Exploration enumerates only the present values of each input.
 
     - name: gates
@@ -138,6 +143,149 @@ meta:
         tick `due` is true restarts the timer without taking back that `due` (decided here: the
         design names `timer` without its ports). Its latency is 1.
 
+    - name: status
+      text: >-
+        The status of a behaviour-tree node (design § 3.5) is a value of the enum
+        `{enum: [success, failure, running]}`, the variants in this order (decided here: the
+        design names the three words and no type). It is a plain `enum` and no new type
+        constructor, so that rule 1, `mux`, `map`, `compare` and exploration read it with no
+        further case, and exploration enumerates it in this order. Every status port of a
+        behaviour-tree atom has this type. A connection into one from an enum that has a variant
+        other than these three, or from `bool`, is a `TypeMismatch` (rule 1); a status wired into
+        a port of an enum with fewer variants is one too. A status may be `absent` like any
+        value (rule T2).
+
+    - name: behaviour-tree
+      text: >-
+        `sequence`, `fallback`, `parallel`, `decorator`, `condition` and `action` have no
+        evaluation rule of their own (design § 3.5). Each is compiled at `check` time from its
+        parameters to the `fsm` of rule `fsm` that the rules `sequence`, `fallback`, `parallel`,
+        `decorator`, `condition` and `action` give, and one tick of the atom is one tick of that
+        fsm; an instance of the atom and an instance of an `fsm` with the same table, wired the
+        same way, give the same outputs at every tick. The fsm has the atom's inputs, the one
+        output `status` (a status, rule `status`), the states `s0`, `s1`, ... and the initial
+        state `s0`, which is the atom's reset state. Its transitions are listed in the order
+        given; the first enabled one is taken (rule `fsm`). In a guard, `x = v` stands for
+        `{eq: [x, v]}`, `x != v` for `{ne: [x, v]}`, and `all` and `any` for `{all: [...]}` and
+        `{any: [...]}`; `out v` for `out: {status: v}`. The children of a node are input ports of
+        a status, one per name of its `children` parameter, in that order; they are not nested
+        instances. A composite wires the `status` output of each child to the node's child input
+        by a connection like any other (rules 1 and 3), so a tree is a composite and its
+        evaluation is one tick of its flattened circuit (rule `tick`), every node of it
+        evaluated at every tick (decided here: the design leaves open whether a sequence
+        remembers the child it was running; gatter/1 nodes are reactive, they read their
+        children's statuses of this tick and keep no other memory than the counter of a
+        `decorator` of mode `retry` or `timeout`, and no node sends a tick down to a child).
+        With `absent` (rule T2) a node gives the status its present inputs decide, and `absent`
+        when they leave it open; each rule below says which statuses decide. Latency: every
+        node has latency 0 (decided here): its output at a tick reads its inputs at that tick,
+        as a Mealy fsm's does. A node that needs no state declares none in its contract and a
+        scenario of it gives no `next`; its fsm has the one state `s0`, which every transition
+        keeps. A `decorator` declares the state `int<0..1024>`, the number `i` standing for the
+        state `s<i>` of its fsm, and a scenario of it gives `next` as that number. The counter
+        of a `decorator` of mode `retry` or `timeout` is state, and holding state is no delay:
+        the node is not an element of latency 1, so a cycle through it and no register is a
+        `CombinationalLoop` (rule `loop`), exactly as through a Mealy fsm. A parameter outside
+        its declared range (the `min` and `max` of a `count`, the number of `children`), a
+        parameter given where its `only_for` forbids it or missing where it requires it, a word
+        not among its `words`, or a name of `children` that is `status` (two ports of one name)
+        is `InvalidParameter` at the instance.
+
+    - name: sequence
+      text: >-
+        A `sequence` has one parameter `children`, from 1 to 8 names, an input of a status per
+        name and the output `status`. Its fsm has the one state `s0`, and the transitions, with
+        c1 .. cn the children in order, for i from 1 to n: first
+        `all(c1 = success, ..., c(i-1) = success, ci = failure)` to `s0` with `out failure`,
+        then the same guard with `ci = running` and `out running`; after the last i, the
+        guard `all(c1 = success, ..., cn = success)` to `s0` with `out success`. For i = 1 the
+        guard is `c1 = failure`, `c1 = running`; for n = 1 the last is `c1 = success`. So the
+        status is that of the first child that is not `success`, `success` when every child
+        is, and the children after the first one that is not `success` do not count. A child
+        that is `running` makes the sequence `running` whatever follows it, and a `failure`
+        before it makes it `failure`. An absent child that the walk reaches (every child before
+        it `success`) leaves the status open: `absent`; a child before it that is not `success`
+        decides first. The state is none; the reset state is `s0`; the latency is 0.
+
+    - name: fallback
+      text: >-
+        A `fallback` has the same parameter and ports as a `sequence`, with the roles of
+        `success` and `failure` exchanged. Its fsm has the one state `s0`, and the transitions,
+        for i from 1 to n: first `all(c1 = failure, ..., c(i-1) = failure, ci = success)` to
+        `s0` with `out success`, then the same guard with `ci = running` and `out running`;
+        after the last i, `all(c1 = failure, ..., cn = failure)` to `s0` with `out failure`.
+        So the status is that of the first child that is not `failure`, `failure` when every
+        child is, and the children after it do not count. A `running` child makes the fallback
+        `running` whatever follows it. An absent child that the walk reaches (every child
+        before it `failure`) leaves the status open: `absent`. The state is none; the reset
+        state is `s0`; the latency is 0.
+
+    - name: parallel
+      text: >-
+        A `parallel` has the parameters `children`, from 1 to 8 names, and `k`, a `count` from 1
+        to 8 that is at most the number n of children (k above n is `InvalidParameter`), an
+        input of a status per child and the output `status`. Its fsm has the one state `s0`
+        and three transitions in this order: `any` over every set of k children of
+        `all(c = success for each c in the set)` to `s0` with `out success`; `any` over every
+        set of n - k + 1 children of `all(c = failure for each c in the set)` to `s0` with
+        `out failure`; `all(c != absent for every child c)` to `s0` with `out running`. So the
+        status is `success` when at least k children succeed, `failure` when n - k + 1 fail
+        (k can no longer be reached), and `running` otherwise; the first two never hold at
+        once, since k + (n - k + 1) is more than n. A child that is `running` counts for
+        neither side. An absent child counts for neither side either: k successes or n - k + 1
+        failures among the others still decide, and otherwise the status is `absent`, also
+        where every child that is present is `running`. The limit of 8 children bounds the
+        table: each of the two guards lists at most 70 sets (8 over 4). The state is none; the
+        reset state is `s0`; the latency is 0.
+
+    - name: decorator
+      text: >-
+        A `decorator` has the parameters `mode`, one of `invert`, `retry`, `timeout`, and `n`, a
+        `count` from 1 to 1024, given for `retry` and `timeout` and refused for `invert`, the
+        input `child` and the output `status` (both statuses). Its state is the number i of the
+        state `s<i>`, initially 0, from 0 to 1024; it is 0 for `invert`. `invert`: the one state
+        `s0` and the transitions `child = success` to `s0` with `out failure`,
+        `child = failure` to `s0` with `out success`, `child = running` to `s0` with
+        `out running`. `retry` n, n attempts (decided here: `retry n` is n tries in all, so n
+        is at least 1 and `retry 1` passes the child through): the states `s0` .. `s(n-1)`,
+        the number of failures of the run so far; from each state `s<i>`, in this order,
+        `child = success` to `s0` with `out success`; `child = failure` to `s<i+1>` with
+        `out running` when i < n - 1, and to `s0` with `out failure` when i = n - 1;
+        `child = running` to `s<i>` with `out running`. A failure that is not the n-th is
+        `running`: the parent sees the node still trying; a `running` child counts no failure.
+        `timeout` n, ticks (decided here: the child may be `running` for n ticks in a row and
+        the n + 1-th is the timeout, as a `timer` over n is due n ticks after its start): the
+        states `s0` .. `sn`, the number of ticks in a row the child was `running`; from each
+        state `s<i>`, in this order, `child = success` to `s0` with `out success`;
+        `child = failure` to `s0` with `out failure`; `child = running` to `s<i+1>` with
+        `out running` when i < n, and to `s0` with `out failure` when i = n. So the timeout
+        fires on the tick the n + 1-th `running` in a row arrives, with `failure`, and the
+        count starts again. With `absent` the child leaves the status open, so the status is
+        `absent` and the state stays, in every mode: an absent tick counts nothing. The reset
+        state is `s0`, also where the run ended, with `success` or `failure`. The latency is 0
+        in every mode, so the counter does not break a loop (rule `behaviour-tree`).
+
+    - name: condition
+      text: >-
+        A `condition` has no parameter, the input `holds` of type `bool` and the output
+        `status`. Its fsm has the one state `s0` and the transitions `holds = true` to `s0` with
+        `out success`, `holds = false` to `s0` with `out failure`. It is never `running`; an
+        absent `holds` leaves the status open (no value, no claim): `absent`. The state is none;
+        the reset state is `s0`; the latency is 0.
+
+    - name: action
+      text: >-
+        An `action` stands for work the host does (design § 3.5, G1: the kernel runs none, and
+        gives no command out in v0.1; the host knows the action by the instance's path). It
+        has no parameter, the inputs `done` and `failed` of type `bool` that the host reports,
+        and the output `status`. Its fsm has the one state `s0` and the transitions
+        `failed = true` to `s0` with `out failure`, `done = true` to `s0` with `out success`,
+        and, with no guard, to `s0` with `out running` (decided here: the design names `action`
+        without its ports). So `failed` wins over `done`, and with neither the status is
+        `running`. A flag is read as true only when it is `true`, as in `counter`: an absent
+        flag acts as `false`, so the status is never absent. The state is none; the reset
+        state is `s0`; the latency is 0.
+
     - name: rule-1
       text: >-
         A connection is admitted by rule 1 when the type of its `from` is a subtype of the type
@@ -182,7 +330,10 @@ meta:
         `fsm` has latency 0 because its outputs read its inputs within the tick, so a cycle
         through gates and an fsm and no register is a loop. The design's T1 counts a state
         machine as a sequential element that breaks a cycle; that holds for a Moore machine and
-        not for a Mealy one, and is an open question to the owner.
+        not for a Mealy one, and is an open question to the owner. The behaviour-tree atoms are
+        of latency 0 (rule `behaviour-tree`), also a `decorator` of mode `retry` or `timeout`,
+        whose counter is state and no delay: a cycle through a node of any mode and no register
+        is a `CombinationalLoop`.
 
     - name: nest
       text: >-
@@ -310,9 +461,13 @@ meta:
         compatible contract; an unknown kind included; an entry of `composites` is a kind, and
         a value that names one reaches it, rule `entries`), or that does not take the same
         parameters, is `MalformedDocument` at `search.points[i].values[j]`. A value takes the
-        same parameters when its parameters have the names and sorts of the base kind's, so that
-        the base instance's `params` are valid for it (decided here: a kind point keeps the
-        instance's parameters). So a base instance that carries parameters is refused with a
+        same parameters when its parameter declarations are identical to the base kind's: the
+        same parameters by name, in any order, each with the same `sort`, `one_of`, `of`,
+        `words`, `min`, `max` and `only_for` (a key absent on one side is absent on the other),
+        so that the base instance's `params` are valid for it and are held to the same ranges
+        (decided here: a kind point keeps the instance's parameters; names and sorts alone are
+        not enough, since a value with another `max` or `only_for` would admit or refuse the
+        same `params` differently). So a base instance that carries parameters is refused with a
         value that takes none or other ones (an atom with `t` and an entry of `composites`, which
         takes none), and a base instance without parameters with a value that takes some. A point
         names an instance or an instance input of the top composite, never one inside a nested

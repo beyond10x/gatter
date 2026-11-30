@@ -27,7 +27,7 @@ meta:
       commands: [check, run, explore, search]
       rule: "the kind's `parameters`"
       at: "The instance's full path, `<composite>/<instance>` at the top"
-      summary: "A parameter is missing, unknown or not of its sort: a type its `one_of` does not admit, a value not of its type, an fsm state not in `states`, a transition whose `out` does not name every output, a word not in its `words`, a `names` list empty or with a name twice, a `map` table that is not one row per value of a finite `from`, a `timer` type that is not `int<0..n>` with n at least 1, a parameter that makes two ports of one name (`mux`, `pack`, `unpack`, `merge`), or any parameter on an instance of a composite."
+      summary: "A parameter is missing, unknown or not of its sort: a type its `one_of` does not admit, a value not of its type, an fsm state not in `states`, a transition whose `out` does not name every output, a word not in its `words`, a `names` list empty or with a name twice, a `map` table that is not one row per value of a finite `from`, a `timer` type that is not `int<0..n>` with n at least 1, a parameter that makes two ports of one name (`mux`, `pack`, `unpack`, `merge`, and the behaviour-tree atoms with a child named `status`), a `count` outside its `min` and `max` (a `retry` or `timeout` of 0, a `parallel` with k of 0), a `names` list with more than its `max` names, a parameter given where its `only_for` forbids it (`n` of an `invert`) or missing where it requires it (a `retry` without `n`), a `parallel` whose k is above its number of children (rule `parallel`), or any parameter on an instance of a composite."
     - word: UnknownInstance
       commands: [check, run, explore, search]
       rule: "design § 3.6"

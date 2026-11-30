@@ -1,0 +1,37 @@
+# dec.status -> flag.a -> flag.z -> both.a -> both.z -> check.holds -> check.status -> dec.child:
+# a cycle through a `decorator` of mode `retry`, which holds a counter. The counter is state and
+# no delay: the node is of latency 0 (rule `behaviour-tree`), so the cycle passes no element of
+# latency 1 or more and is a loop (rule T1). `dec` is the first instance on it, and `dec.child`
+# its only input. A `register` in the cycle would admit it.
+format: gatter/1
+composite:
+  name: again
+  summary: A retry whose child is a condition on the retry's own status.
+  inputs:
+    - {name: go, type: bool}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: dec, kind: decorator, params: {mode: retry, n: 2}}
+    - name: flag
+      kind: map
+      params:
+        from: {enum: [success, failure, running]}
+        to: bool
+        table:
+          - {in: success, out: true}
+          - {in: failure, out: false}
+          - {in: running, out: false}
+    - {name: both, kind: and, params: {t: bool}}
+    - {name: check, kind: condition}
+  connections:
+    - {from: dec.status, to: flag.a}
+    - {from: flag.z, to: both.a}
+    - {from: go, to: both.b}
+    - {from: both.z, to: check.holds}
+    - {from: check.status, to: dec.child}
+    - {from: dec.status, to: status}
+refuse:
+  command: check
+  word: CombinationalLoop
+  at: again/dec.child

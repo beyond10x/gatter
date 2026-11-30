@@ -1,0 +1,23 @@
+# A `parallel` of 2 children with k = 3: k successes can never happen, so the node could only
+# ever be `failure` or `running`. k is within its range of 1 to 8, but rule `parallel`
+# (spec/meta/semantics.yaml) holds it to at most the number of children: `InvalidParameter` at the
+# instance.
+format: gatter/1
+composite:
+  name: quorum
+  summary: Three successes asked of two children.
+  inputs:
+    - {name: a, type: {enum: [success, failure, running]}}
+    - {name: b, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: vote, kind: parallel, params: {children: [a, b], k: 3}}
+  connections:
+    - {from: a, to: vote.a}
+    - {from: b, to: vote.b}
+    - {from: vote.status, to: status}
+refuse:
+  command: check
+  word: InvalidParameter
+  at: quorum/vote

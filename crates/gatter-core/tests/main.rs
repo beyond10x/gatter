@@ -2,6 +2,7 @@
 
 mod adversary;
 mod assignment;
+mod behaviour_tree;
 mod boundary;
 mod check_rules;
 mod nesting;

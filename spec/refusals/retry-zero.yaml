@@ -1,0 +1,19 @@
+# `retry` 0 is no attempt at all: `n` of a `retry` is a `count` from 1 to 1024, and `retry 1` is the
+# one attempt (rule `decorator`). `InvalidParameter` at the instance.
+format: gatter/1
+composite:
+  name: again
+  summary: A retry of zero attempts.
+  inputs:
+    - {name: child, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: dec, kind: decorator, params: {mode: retry, n: 0}}
+  connections:
+    - {from: child, to: dec.child}
+    - {from: dec.status, to: status}
+refuse:
+  command: check
+  word: InvalidParameter
+  at: again/dec

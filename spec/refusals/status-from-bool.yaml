@@ -1,0 +1,22 @@
+# A bool wired into a child of a `sequence`: a child carries a status, the enum
+# `{enum: [success, failure, running]}` (rule `status`), and `bool` is no subtype of it (rule 1).
+# A `condition` is what turns a bool into a status. `second` (a status) into `seq.b` is admitted.
+format: gatter/1
+composite:
+  name: gate
+  summary: A flag used as the status of a child.
+  inputs:
+    - {name: flag, type: bool}
+    - {name: second, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: seq, kind: sequence, params: {children: [a, b]}}
+  connections:
+    - {from: flag, to: seq.a}
+    - {from: second, to: seq.b}
+    - {from: seq.status, to: status}
+refuse:
+  command: check
+  word: TypeMismatch
+  at: gate/seq.a

@@ -34,12 +34,12 @@ pub use document::{
     CompositeDocument, CompositeScenario, CompositeTick, Connection, Constant, Contract, Document,
     Edit, ExpectedPropertyFailure, ExpectedRefusal, ExpectedScenarioFailure, ExploreExpect,
     ExploreSection, FORMAT, Field, Instance, KindScenario, KindSignature, KindTick, Meta,
-    MutationPoint, Obligation, ParamRef, Parameter, ParameterSort, PointKind, Port, PortEach,
-    PortEntry, PortFields, Ports, Property, PropertyResult, PropertyVerdict, RefusalEntry, Rule,
-    SearchExpect, SearchMode, SearchResultRow, SearchSection, Shape, TypeConstructor, Verdict,
-    Word, WordSet, read,
+    MutationPoint, Obligation, OnlyFor, ParamRef, Parameter, ParameterSort, PointKind, Port,
+    PortEach, PortEntry, PortFields, Ports, Property, PropertyResult, PropertyVerdict,
+    RefusalEntry, Rule, SearchExpect, SearchMode, SearchResultRow, SearchSection, Shape,
+    TypeConstructor, Verdict, Word, WordSet, read,
 };
-pub use instance::{StateSpec, Unit};
+pub use instance::{Fsm, StateSpec, Transition, Unit};
 pub use name::Name;
 pub use node::Node;
 pub use path::Path;

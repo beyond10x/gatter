@@ -1,0 +1,71 @@
+format: gatter/1
+kind:
+  name: sequence
+  summary: "Behaviour tree: the status of the first child, in order, that is not `success`; `success` when every child succeeded. Later children do not count."
+  parameters:
+    - {name: children, sort: names, min: 1, max: 8}
+  inputs:
+    - {each: children, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: every-row-of-three
+      summary: "Over three children, one tick for each row of the compiled table: all succeed, then `failure` and `running` at the first, second and third position, the children after the deciding one not counting."
+      params: {children: [a, b, c]}
+      ticks:
+        - {in: {a: success, b: success, c: success}, out: {status: success}}
+        - {in: {a: failure, b: success, c: success}, out: {status: failure}}
+        - {in: {a: running, b: failure, c: failure}, out: {status: running}}
+        - {in: {a: success, b: failure, c: running}, out: {status: failure}}
+        - {in: {a: success, b: running, c: failure}, out: {status: running}}
+        - {in: {a: success, b: success, c: failure}, out: {status: failure}}
+        - {in: {a: success, b: success, c: running}, out: {status: running}}
+    - name: one-child-passes-through
+      summary: With one child the sequence gives that child's status.
+      params: {children: [only]}
+      ticks:
+        - {in: {only: success}, out: {status: success}}
+        - {in: {only: failure}, out: {status: failure}}
+        - {in: {only: running}, out: {status: running}}
+    - name: declared-order-decides
+      summary: "The order of `children` decides, not the names: here `z` is first, so its `running` hides the failure of `a`."
+      params: {children: [z, a]}
+      ticks:
+        - {in: {z: running, a: failure}, out: {status: running}}
+        - {in: {z: success, a: failure}, out: {status: failure}}
+        - {in: {z: success, a: running}, out: {status: running}}
+        - {in: {z: failure, a: success}, out: {status: failure}}
+        - {in: {z: success, a: success}, out: {status: success}}
+    - name: later-children-do-not-count
+      summary: "A `running` or `failure` child ends the walk: every status after it, of any kind, changes nothing."
+      params: {children: [a, b, c]}
+      ticks:
+        - {in: {a: success, b: running, c: success}, out: {status: running}}
+        - {in: {a: success, b: running, c: running}, out: {status: running}}
+        - {in: {a: success, b: running, c: failure}, out: {status: running}}
+        - {in: {a: failure, b: running, c: running}, out: {status: failure}}
+    - name: no-memory-between-ticks
+      summary: "Every tick reads the children afresh: a child that was `running` and is now `success` lets the walk go on, and an earlier child that fails again fails the sequence."
+      params: {children: [a, b]}
+      ticks:
+        - {in: {a: success, b: running}, out: {status: running}}
+        - {in: {a: success, b: success}, out: {status: success}}
+        - {in: {a: failure, b: success}, out: {status: failure}}
+        - {in: {a: running, b: failure}, out: {status: running}}
+        - {in: {a: success, b: failure}, out: {status: failure}}
+        - {in: {a: success, b: running}, out: {status: running}}
+    - name: absent-ends-the-walk
+      summary: "An absent child that the walk reaches leaves the status undecided, so `absent`; a child before it that is not `success` decides first."
+      params: {children: [a, b, c]}
+      ticks:
+        - {in: {a: success, b: absent, c: success}, out: {status: absent}}
+        - {in: {a: success, b: success, c: absent}, out: {status: absent}}
+        - {in: {a: absent, b: failure, c: failure}, out: {status: absent}}
+        - {in: {a: failure, b: absent, c: absent}, out: {status: failure}}
+        - {in: {a: running, b: absent, c: success}, out: {status: running}}
+        - {in: {a: success, b: failure, c: absent}, out: {status: failure}}
