@@ -295,6 +295,36 @@ fn refusals_unreached_entry() {
     refused_by_reader("refusals/unreached-entry.yaml", "composites[1]");
 }
 
+/// A key written as `null` counts as written (`spec/meta/documents.yaml`): `oracle: null` on a
+/// composite without an opaque instance is refused at that key, never read as no `oracle`.
+#[test]
+fn refusals_oracle_null() {
+    refused_by_reader(
+        "refusals/oracle-null.yaml",
+        "composite.scenarios[0].ticks[0].oracle",
+    );
+}
+
+/// `next: null` is refused at that key, never read as a tick that states no `next`.
+#[test]
+fn refusals_next_null() {
+    refused_by_reader(
+        "refusals/next-null.yaml",
+        "composite.scenarios[0].ticks[0].next",
+    );
+}
+
+/// A kind point whose value holds its opaque instance at another path: `check` admits the
+/// composite, `search` refuses it (rule `search`).
+#[test]
+fn refusals_kind_point_oracles() {
+    admitted_by_check(
+        "refusals/kind-point-oracles.yaml",
+        Command::Search,
+        RefusalWord::MalformedDocument,
+    );
+}
+
 #[test]
 fn refusals_child_named_status() {
     refused_by_check(

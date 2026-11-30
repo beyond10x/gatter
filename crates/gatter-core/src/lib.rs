@@ -21,7 +21,7 @@ mod state;
 mod step;
 mod types;
 
-pub use catalog::{Behaviour, Catalog, Kind, KindRef};
+pub use catalog::{Behaviour, Catalog, Kind, KindRef, OracleSignatures, Oracles};
 pub use check::{
     BoundProperty, Circuit, PlacedInstance, Probe, Sizes, check, check_counted, check_document,
     check_sections, check_with,

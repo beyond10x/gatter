@@ -85,11 +85,14 @@ struct RawDocument {
 }
 
 /// Reads a whole document from YAML text. Refuses with `UnsupportedFormat` at `format` when the
-/// first key is not `format: gatter/1`, and with `MalformedDocument` at the document key at
-/// fault when the rest does not fit `spec/meta/documents.yaml`.
+/// first key is not `format: gatter/1`, then with `MalformedDocument` at the first key or list
+/// item written as `null`, in document order, and then with `MalformedDocument` at the document
+/// key at fault when the rest does not fit `spec/meta/documents.yaml`. So no key written as
+/// `null` is ever read as a key left out.
 pub fn read(text: &str) -> Result<Document, Refusal> {
     let tree: Node = parse(text)?;
     check_format(&tree)?;
+    no_null(&tree)?;
     let raw: RawDocument = parse(text)?;
     let document = assemble(raw)?;
     validate::document(&document, &tree)?;
@@ -128,6 +131,42 @@ fn check_format(tree: &Node) -> Result<(), Refusal> {
             "the first key must be `format: {FORMAT}`"
         ))),
     }
+}
+
+/// `spec/meta/documents.yaml`: a key written as `null` (`~`, or a key with no value) counts as
+/// written, and `null` is no value of any shape, so the first key or list item that holds it,
+/// in document order, is `MalformedDocument` there. Done once over the tree, before the shapes
+/// are read, so that no optional key of any shape can read `null` as left out.
+fn no_null(tree: &Node) -> Result<(), Refusal> {
+    let mut pending: Vec<(&Node, String)> = vec![(tree, String::new())];
+    while let Some((node, at)) = pending.pop() {
+        match node {
+            Node::Null => {
+                return Err(malformed(
+                    at,
+                    "`null` is no value: a key written as `null` counts as written; write its \
+                     value or leave the key out",
+                ));
+            }
+            Node::Seq(items) => pending.extend(
+                items
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .map(|(index, item)| (item, format!("{at}[{index}]"))),
+            ),
+            Node::Map(entries) => pending.extend(entries.iter().rev().map(|(key, value)| {
+                let at = if at.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{at}.{key}")
+                };
+                (value, at)
+            })),
+            Node::Bool(_) | Node::Int(_) | Node::Str(_) => {}
+        }
+    }
+    Ok(())
 }
 
 fn assemble(raw: RawDocument) -> Result<Document, Refusal> {

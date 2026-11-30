@@ -92,6 +92,17 @@ fn refusals_kind_point_params_is_refused_before_any_variant_is_evaluated() {
     refused_before_any_variant("refusals/kind-point-params.yaml");
 }
 
+/// Rule `search`: `renamed` holds its opaque instance at `model`, not at `llm`, so it has
+/// another oracle signature than the base kind `wrapped`; refused at the value.
+#[test]
+fn refusals_kind_point_oracles_is_refused_before_any_variant_is_evaluated() {
+    let refusal = refused_before_any_variant("refusals/kind-point-oracles.yaml");
+    assert!(
+        refusal.detail.contains("other opaque instances"),
+        "{refusal}"
+    );
+}
+
 #[test]
 fn a_product_at_the_limit_is_not_refused() {
     let document = spec_composite("refusals/search-too-large.yaml");

@@ -600,61 +600,104 @@ search:
       - {from: model.outcome, to: outcome}
 ";
 
-    /// Rule `search`: "A kind point therefore never makes a row stillborn", and the oracle
-    /// keys of the base circuit's scenarios are what "a variant is run against". Either the
-    /// value is refused at admission as `MalformedDocument` at `search.points[0].values[j]`,
-    /// or its row is evaluated and is not `stillborn`.
-    fn never_stillborn(text: &str) {
+    /// Rule `search`: a kind point between kinds whose opaque instances differ (other paths
+    /// below the instance, or other outcome names or order at one path) would make a row the
+    /// base circuit's `oracle` keys do not fit, which "a kind point therefore never makes a row
+    /// stillborn" excludes. So the search is refused up front, as `MalformedDocument` at
+    /// `search.points[0].values[1]`, before any variant is evaluated: no row exists to be
+    /// stillborn.
+    fn refused_up_front(text: &str, atoms: Catalog) {
         let document = composite_document(text);
-        match search(&document, &Sequential) {
-            Err(SearchError::Refused(refusal)) => assert_eq!(
+        match Search::with_atoms(&document, atoms) {
+            Err(refusal) => assert_eq!(
                 (refusal.word, refusal.at.as_str()),
                 (RefusalWord::MalformedDocument, "search.points[0].values[1]"),
                 "{refusal}"
             ),
-            Err(other) => panic!("{other}"),
-            Ok(table) => {
-                for row in &table.rows {
-                    assert_ne!(
-                        row.verdict,
-                        Verdict::Stillborn,
-                        "a kind point made a stillborn row: {:?} refused {:?}",
-                        row.delta,
-                        row.refusal
-                    );
-                }
+            Ok(admitted) => {
+                let rows = admitted.run(&Sequential).map(|table| table.rows);
+                panic!("the search is admitted; its rows: {rows:?}");
             }
         }
     }
 
     /// The base has no opaque instance and so no `oracle`; the value `wrapped` brings one.
     #[test]
-    fn a_kind_point_that_brings_an_oracle_is_never_stillborn() {
-        never_stillborn(&document(
-            "plain",
-            "plain, wrapped",
-            "{in: {account: api_key}, out: {outcome: answer}}",
-        ));
+    fn a_kind_point_that_brings_an_oracle_is_refused_up_front() {
+        refused_up_front(
+            &document(
+                "plain",
+                "plain, wrapped",
+                "{in: {account: api_key}, out: {outcome: answer}}",
+            ),
+            Catalog::atoms(),
+        );
     }
 
     /// The base answers `g/llm`; the value `plain` has no opaque instance.
     #[test]
-    fn a_kind_point_that_drops_an_oracle_is_never_stillborn() {
-        never_stillborn(&document(
-            "wrapped",
-            "wrapped, plain",
-            "{in: {account: api_key}, oracle: {g/llm: answer}, out: {outcome: answer}}",
-        ));
+    fn a_kind_point_that_drops_an_oracle_is_refused_up_front() {
+        refused_up_front(
+            &document(
+                "wrapped",
+                "wrapped, plain",
+                "{in: {account: api_key}, oracle: {g/llm: answer}, out: {outcome: answer}}",
+            ),
+            Catalog::atoms(),
+        );
     }
 
     /// The base answers `g/llm`; the value `renamed` has its model call at `g/model`.
     #[test]
-    fn a_kind_point_that_moves_an_oracle_is_never_stillborn() {
-        never_stillborn(&document(
+    fn a_kind_point_that_moves_an_oracle_is_refused_up_front() {
+        refused_up_front(
+            &document(
+                "wrapped",
+                "wrapped, renamed",
+                "{in: {account: api_key}, oracle: {g/llm: answer}, out: {outcome: answer}}",
+            ),
+            Catalog::atoms(),
+        );
+    }
+
+    /// `renamed` with its model call at `g/llm`, of a host's opaque kind `twin` with the ports
+    /// of `llm_node`; `outcomes` gives twin's outcome names from llm_node's.
+    fn twinned(outcomes: impl FnOnce(&mut Vec<gatter_core::Outcome>)) -> (String, Catalog) {
+        let text = document(
             "wrapped",
             "wrapped, renamed",
             "{in: {account: api_key}, oracle: {g/llm: answer}, out: {outcome: answer}}",
-        ));
+        )
+        .replace("{name: model, kind: llm_node}", "{name: llm, kind: twin}")
+        .replace("model.account", "llm.account")
+        .replace("model.outcome", "llm.outcome");
+        let mut catalog = Catalog::atoms();
+        let mut twin = catalog.get("llm_node").expect("llm_node").clone();
+        twin.signature.name = Name::new("twin").expect("a name");
+        if let Some(opaque) = twin.signature.opaque.as_mut() {
+            outcomes(&mut opaque.outcomes);
+        }
+        catalog.insert(twin);
+        (text, catalog)
+    }
+
+    /// The opaque instance stays at `g/llm` but its outcomes come in another order: the
+    /// base's answers would be read against another enum, so the value is refused up front.
+    #[test]
+    fn a_kind_point_that_reorders_the_outcomes_of_an_oracle_is_refused_up_front() {
+        let (text, catalog) = twinned(|outcomes| outcomes.reverse());
+        refused_up_front(&text, catalog);
+    }
+
+    /// The same at `g/llm` with the same outcomes in the same order, of another kind: admitted,
+    /// and both rows pass, so the case above is refused only for the order.
+    #[test]
+    fn a_kind_point_between_entries_whose_oracles_have_other_kinds_and_the_same_outcomes_runs() {
+        let (text, catalog) = twinned(|_| {});
+        let search = Search::with_atoms(&composite_document(&text), catalog).expect("admitted");
+        let table = search.run(&Sequential).expect("the search runs");
+        let verdicts: Vec<Verdict> = table.rows.iter().map(|row| row.verdict).collect();
+        assert_eq!(verdicts, [Verdict::Passes, Verdict::Passes]);
     }
 
     /// The same document with the oracle at the same path in both values: admitted, and both

@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::catalog::Catalog;
+use crate::catalog::{Behaviour, Catalog, Kind};
 use crate::check::{Circuit, bind_values, check_sections, check_with};
 use crate::document::{
     ComponentKind, Composite, Connection, Document, Instance, KindScenario, malformed,
@@ -147,10 +147,25 @@ pub fn run(document: &Document, catalog: &Catalog) -> Result<usize, RunError> {
     Ok(count)
 }
 
-/// One circuit per scenario of a kind declaration: one instance of the kernel's kind of that
-/// name with the scenario's parameters, its ports exposed under their own names, carrying that
-/// scenario with its state compared as `state`.
+/// One circuit per scenario of a kind declaration: one instance of the kind with the
+/// scenario's parameters, its ports exposed under their own names, carrying that scenario with
+/// its state compared as `state`. An atom's instance is of the kernel's kind of that name,
+/// whose evaluation rule the document does not carry. An opaque kind's instance is of the
+/// document's own declaration (rule `opaque`): its ports and outcomes are all there is of it,
+/// so the scenarios are held to what the file declares, not to the kernel's copy.
 pub fn kind_circuits(kind: &ComponentKind, catalog: &Catalog) -> Result<Vec<Circuit>, Refusal> {
+    let declared;
+    let catalog = if kind.opaque.is_some() {
+        let mut own = catalog.clone();
+        own.insert(Kind {
+            signature: kind.signature(),
+            behaviour: Behaviour::Opaque,
+        });
+        declared = own;
+        &declared
+    } else {
+        catalog
+    };
     let known = catalog.get(kind.name.as_str()).ok_or_else(|| {
         Refusal::new(
             RefusalWord::UnknownKind,

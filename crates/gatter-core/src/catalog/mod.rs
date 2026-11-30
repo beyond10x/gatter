@@ -5,7 +5,10 @@ mod atoms;
 
 pub(crate) use atoms::STATUS;
 
+use std::collections::BTreeMap;
+
 use crate::document::{Composite, KindSignature, Ports};
+use crate::name::Name;
 
 /// How the kernel evaluates a kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -142,6 +145,34 @@ impl Catalog {
         }
     }
 
+    /// The oracle signature of every entry of the catalog's composites (rule `search`), to
+    /// read with [`OracleSignatures::of`].
+    pub fn oracle_signatures(&self) -> OracleSignatures {
+        let mut interned: BTreeMap<Vec<(Name, Oracles)>, usize> = BTreeMap::new();
+        let mut entries: Vec<Oracles> = Vec::with_capacity(self.composites.len());
+        for (index, composite) in self.composites.iter().enumerate() {
+            let held: Vec<(Name, Oracles)> = composite
+                .instances
+                .iter()
+                .filter_map(|instance| {
+                    let oracles = match self.lookup(instance.kind.as_str(), index)? {
+                        KindRef::Atom(kind) => Oracles::of_atom(kind),
+                        KindRef::Composite(entry, _) => entries.get(entry)?.clone(),
+                    };
+                    (oracles != Oracles::None).then(|| (instance.name.clone(), oracles))
+                })
+                .collect();
+            let oracles = if held.is_empty() {
+                Oracles::None
+            } else {
+                let next = interned.len();
+                Oracles::Nested(*interned.entry(held).or_insert(next))
+            };
+            entries.push(oracles);
+        }
+        OracleSignatures { entries }
+    }
+
     /// Adds the atom `kind`, replacing an atom of the same name.
     pub fn insert(&mut self, kind: Kind) {
         match self
@@ -151,6 +182,51 @@ impl Catalog {
         {
             Some(known) => *known = kind,
             None => self.kinds.push(kind),
+        }
+    }
+}
+
+/// The oracle signature of a kind (rule `search`): the instances of an opaque kind that an
+/// instance of it holds, by path below that instance, each with its outcome names in declared
+/// order. Two kinds have equal signatures exactly when an instance of either holds opaque
+/// instances at the same paths below it, each with the same outcome names in the same order,
+/// so that the `oracle` keys and answers written for one fit the other.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Oracles {
+    /// No instance of an opaque kind at any depth: an atom that is not opaque, or an entry of
+    /// `composites` that holds none.
+    None,
+    /// An opaque kind: the instance itself answers, with these outcome names.
+    Own(Vec<Name>),
+    /// An entry of `composites` that holds opaque instances, by the number of its signature:
+    /// entries of one number hold them at the same paths below them, each with the same
+    /// outcome names in the same order.
+    Nested(usize),
+}
+
+impl Oracles {
+    fn of_atom(kind: &Kind) -> Self {
+        match &kind.signature.opaque {
+            Some(opaque) => Oracles::Own(opaque.names().into_iter().cloned().collect()),
+            None => Oracles::None,
+        }
+    }
+}
+
+/// The oracle signatures of the entries of one catalog's composites, each computed once from
+/// the entries before it ([`Catalog::oracle_signatures`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OracleSignatures {
+    entries: Vec<Oracles>,
+}
+
+impl OracleSignatures {
+    /// The oracle signature of the kind named `name` in `catalog`, the catalog these were
+    /// computed from; `None` for an unknown name.
+    pub fn of(&self, catalog: &Catalog, name: &str) -> Option<Oracles> {
+        match catalog.lookup(name, catalog.composites.len())? {
+            KindRef::Atom(kind) => Some(Oracles::of_atom(kind)),
+            KindRef::Composite(entry, _) => self.entries.get(entry).cloned(),
         }
     }
 }

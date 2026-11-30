@@ -2,8 +2,8 @@
 //! against the base composite, or the refusal of the first that does not fit it.
 
 use gatter_core::{
-    Catalog, Circuit, Composite, KindRef, MutationPoint, Name, Parameter, PointKind, Refusal,
-    RefusalWord,
+    Catalog, Circuit, Composite, KindRef, MutationPoint, Name, OracleSignatures, Parameter,
+    PointKind, Refusal, RefusalWord,
 };
 
 /// What a point changes in the base composite.
@@ -33,14 +33,15 @@ pub(crate) fn malformed(at: impl Into<String>, detail: impl Into<String>) -> Ref
 /// shape that does not fit its form, an instance the composite does not have
 /// (`UnknownInstance`), a port that is no input of its instance (`UnknownPort`), a first value
 /// that is not the base circuit's, the place of an earlier point, a kind value that is not a
-/// kind with the ports of the base instance's kind, does not take its parameters or has other
-/// outcomes (each `MalformedDocument`).
+/// kind with the ports of the base instance's kind, does not take its parameters or holds other
+/// opaque instances (each `MalformedDocument`).
 pub(crate) fn resolve(
     catalog: &Catalog,
     composite: &Composite,
     circuit: &Circuit,
     points: &[MutationPoint],
 ) -> Result<Vec<Point>, Refusal> {
+    let oracles = catalog.oracle_signatures();
     let mut resolved: Vec<Point> = Vec::with_capacity(points.len());
     for (index, point) in points.iter().enumerate() {
         shape(index, point)?;
@@ -56,7 +57,7 @@ pub(crate) fn resolve(
             ));
         }
         if let Target::Kind(instance) = target {
-            kinds(catalog, composite, index, point, instance)?;
+            kinds(catalog, &oracles, composite, index, point, instance)?;
         }
         resolved.push(Point {
             name: point.name.clone(),
@@ -174,10 +175,12 @@ fn based(
 
 /// Every value of a kind point is a kind of `catalog` with the same input and output ports as
 /// the base instance's kind (design § 7.2), and with parameter declarations identical to its,
-/// so that the base instance's parameters are valid for it, and with the same outcome names in
-/// the same order when opaque, none when not (rule `search`).
+/// so that the base instance's parameters are valid for it, and with its oracle signature: the
+/// same opaque instances at the same paths below the instance, each with the same outcome names
+/// in the same order (rule `search`).
 fn kinds(
     catalog: &Catalog,
+    oracles: &OracleSignatures,
     composite: &Composite,
     index: usize,
     point: &MutationPoint,
@@ -190,7 +193,7 @@ fn kinds(
         .unwrap_or_default();
     let base = catalog.declared_ports(base_kind);
     let base_parameters = parameters(catalog, base_kind);
-    let base_outcomes = outcomes(catalog, base_kind);
+    let base_oracles = oracles.of(catalog, base_kind);
     for (value, name) in point.values.iter().enumerate() {
         let at = format!("search.points[{index}].values[{value}]");
         let fits = base.is_some() && catalog.declared_ports(name) == base;
@@ -209,27 +212,19 @@ fn kinds(
                 ),
             ));
         }
-        if outcomes(catalog, name) != base_outcomes {
+        if oracles.of(catalog, name) != base_oracles {
             return Err(malformed(
                 at,
                 format!(
-                    "`{name}` is no kind with the outcomes of `{base_kind}`: an opaque kind is \
-                     exchanged only for an opaque kind with the same outcome names in the same \
-                     order, and a kind that is not opaque only for one that is not"
+                    "`{name}` holds other opaque instances than `{base_kind}`: a kind point \
+                     exchanges a kind only for one whose opaque instances have the same paths \
+                     below the instance, each with the same outcome names in the same order, \
+                     so that the base circuit's `oracle` keys and answers fit every variant"
                 ),
             ));
         }
     }
     Ok(())
-}
-
-/// The outcome names of the kind named `name` in declared order when it is opaque (rule
-/// `opaque`); `None` for every other kind and for an unknown name.
-fn outcomes<'a>(catalog: &'a Catalog, name: &str) -> Option<Vec<&'a Name>> {
-    match catalog.lookup(name, catalog.composites().len())? {
-        KindRef::Atom(kind) => kind.signature.opaque.as_ref().map(|opaque| opaque.names()),
-        KindRef::Composite(..) => None,
-    }
 }
 
 /// The parameter declarations of the kind named `name`, whole (name, sort, `one_of`, `of`,
