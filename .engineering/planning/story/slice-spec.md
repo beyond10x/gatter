@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:slice-spec
 kind: story
-status: proposed
+status: active
 title: The vertical slice in spec/
 summary: ESS domain of the slice's nouns, the meta-spec, five atoms with scenarios, one example composite with expected results, refusal documents.
 relations:
@@ -15,9 +15,10 @@ scope:
   path: Taskfile.yml
 - confidence: inferred
   path: spec
-revision: 7
+revision: 9
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 7, decided_on: {"recorded":{"review_outcome":6}}}
+- {from: "proposed", to: "active", at: "2026-11-30T01:00:26Z", actor: "human:operator", revision: 8, decided_on: {"recorded":{"review_outcome":6}}}
 ---
 # The vertical slice in `spec/`
 
@@ -26,7 +27,7 @@ code, and no code of the slice is written before it is merged.
 
 ## What
 
-- **ESS domain** (`spec/`, ESS inputs, domain `gatter`): every noun the slice uses as an entity
+- **ESS domain** (`spec/`, ESS inputs, system `gatter`, domain `gatter.kernel`): every noun the slice uses as an entity
   with typed fields and `relations:` entries. The 15 entities: `ComponentKind`, `Port`,
   `PortType`, `Contract`, `Instance`, `Connection`, `Composite`, `Scenario`, `Tick`, `Property`,
   `MutationPoint`, `Variant` (a sparse delta), `Search`, `SearchResultRow`, `Refusal`. A relation whose cardinality is not settled by the design
@@ -65,7 +66,7 @@ code, and no code of the slice is written before it is merged.
 ## Acceptance
 
 `ess specify inspect --path spec <name>`, run with the pinned release, exits 0 for the fully
-qualified name of each of the 15 entities above in domain `gatter`.
+qualified name `gatter.kernel.<Entity>` of each of the 15 entities above.
 
 ## Done when
 

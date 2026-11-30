@@ -24,7 +24,7 @@ scope:
   path: crates/gatter-xtask
 - confidence: inferred
   path: rust-toolchain.toml
-revision: 6
+revision: 7
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":3}}}
 - {from: "proposed", to: "active", at: "2026-11-30T00:55:04Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"review_outcome":3}}}
@@ -51,7 +51,7 @@ only planning or prose files would run the full gate.
   `gatter-xtask test`, in Rust: it runs `cargo nextest run --workspace` under a deadline of
   120 s (lowered only by its own `--deadline` flag), fails when the deadline passes, and prints
   the ten slowest tests. A `slow` task exists and is empty.
-- `gatter-xtask budget-proof` (task `budget-proof`, in the `slow` lane, not in `check`): runs two
+- `gatter-xtask budget-proof` (its own task `budget-proof`; neither `check` nor `slow` calls it): runs two
   `#[ignore]` tests of `gatter-xtask` through the test step and exits 0 only when (a) a test that
   sleeps 65 s ends as killed by the 60 s limit and (b) the step run with `--deadline 2` over a
   test that sleeps 3 s fails on its deadline.

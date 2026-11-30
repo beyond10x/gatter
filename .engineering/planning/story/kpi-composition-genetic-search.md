@@ -10,6 +10,8 @@ relations:
 - depends_on: story:llm-route-selection-circuit
 scope:
 - confidence: inferred
+  path: Taskfile.yml
+- confidence: inferred
   path: crates/gatter-cli
 - confidence: inferred
   path: crates/gatter-core
@@ -17,7 +19,7 @@ scope:
   path: crates/gatter-variant
 - confidence: inferred
   path: spec
-revision: 4
+revision: 6
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:04Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"review_outcome":2}}}
 ---
@@ -49,10 +51,10 @@ states them.
 
 - `gatter search --genetic` over `spec/examples/kpi.yaml` with the file's seed prints the Pareto
   front the file states, the same with 1 and 4 threads.
-- The search test runs under 10 s; a larger search is in the `slow` lane.
+- The search test runs under 10 s; a larger search is added to the `slow` task of `Taskfile.yml`.
 - `task check` exits 0 within the test budget.
 
 ## Surfaces
 
-`spec/**`, `crates/gatter-core/**`, `crates/gatter-variant/**`, `crates/gatter-cli/**`.
+`spec/**`, `crates/gatter-core/**`, `crates/gatter-variant/**`, `crates/gatter-cli/**`, `Taskfile.yml` (its `slow` task).
 `story:learned-node-modelspec` follows it on the same surfaces.
