@@ -217,7 +217,8 @@ fn within(value: f64, probability: bool) -> Result<f64, String> {
 /// `gatter kpi` (rule `kpi`): the document must declare KPIs (else `MalformedDocument` at
 /// `composite.kpis`); then `check` of the composite; (1) every `measure` bound; (2) the
 /// structures and figures; (3) a `share` over no tick; (4) when a KPI has a `measure`, the
-/// scenarios run and the first failure ends it as [`RunError::Failed`]; (5) the values and
+/// scenarios run and the first failure ends it as [`RunError::Failed`] (a learned node that
+/// could not be evaluated, as [`RunError::Broken`]); (5) the values and
 /// the findings. A finding is a result, not a refusal.
 pub fn kpi_document(document: &CompositeDocument) -> Result<KpiExpect, RunError> {
     kpi_document_with(document, &NoCheckpoints)
@@ -246,7 +247,7 @@ pub fn kpi_document_with(
     require_ticks(&circuit, &kpis).map_err(RunError::Refused)?;
     let circuit = lift(circuit, lifter, Untrained::Refuse).map_err(RunError::Refused)?;
     let measured = if measures.iter().any(Option::is_some) {
-        measure_kpis(&circuit, &measures).map_err(RunError::Failed)?
+        measure_kpis(&circuit, &measures)?
     } else {
         vec![None; kpis.len()]
     };

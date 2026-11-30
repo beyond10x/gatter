@@ -1,11 +1,13 @@
 //! The commands: each takes a file's text, calls the kernel and gives what to print.
 
+use std::path::PathBuf;
+
 use gatter_core::{
     Catalog, CheckExpect, Command, CompositeDocument, Document, ExpectedRefusal, Number, Refusal,
-    RefusalWord, RunError, ScenarioFailure, Untrained, check_document, kpi_document_with, lift,
-    read, run_with,
+    RefusalWord, RunError, ScenarioFailure, Untrained, check_document, kind_circuits,
+    kpi_document_with, lift, read, run_with,
 };
-use gatter_explore::{explore, require_input_limit};
+use gatter_explore::{ExploreError, explore, require_input_limit};
 use gatter_modelspec::ModelspecLifter;
 use gatter_variant::{Genetic, Search, SearchError};
 use serde::Serialize;
@@ -29,6 +31,9 @@ pub enum Outcome {
     ScenarioFailed(String),
     /// `gatter` could not finish; a message for people.
     Failed(String),
+    /// The command line does not fit the document (a `--weights` for no learned instance); a
+    /// message for people.
+    Usage(String),
 }
 
 /// Why a command gave no result.
@@ -41,6 +46,27 @@ pub(crate) enum Stop {
 impl From<Refusal> for Stop {
     fn from(refusal: Refusal) -> Self {
         Stop::Refused(refusal)
+    }
+}
+
+/// A learned node that could not be evaluated (rule `evaluation`) is no refusal: the command
+/// stops with its message, as for an executor error.
+impl From<RunError> for Stop {
+    fn from(error: RunError) -> Self {
+        match error {
+            RunError::Refused(refusal) => Stop::Refused(refusal),
+            RunError::Failed(failure) => Stop::Scenario(failure),
+            RunError::Broken(error) => Stop::Failed(error.to_string()),
+        }
+    }
+}
+
+impl From<ExploreError> for Stop {
+    fn from(error: ExploreError) -> Self {
+        match error {
+            ExploreError::Refused(refusal) => Stop::Refused(refusal),
+            ExploreError::Broken(error) => Stop::Failed(error.to_string()),
+        }
     }
 }
 
@@ -65,6 +91,9 @@ struct Failed<'a> {
 
 /// Runs `invocation`'s command over `text`, the content of its file.
 pub fn execute(invocation: &Invocation, text: &str) -> Outcome {
+    if let Err(message) = weights_named(&invocation.weights, text) {
+        return Outcome::Usage(message);
+    }
     let command = invocation.command;
     let lifter = ModelspecLifter::new(Files::new(&invocation.file, &invocation.weights));
     let result = match command {
@@ -103,6 +132,42 @@ pub fn execute(invocation: &Invocation, text: &str) -> Outcome {
             yaml(&Failed { failed: &failure }).map_or_else(Outcome::Failed, Outcome::ScenarioFailed)
         }
         Err(Stop::Failed(message)) => Outcome::Failed(message),
+    }
+}
+
+/// Rule `lifting`, step 3: every `--weights` names a learned instance of the document, by its
+/// path below the composite (in a kind's document, the kind's name), once `check` admits
+/// the document; a document `check` refuses is left to the command, which refuses it.
+fn weights_named(weights: &[(String, PathBuf)], text: &str) -> Result<(), String> {
+    if weights.is_empty() {
+        return Ok(());
+    }
+    let circuits = match read(text) {
+        Ok(Document::Composite(document)) => match check_document(&document) {
+            Ok(circuit) => vec![circuit],
+            Err(_) => return Ok(()),
+        },
+        Ok(Document::Kind(kind)) => match kind_circuits(&kind, &Catalog::atoms()) {
+            Ok(circuits) => circuits,
+            Err(_) => return Ok(()),
+        },
+        Ok(Document::Meta(_)) => Vec::new(),
+        Err(_) => return Ok(()),
+    };
+    let learned = |instance: &str| {
+        circuits.iter().any(|circuit| {
+            circuit
+                .units()
+                .iter()
+                .any(|unit| unit.path.as_str() == instance && unit.learned().is_some())
+        })
+    };
+    match weights.iter().find(|(instance, _)| !learned(instance)) {
+        Some((instance, _)) => Err(format!(
+            "--weights names `{instance}`, which is no learned instance of the document \
+             (an instance path below the composite, `/` between levels)"
+        )),
+        None => Ok(()),
     }
 }
 
@@ -158,8 +223,7 @@ fn run_command(text: &str, lifter: &Lifter) -> Result<String, Stop> {
             "the kernel ran {count} scenarios of the {} the document has",
             scenarios.len()
         ))),
-        Err(RunError::Refused(refusal)) => Err(Stop::Refused(refusal)),
-        Err(RunError::Failed(failure)) => Err(Stop::Scenario(failure)),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -205,7 +269,9 @@ fn searched<T: Serialize>(result: Result<T, SearchError>) -> Result<String, Stop
     match result {
         Ok(result) => printed(&result).map(plain_numbers),
         Err(SearchError::Refused(refusal)) => Err(Stop::Refused(refusal)),
-        Err(error @ SearchError::Executor { .. }) => Err(Stop::Failed(error.to_string())),
+        Err(error @ (SearchError::Executor { .. } | SearchError::Broken(_))) => {
+            Err(Stop::Failed(error.to_string()))
+        }
     }
 }
 
@@ -214,8 +280,7 @@ fn kpi_command(text: &str, lifter: &Lifter) -> Result<String, Stop> {
     let document = composite(text)?;
     match kpi_document_with(&document, lifter) {
         Ok(result) => printed(&result).map(plain_numbers),
-        Err(RunError::Refused(refusal)) => Err(Stop::Refused(refusal)),
-        Err(RunError::Failed(failure)) => Err(Stop::Scenario(failure)),
+        Err(error) => Err(error.into()),
     }
 }
 

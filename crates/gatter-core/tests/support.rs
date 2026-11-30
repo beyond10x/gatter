@@ -5,9 +5,17 @@ use std::rc::Rc;
 
 use gatter_core::{
     Brain, Composite, CompositeDocument, Document, ExpectedRefusal, Learned, Lifter, Path, Refusal,
-    RefusalWord, Tensor, read,
+    RefusalWord, RunError, ScenarioFailure, Tensor, read,
 };
 use serde::Deserialize;
+
+/// A run of scenarios that may end only in a scenario failure: the failure, or the test fails.
+pub fn failed(run: Result<(), RunError>) -> Result<(), ScenarioFailure> {
+    run.map_err(|error| match error {
+        RunError::Failed(failure) => failure,
+        other => panic!("not a scenario failure: {other}"),
+    })
+}
 
 /// The repository's `spec/` directory.
 pub fn spec_dir() -> PathBuf {
@@ -86,8 +94,10 @@ impl Lifter for HandWeights {
 struct MatMul;
 
 impl Brain for MatMul {
-    fn evaluate(&self, features: &[&Tensor]) -> Option<Tensor> {
-        let x = features.first()?.f32_elements();
+    fn evaluate(&self, features: &[&Tensor]) -> Result<Option<Tensor>, String> {
+        let Some(x) = features.first().map(|x| x.f32_elements()) else {
+            return Err("no feature".to_owned());
+        };
         let y: Vec<f32> = (0..3)
             .map(|column| {
                 x.iter()
@@ -96,6 +106,6 @@ impl Brain for MatMul {
                     .sum()
             })
             .collect();
-        Tensor::f32(vec![1, 3], &y)
+        Ok(Tensor::f32(vec![1, 3], &y))
     }
 }

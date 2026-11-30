@@ -53,8 +53,8 @@ pub use kpi::{
     kpi_report, measure_kpis, require_ticks,
 };
 pub use learned::{
-    Brain, Learned, Lifter, Loss, NoCheckpoints, Recording, TARGET_NAME, Training, Untrained, lift,
-    record,
+    Brain, EvaluationError, Learned, Lifter, Loss, NoCheckpoints, Recording, TARGET_NAME, Training,
+    Untrained, lift, record,
 };
 pub use name::Name;
 pub use node::{Decimal, Node};
@@ -67,7 +67,7 @@ pub use scenario::{
     run_scenario, run_scenarios, run_with,
 };
 pub use state::State;
-pub use step::{Evaluation, evaluate, step};
+pub use step::{Evaluation, Fault, evaluate, step};
 pub use types::{
     Dtype, Literal, RecordField, TENSOR_DIM_LIMIT, TENSOR_RANK_LIMIT, Tensor, TensorType, Type,
     TypeExpr, TypeForm, Value,

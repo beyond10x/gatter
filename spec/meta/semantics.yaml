@@ -573,9 +573,9 @@ meta:
         instead. A node of `weights: none` that the run gives a file for has weights in that
         run, the digest of that file, so step 1 does not apply and the node is evaluated with
         that file (decided here: this is how an author tries the checkpoint `gatter learn` just
-        made before writing its digest into the document). (2) modelspec's compiler, the crate `modelspec-core` of the
-        version `Cargo.lock` pins (the tag 0.28.0), compiles the lowered text: a refusal is
-        `ModelRefused` naming its code; then the signature of the model's `forward` that the
+        made before writing its digest into the document). (2) modelspec's compiler, the crate
+        `modelspec-core` of the version `Cargo.lock` pins (the tag 0.28.0), compiles the lowered
+        text: a refusal is `ModelRefused` naming its code; then the signature of the model's `forward` that the
         compiler derives must be one argument per feature, in the order of `features`, each of
         the type `Tensor<dtype, shape>` of that port, and a result of the type of the output
         port, else `ModelRefused` with the detail `signature` and the port at fault; this is the
@@ -602,9 +602,9 @@ meta:
         parameters of the compiled model, sorted by path, and those of the checkpoint, in the
         order the file holds them (modelspec writes them by path), side by side, position by
         position, and at each position compares the path, then the `dtype`, then the `shape`; a
-        position past the end of the shorter list is a path that differs. So the detail is `parameter` (a path the
-        checkpoint lacks, adds or holds in another place), `dtype` or `shape` for the first
-        position at which one differs, the model's parameters compared in path order before a
+        position past the end of the shorter list is a path that differs. So the detail is
+        `parameter` (a path the checkpoint lacks, adds or holds in another place), `dtype` or
+        `shape` for the first position at which one differs, the model's parameters compared in path order before a
         parameter the checkpoint adds after the last of them, and `schema_hash` only when every
         position agrees; the detail names the parameter and both values. Gatter takes
         modelspec's result as it is, so that a checkpoint is refused by the same rule in both
@@ -637,9 +637,10 @@ meta:
         in the order of rule `explore`), and a search at the first variant in its order whose
         evaluation stops, so the message does not depend on how a host batches the variants.
         The kernel returns the fault as a value and the host maps it to the exit code; the
-        kernel does no I/O for it. The target signal is not read. The function is pure and has no seed, since a model that uses `dropout` is refused at
-        lifting, so the evaluation is deterministic: its result is a function of the feature
-        values and of the checkpoint's bytes. Two tensors are compared by their elements as
+        kernel does no I/O for it. The target signal is not read. The function is pure and has
+        no seed, since a model that uses `dropout` is refused at lifting, so the evaluation is
+        deterministic: its result is a function of the feature values and of the checkpoint's
+        bytes. Two tensors are compared by their elements as
         numbers and exactly, `-0` equal to `0`: there is no tolerance in v0.1. The examples
         state decoded outputs, enums, as `spec/examples/learned.yaml` does, so no example relies
         on the bit-identity of floating point results between machines; the scenarios of the
@@ -970,9 +971,9 @@ meta:
         point gives the instance that kind and keeps its parameters; a `source` point gives the
         connection into its input that `from`. Its verdict is the first that applies:
         `stillborn` with the refusal of `check` or of lifting; `fails-scenarios` with the first
-        failure of the base composite's scenarios under rule `scenario`; `fails-property` with the first
-        property of `require`, in its order, that fails in an exploration with the bound of the
-        document's `explore`, and that property's trace; `out-of-bounds`, only when the
+        failure of the base composite's scenarios under rule `scenario`; `fails-property` with
+        the first property of `require`, in its order, that fails in an exploration with the
+        bound of the document's `explore`, and that property's trace; `out-of-bounds`, only when the
         composite declares KPIs, with the first KPI in declaration order whose value (rule
         `kpi`: the derived value when the KPI has a rule, else the measured one) is below its
         `min` or above its `max`, named in `broken`; else `passes`. When the composite declares
@@ -1203,8 +1204,8 @@ meta:
         stillborn, takes no place in the population and is not replaced, and since no draw reads
         a verdict of its own batch, which children are stillborn does not change a draw. The
         population is never empty: the base circuit is never stillborn (rule `search` checks it
-        and lifts it first) and the pool holds the last population. The result is `seed` (the one used),
-        `evaluated` (the distinct variants evaluated, stillborn ones and the base among them),
+        and lifts it first) and the pool holds the last population. The result is `seed` (the one
+        used), `evaluated` (the distinct variants evaluated, stillborn ones and the base among them),
         `stillborn` and `front`: the Pareto front (rule `front`) over every evaluated variant,
         not only the last population, so a variant found once is never lost. The claim of
         `spec/examples/kpi.yaml`: its search has 12 variants and its `genetic` has `population`

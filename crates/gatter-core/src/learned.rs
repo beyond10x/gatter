@@ -18,9 +18,9 @@ use crate::instance::{Machine, Unit};
 use crate::name::Name;
 use crate::path::Path;
 use crate::refusal::{Refusal, RefusalWord};
-use crate::scenario::Scenario;
+use crate::scenario::{RunError, Scenario};
 use crate::state::State;
-use crate::step::{Evaluation, evaluate};
+use crate::step::{Evaluation, Fault, evaluate};
 use crate::types::{Dtype, Tensor, TensorType, Type, Value};
 
 /// The name of the target in the lowered text (rule `lowering`), which no port may take.
@@ -108,9 +108,52 @@ impl Learned {
 /// checkpoint make (rule `evaluation`). It is pure: the same features give the same result.
 pub trait Brain {
     /// The output for `features`, one present tensor per feature in the order of
-    /// `features`; `None` makes the output `absent` (a result with a NaN, or one the host
-    /// could not compute).
-    fn evaluate(&self, features: &[&Tensor]) -> Option<Tensor>;
+    /// `features`: `Ok(None)` makes the output `absent` (a result with a NaN); `Err` is the
+    /// host's message when it could not evaluate the node (modelspec's interpreter refused the
+    /// arguments), which stops the run (rule `evaluation`) and is never `absent`.
+    fn evaluate(&self, features: &[&Tensor]) -> Result<Option<Tensor>, String>;
+}
+
+/// A run stopped by a learned node its host could not evaluate (rule `evaluation`): not a
+/// refusal and not a scenario failure. A host reports it as an executor error (the command
+/// line exits 4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EvaluationError {
+    /// The instance's full path, `<composite>/<instance>`.
+    pub at: String,
+    /// Where the run was: `scenario `<name>`, tick <t>`, or `level <k>, inputs <combination>`
+    /// in an exploration; a search adds the variant's delta.
+    pub when: String,
+    /// The host's message: modelspec's.
+    pub message: String,
+}
+
+impl EvaluationError {
+    /// The error of `fault`, met at `when` in a run of the composite `composite`.
+    pub fn new(composite: &str, fault: &Fault, when: impl Into<String>) -> Self {
+        Self {
+            at: format!("{composite}/{}", fault.path),
+            when: when.into(),
+            message: fault.message.clone(),
+        }
+    }
+}
+
+impl fmt::Display for EvaluationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "the learned node `{}` could not be evaluated at {}: {}",
+            self.at, self.when, self.message
+        )
+    }
+}
+
+impl std::error::Error for EvaluationError {}
+
+/// Where a run of the scenarios was: `scenario `<name>`, tick <t>`.
+pub(crate) fn at_tick(scenario: &Name, tick: usize) -> String {
+    format!("scenario `{scenario}`, tick {tick}")
 }
 
 /// A host's side of lifting (rule `lifting`, steps 2 and 3): compiles a learned node's model
@@ -120,6 +163,14 @@ pub trait Lifter {
     /// `ModelRefused` or `CheckpointMismatch` with its detail. The kernel names the refusal at
     /// the instance's full path; the `at` given here is not read.
     fn lift(&self, path: &Path, node: &Learned) -> Result<Rc<dyn Brain>, Refusal>;
+
+    /// Whether the host gives a checkpoint file for the instance at `path` in this run (rule
+    /// `lifting`, step 3: `--weights`), whose digest then replaces its `weights`; such a node of
+    /// `weights: none` is lifted, not refused as `UntrainedNode`. None by default.
+    fn gives(&self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
 }
 
 /// The lifter of a host that gives no checkpoint: every node with weights is refused as
@@ -176,7 +227,8 @@ pub enum Untrained {
 
 /// Lifts every learned instance of `circuit` through `lifter`, in the order of rule `nest`;
 /// the first refusal ends it, named at the instance's full path. A node whose `weights` is
-/// `none` is `UntrainedNode`, or stays unlifted with `untrained` [`Untrained::Absent`].
+/// `none` and for which the lifter gives no file ([`Lifter::gives`]) is `UntrainedNode`, or
+/// stays unlifted with `untrained` [`Untrained::Absent`].
 pub fn lift(
     mut circuit: Circuit,
     lifter: &dyn Lifter,
@@ -188,7 +240,7 @@ pub fn lift(
             continue;
         };
         let at = format!("{composite}/{}", unit.path);
-        if learned.node.weights.is_none() {
+        if learned.node.weights.is_none() && !lifter.gives(&unit.path) {
             match untrained {
                 Untrained::Refuse => {
                     return Err(Refusal::new(
@@ -219,21 +271,30 @@ pub(crate) struct LearnedMachine {
 
 impl LearnedMachine {
     /// The output at a tick (rule `evaluation`): `absent` when a feature is absent or the node
-    /// is not lifted, else the brain's result when it is a value of the output's type.
-    pub(crate) fn emit(&self, inputs: &[Value]) -> Value {
+    /// is not lifted, else the brain's result, `absent` for a NaN; the brain's error, or a
+    /// result that is no value of the output's type, is the error.
+    pub(crate) fn emit(&self, inputs: &[Value]) -> Result<Value, String> {
         let Some(brain) = &self.brain.0 else {
-            return Value::Absent;
+            return Ok(Value::Absent);
         };
         let mut features = Vec::with_capacity(self.order.len());
         for index in &self.order {
             match inputs.get(*index) {
                 Some(Value::Tensor(tensor)) => features.push(tensor),
-                _ => return Value::Absent,
+                _ => return Ok(Value::Absent),
             }
         }
-        match brain.evaluate(&features) {
-            Some(tensor) if self.node.output_type() == Some(&tensor.ty()) => Value::Tensor(tensor),
-            _ => Value::Absent,
+        match brain.evaluate(&features)? {
+            None => Ok(Value::Absent),
+            Some(tensor) if self.node.output_type() == Some(&tensor.ty()) => {
+                Ok(Value::Tensor(tensor))
+            }
+            Some(tensor) => Err(format!(
+                "the model gave a tensor of type {}, and the output `{}` is {}",
+                tensor.ty(),
+                self.node.output.name,
+                self.node.output.ty
+            )),
         }
     }
 }
@@ -268,8 +329,9 @@ pub struct Recording {
 /// (rule `recording`): each scenario in declared order, each tick through rule `tick`, its
 /// outputs and states not compared; a sample at every tick at which every input port of the
 /// instance and the target signal are present. `NoTrainingData` at the instance when there is
-/// none. `None` when `circuit` has no learned instance at `path`.
-pub fn record(circuit: &Circuit, path: &str) -> Option<Result<Recording, Refusal>> {
+/// none, and [`RunError::Broken`] at the first tick a lifted learned instance could not be
+/// evaluated (rule `evaluation`). `None` when `circuit` has no learned instance at `path`.
+pub fn record(circuit: &Circuit, path: &str) -> Option<Result<Recording, RunError>> {
     let index = circuit.units().iter().position(|unit| unit.path == path)?;
     let unit = circuit.units().get(index)?;
     let node = unit.learned()?;
@@ -279,7 +341,7 @@ pub fn record(circuit: &Circuit, path: &str) -> Option<Result<Recording, Refusal
     let mut features: Vec<Vec<u8>> = vec![Vec::new(); inputs.len()];
     let mut targets = Vec::new();
     for scenario in circuit.scenarios() {
-        observe(circuit, scenario, &mut |evaluation: &Evaluation| {
+        let observed = observe(circuit, scenario, &mut |evaluation: &Evaluation| {
             let row: Vec<&Value> = inputs
                 .iter()
                 .map(|signal| evaluation.signal(*signal))
@@ -299,13 +361,16 @@ pub fn record(circuit: &Circuit, path: &str) -> Option<Result<Recording, Refusal
             }
             samples += 1;
         });
+        if let Err(error) = observed {
+            return Some(Err(RunError::Broken(error)));
+        }
     }
     if samples == 0 {
-        return Some(Err(Refusal::new(
+        return Some(Err(RunError::Refused(Refusal::new(
             RefusalWord::NoTrainingData,
             format!("{}/{}", circuit.name(), unit.path),
             "no tick of the scenarios has every input port of the node and its target present",
-        )));
+        ))));
     }
     let mut files: Vec<(String, Vec<u8>)> = node
         .inputs
@@ -325,13 +390,25 @@ fn dtype_of(ty: &Type) -> Dtype {
 }
 
 /// Runs `scenario` from the initial state, its outputs and states not compared, handing
-/// `take` each tick's evaluation.
-fn observe(circuit: &Circuit, scenario: &Scenario, take: &mut dyn FnMut(&Evaluation)) {
+/// `take` each tick's evaluation; the first tick with a [`Fault`] ends it with that error.
+fn observe(
+    circuit: &Circuit,
+    scenario: &Scenario,
+    take: &mut dyn FnMut(&Evaluation),
+) -> Result<(), EvaluationError> {
     let mut state: State = circuit.initial_state();
-    for tick in &scenario.ticks {
+    for (index, tick) in scenario.ticks.iter().enumerate() {
         let given: Vec<Value> = tick.inputs.iter().chain(&tick.answers).cloned().collect();
         let evaluation = evaluate(circuit, &state, &given);
+        if let Some(fault) = evaluation.fault() {
+            return Err(EvaluationError::new(
+                circuit.name().as_str(),
+                fault,
+                at_tick(&scenario.name, index),
+            ));
+        }
         take(&evaluation);
         state = evaluation.next_state().clone();
     }
+    Ok(())
 }

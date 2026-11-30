@@ -125,12 +125,12 @@ fn the_evaluation_is_the_row_of_w_the_feature_selects() {
         .lift(fetch(&file, Some(HAND)))
         .unwrap_or_else(|refusal| panic!("{refusal}"));
     let x = Tensor::f32(vec![1, 3], &[0.0, 1.0, 0.0]).expect("a tensor");
-    let y = brain.evaluate(&[&x]).expect("a value");
+    let y = brain.evaluate(&[&x]).expect("evaluated").expect("a value");
     assert_eq!(y.f32_elements(), [-0.25, 0.5, 0.25]);
     assert_eq!(y.dims(), [1, 3]);
 }
 
-/// An output with a NaN is `None`, which the tick makes `absent` (rule `evaluation`): a NaN
+/// An output with a NaN is `Ok(None)`, which the tick makes `absent` (rule `evaluation`): a NaN
 /// weight makes a NaN in the product.
 #[test]
 fn an_output_with_a_nan_is_no_value() {
@@ -154,7 +154,7 @@ fn an_output_with_a_nan_is_no_value() {
         .lift(fetch(&file, None))
         .unwrap_or_else(|refusal| panic!("{refusal}"));
     let first = Tensor::f32(vec![1, 3], &[1.0, 0.0, 0.0]).expect("a tensor");
-    assert_eq!(brain.evaluate(&[&first]), None);
+    assert_eq!(brain.evaluate(&[&first]), Ok(None));
 }
 
 #[test]

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use gatter_core::{Command, ExpectedRefusal, ExploreExpect, RefusalWord};
 
 use crate::support::{
-    IO_ERROR, Passed, REFUSED, Refused, gatter, gatter_on, spec_composite, spec_path,
+    IO_ERROR, Passed, REFUSED, Refused, USAGE, gatter, gatter_on, spec_composite, spec_path,
 };
 
 const LEARNED: &str = "examples/learned.yaml";
@@ -156,4 +156,133 @@ fn learn_stops_before_it_trains_on_another_modelspec_version() {
     assert_eq!(run.code, IO_ERROR, "{}", run.stderr);
     assert!(run.stderr.contains("0.28.0"), "{}", run.stderr);
     assert!(!dir.join("args").exists(), "train ran");
+}
+
+/// Rule `lifting`, step 3: `--weights` naming no instance of the document, an instance that is
+/// not a learned node, or a path from the composite's name, is a usage error naming it, in
+/// every command that takes the option; so is an instance given twice.
+#[test]
+fn weights_naming_no_learned_instance_is_a_usage_error_naming_it() {
+    let committed = spec_path(&format!("examples/{COMMITTED}.msckpt"));
+    for command in ["run", "explore", "search", "kpi"] {
+        for instance in ["brian", "dec", "policy/brain", "brain/x"] {
+            let given = format!("{instance}={}", committed.display());
+            let run = gatter_on(command, LEARNED, &["--weights", &given]);
+            assert_eq!(
+                (run.code, run.stdout.as_str()),
+                (USAGE, ""),
+                "{command} --weights {instance}=...: {}",
+                run.stderr
+            );
+            assert!(
+                run.stderr.contains(&format!("`{instance}`")),
+                "{command} {instance}: {}",
+                run.stderr
+            );
+        }
+    }
+    let given = format!("brain={}", committed.display());
+    let run = gatter_on("run", LEARNED, &["--weights", &given, "--weights", &given]);
+    assert_eq!(run.code, USAGE, "{}", run.stderr);
+    assert!(run.stderr.contains("brain"), "{}", run.stderr);
+}
+
+/// A learned lookup in the committed table of three rows by the index of a level of four;
+/// its scenario reaches the fourth level, an id outside the table, at tick 1.
+fn lookup() -> String {
+    format!(
+        "format: gatter/1
+composite:
+  name: net
+  summary: A learned lookup of four levels in a table of three rows.
+  inputs:
+    - {{name: level, type: {{enum: [low, mid, high, over]}}}}
+    - {{name: truth, type: {{enum: [wait, probe, act]}}}}
+  outputs:
+    - {{name: action, type: {{enum: [wait, probe, act]}}}}
+  instances:
+    - name: enc_level
+      kind: encode
+      params: {{from: {{enum: [low, mid, high, over]}}, to: {{tensor: [i32, [1]]}}}}
+    - name: enc_truth
+      kind: encode
+      params: {{from: {{enum: [wait, probe, act]}}, to: {{tensor: [f32, [1, 3]]}}}}
+    - name: brain
+      kind: learned
+      params:
+        inputs:
+          - {{name: ids, type: {{tensor: [i32, [1]]}}}}
+        outputs:
+          - {{name: y, type: {{tensor: [f32, [1, 3]]}}}}
+        model: |
+          param w: Tensor<f32, [3, 3]> = xavier_uniform();
+
+          fn forward(ids: Tensor<i32, [1]>) -> Tensor<f32, [1, 3]> {{
+              return embedding(w, ids);
+          }}
+        weights: blake3:{COMMITTED}
+        train:
+          features: [ids]
+          target: enc_truth.z
+          loss: mse
+          optimizer: {{sgd: {{lr: 0.5}}}}
+          steps: 200
+          seed: 7
+    - name: dec
+      kind: decode
+      params: {{from: {{tensor: [f32, [1, 3]]}}, to: {{enum: [wait, probe, act]}}}}
+  connections:
+    - {{from: level, to: enc_level.a}}
+    - {{from: truth, to: enc_truth.a}}
+    - {{from: enc_level.z, to: brain.ids}}
+    - {{from: brain.y, to: dec.a}}
+    - {{from: dec.z, to: action}}
+  scenarios:
+    - name: climbs
+      ticks:
+        - {{in: {{level: low, truth: wait}}, out: {{action: wait}}}}
+        - {{in: {{level: over, truth: act}}, out: {{action: absent}}}}
+explore:
+  bound: 1
+"
+    )
+}
+
+/// Rule `evaluation`: an id modelspec's interpreter refuses stops `run` and `explore` with exit
+/// 4, nothing on stdout, no refusal word, and a message naming the node, where the run was and
+/// modelspec's message; the scenario that states `absent` there does not pass.
+#[test]
+fn an_interpreter_fault_is_exit_4_naming_the_node_the_tick_and_modelspec() {
+    let dir = scratch_dir("interpreter-fault");
+    let document = dir.join("net.yaml");
+    std::fs::write(&document, lookup()).expect("written");
+    let given = format!(
+        "brain={}",
+        spec_path(&format!("examples/{COMMITTED}.msckpt")).display()
+    );
+    for (command, when) in [
+        ("run", "scenario `climbs`, tick 1"),
+        ("explore", "level 0, inputs level: over, truth: wait"),
+    ] {
+        let run = gatter([
+            command.as_ref(),
+            document.as_os_str(),
+            "--weights".as_ref(),
+            given.as_ref(),
+        ]);
+        assert_eq!(
+            (run.code, run.stdout.as_str()),
+            (IO_ERROR, ""),
+            "{command}: {}",
+            run.stderr
+        );
+        for part in ["net/brain", when, "id 3", "3 rows"] {
+            assert!(
+                run.stderr.contains(part),
+                "{command}: no {part}: {}",
+                run.stderr
+            );
+        }
+        assert!(!run.stderr.contains("refused"), "{}", run.stderr);
+    }
 }

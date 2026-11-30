@@ -176,6 +176,106 @@ fn a_target_is_a_signal_path_of_the_composite() {
     }
 }
 
+/// `base` with its block `model` replaced by the quoted scalar `quoted`.
+fn with_model(quoted: &str) -> String {
+    let text = base();
+    let start = text.find("        model: |").expect("a model");
+    let end = text.find("        weights:").expect("weights");
+    format!(
+        "{}        model: \"{quoted}\"\n{}",
+        &text[..start],
+        &text[end..]
+    )
+}
+
+const FORWARD: &str = "param w: Tensor<f32, [3, 3]> = xavier_uniform();\\n\\nfn forward(x: \
+                       Tensor<f32, [1, 3]>) -> Tensor<f32, [1, 3]> {\\n    return matmul(x, \
+                       w);\\n}\\n";
+
+/// Rule `lowering`: a `model` with a tab or a carriage return anywhere is refused by the
+/// reader at its key, so its lowering never holds one; the same model with spaces is admitted.
+#[test]
+fn a_model_with_a_tab_or_a_carriage_return_is_refused_at_its_key() {
+    let at = "composite.instances[0].params.model";
+    assert_eq!(refusal(&with_model(FORWARD)), None);
+    for (from, to) in [
+        ("    return", "\\treturn"),
+        ("w);\\n}", "w);\\r\\n}"),
+        ("= xavier", "=\\txavier"),
+        ("}\\n", "}\\r"),
+    ] {
+        assert_eq!(FORWARD.matches(from).count(), 1, "{from}");
+        assert_eq!(
+            refusal(&with_model(&FORWARD.replace(from, to))),
+            Some((RefusalWord::MalformedDocument, at.to_owned())),
+            "{to}"
+        );
+    }
+}
+
+/// Rule `lowering`: the `model` key comes before `train.target` in the reader's walk, in an
+/// entry at `composites[j]...`, and in a scenario of the kind at `kind.scenarios[i]...`.
+#[test]
+fn a_model_fault_is_named_at_its_key_in_entries_kinds_and_before_the_target() {
+    let tabbed = with_model(&FORWARD.replace("    return", "\\treturn"));
+    assert_eq!(
+        refusal(&tabbed.replace("target: truth", "target: ghost.z")),
+        Some((
+            RefusalWord::MalformedDocument,
+            "composite.instances[0].params.model".to_owned()
+        ))
+    );
+    let body = tabbed
+        .split_once("composite:\n")
+        .map(|(_, body)| body)
+        .expect("a composite")
+        .split_once("refuse:")
+        .map(|(body, _)| body)
+        .expect("a refuse key");
+    let entry = body
+        .split_once("  scenarios:")
+        .map(|(entry, _)| entry)
+        .expect("scenarios")
+        .replace("  name: net", "  name: inner")
+        .replace('\n', "\n  ");
+    let nested = format!(
+        "format: gatter/1\ncomposites:\n  - {}\ncomposite:\n  name: net\n  summary: The \
+         entry, used.\n  inputs:\n    - {{name: x, type: {{tensor: [f32, [1, 3]]}}}}\n    - \
+         {{name: truth, type: {{tensor: [f32, [1, 3]]}}}}\n  outputs:\n    - {{name: y, type: \
+         {{tensor: [f32, [1, 3]]}}}}\n  instances:\n    - {{name: sub, kind: inner}}\n  \
+         connections:\n    - {{from: x, to: sub.x}}\n    - {{from: truth, to: sub.truth}}\n    \
+         - {{from: sub.y, to: y}}\n",
+        entry.trim_start()
+    );
+    assert_eq!(
+        refusal(&nested),
+        Some((
+            RefusalWord::MalformedDocument,
+            "composites[0].instances[0].params.model".to_owned()
+        )),
+        "{nested}"
+    );
+    let kind = spec_text("atoms/learned.yaml");
+    let first = kind.find("        model: |").expect("a model");
+    let end = kind[first..].find("        weights:").expect("weights") + first;
+    let kind = format!(
+        "{}        model: \"{}\"\n{}",
+        &kind[..first],
+        FORWARD.replace("w);\\n}", "w);\\r\\n}"),
+        &kind[end..]
+    );
+    match read(&kind) {
+        Err(refusal) => assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (
+                RefusalWord::MalformedDocument,
+                "kind.scenarios[0].params.model"
+            )
+        ),
+        Ok(_) => panic!("admitted"),
+    }
+}
+
 /// A tensor value: its shape's count of numbers, `f32` finite, nested once per dimension.
 #[test]
 fn a_tensor_value_holds_its_shape_of_numbers() {

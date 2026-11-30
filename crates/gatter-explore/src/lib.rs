@@ -10,11 +10,40 @@
 //! as a document's `explore.expect` states it.
 
 use std::collections::BTreeSet;
+use std::fmt;
 
 use gatter_core::{
-    Assignment, Circuit, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, ExploreExpect, Name,
-    PropertyResult, PropertyVerdict, Refusal, RefusalWord, State, TraceKey, Type, Value, evaluate,
+    Assignment, Circuit, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, EvaluationError, ExploreExpect,
+    Name, PropertyResult, PropertyVerdict, Refusal, RefusalWord, State, TraceKey, Type, Value,
+    evaluate,
 };
+
+/// Why an exploration gave no result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExploreError {
+    /// The exploration was refused: a type that is not finite, or past a limit.
+    Refused(Refusal),
+    /// A learned node could not be evaluated at an explored tick (rule `evaluation`): no
+    /// result and no refusal; the error names the level and the input combination.
+    Broken(EvaluationError),
+}
+
+impl From<Refusal> for ExploreError {
+    fn from(refusal: Refusal) -> Self {
+        ExploreError::Refused(refusal)
+    }
+}
+
+impl fmt::Display for ExploreError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ExploreError::Refused(refusal) => refusal.fmt(formatter),
+            ExploreError::Broken(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for ExploreError {}
 
 /// The values of each tick, from the initial state: every exposed input's in declared order,
 /// then the answer of every opaque instance in the order of [`Circuit::oracles`], as
@@ -123,9 +152,17 @@ fn assignment(names: &[TraceKey], values: &[Value]) -> Assignment {
 /// Refuses a circuit with a port or state of a type that is not finite as `NonFiniteType`;
 /// one with more input combinations per tick than [`EXPLORE_INPUT_LIMIT`] before any tick, and
 /// one that reaches more states than [`EXPLORE_STATE_LIMIT`] before the state past it is
-/// stored, as `ExplorationTooLarge`.
-pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
+/// stored, as `ExplorationTooLarge`. The first tick, in exploration order, at which a learned
+/// node could not be evaluated ends it as [`ExploreError::Broken`], naming the level and the
+/// input combination.
+pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, ExploreError> {
     let combinations = Combinations::of(circuit)?;
+    let inputs: Vec<TraceKey> = circuit
+        .inputs()
+        .iter()
+        .map(|port| TraceKey::from(&port.name))
+        .chain(circuit.oracles().map(|unit| TraceKey::oracle(&unit.path)))
+        .collect();
     let state_limit = usize::try_from(EXPLORE_STATE_LIMIT).unwrap_or(usize::MAX);
     let initial = circuit.initial_state();
     let mut seen = BTreeSet::from([initial.clone()]);
@@ -140,7 +177,20 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
                 continue;
             };
             for combination in 0..combinations.count {
-                let evaluation = evaluate(circuit, &start, &combinations.get(combination));
+                let given = combinations.get(combination);
+                let evaluation = evaluate(circuit, &start, &given);
+                if let Some(fault) = evaluation.fault() {
+                    let spelled: Vec<String> = inputs
+                        .iter()
+                        .zip(&given)
+                        .map(|(key, value)| format!("{key}: {value}"))
+                        .collect();
+                    return Err(ExploreError::Broken(EvaluationError::new(
+                        circuit.name().as_str(),
+                        fault,
+                        format!("level {level}, inputs {}", spelled.join(", ")),
+                    )));
+                }
                 for (property, failure) in circuit.properties().iter().zip(failures.iter_mut()) {
                     if failure.is_none() && !property.holds(&evaluation, &start) {
                         *failure = Some((from, combination));
@@ -149,7 +199,7 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
                 let (_, next) = evaluation.into_parts();
                 if !seen.contains(&next) {
                     if states.len() >= state_limit {
-                        return Err(Refusal::new(
+                        return Err(ExploreError::Refused(Refusal::new(
                             RefusalWord::ExplorationTooLarge,
                             circuit.name().as_str(),
                             format!(
@@ -158,7 +208,7 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
                                 grouped(EXPLORE_STATE_LIMIT),
                                 level + 1
                             ),
-                        ));
+                        )));
                     }
                     seen.insert(next.clone());
                     states.push(next);
@@ -191,13 +241,8 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
             failure: failure.map(|(state, combination)| trace(state, combination)),
         })
         .collect();
-    let inputs = circuit
-        .inputs()
-        .iter()
-        .map(|port| TraceKey::from(&port.name));
-    let answers = circuit.oracles().map(|unit| TraceKey::oracle(&unit.path));
     Ok(Exploration {
-        inputs: inputs.chain(answers).collect(),
+        inputs,
         stateful: circuit
             .stateful()
             .map(|unit| TraceKey::from(&unit.path))

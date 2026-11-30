@@ -712,7 +712,7 @@ fn refusals_learned_no_training_data() {
     admitted_by_check(path, Command::Learn, RefusalWord::NoTrainingData);
     let circuit = check_document(&spec_composite(path)).expect("admitted");
     match record(&circuit, "brain") {
-        Some(Err(refusal)) => assert_eq!(
+        Some(Err(RunError::Refused(refusal))) => assert_eq!(
             (refusal.word, refusal.at.as_str()),
             (RefusalWord::NoTrainingData, "net/brain"),
             "{refusal}"
@@ -739,6 +739,15 @@ fn refusals_learned_port_not_tensor() {
         "refusals/learned-port-not-tensor.yaml",
         RefusalWord::InvalidParameter,
         "net/brain",
+    );
+}
+
+/// A `model` that holds a tab, refused by the reader at that key (rule `lowering`).
+#[test]
+fn refusals_learned_model_tab() {
+    refused_by_reader(
+        "refusals/learned-model-tab.yaml",
+        "composite.instances[0].params.model",
     );
 }
 

@@ -31,6 +31,12 @@ impl Files {
 }
 
 impl Checkpoints for Files {
+    fn given(&self, path: &Path) -> bool {
+        self.given
+            .iter()
+            .any(|(instance, _)| instance == path.as_str())
+    }
+
     fn fetch(&self, path: &Path, node: &Learned) -> Fetched {
         let given = self
             .given

@@ -13,14 +13,15 @@ use crate::types::{Tensor, Value};
 static ABSENT: Value = Value::Absent;
 
 /// A unit's outputs at a tick; a unit of latency 1 or more is given no inputs, and an opaque
-/// unit is given its answer as its one input (rule `oracle`).
-pub(super) fn emit(unit: &Unit, state: &Value, inputs: &[Value]) -> Vec<Value> {
+/// unit is given its answer as its one input (rule `oracle`). The error is the host's message
+/// for a learned unit it could not evaluate (rule `evaluation`); no other atom has one.
+pub(super) fn emit(unit: &Unit, state: &Value, inputs: &[Value]) -> Result<Vec<Value>, String> {
     let strict_absent = unit.absent == AbsentPolicy::Strict && inputs.contains(&Value::Absent);
     if strict_absent {
-        return vec![Value::Absent; unit.outputs.len()];
+        return Ok(vec![Value::Absent; unit.outputs.len()]);
     }
     let input = |index: usize| inputs.get(index).unwrap_or(&ABSENT);
-    match &unit.machine {
+    Ok(match &unit.machine {
         Machine::And => vec![kleene_and(input(0), input(1))],
         Machine::Or => vec![kleene_or(input(0), input(1))],
         Machine::Not => vec![kleene_not(input(0))],
@@ -62,8 +63,8 @@ pub(super) fn emit(unit: &Unit, state: &Value, inputs: &[Value]) -> Vec<Value> {
         }
         Machine::Encode(variants, form) => vec![encode(variants, *form, input(0))],
         Machine::Decode(variants, form) => vec![decode(variants, *form, input(0))],
-        Machine::Learned(learned) => vec![learned.emit(inputs)],
-    }
+        Machine::Learned(learned) => vec![learned.emit(inputs)?],
+    })
 }
 
 /// Rule `encode`: the variant at index i as the one-hot row with 1.0 at column i, or as `[i]`;

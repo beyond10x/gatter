@@ -84,6 +84,7 @@ const TESTED: &[&str] = &[
     "refusals/learned-checkpoint-mismatch.yaml",
     "refusals/learned-explore-tensor-input.yaml",
     "refusals/learned-model-refused.yaml",
+    "refusals/learned-model-tab.yaml",
     "refusals/learned-no-training-data.yaml",
     "refusals/learned-port-not-tensor.yaml",
     "refusals/learned-target-path.yaml",

@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use gatter_core::{Command, Literal, PropertyVerdict, Value, check_document, evaluate, step};
-use gatter_explore::explore;
+use gatter_explore::{ExploreError, explore};
 
 use crate::support::{circuit, spec_composite};
 
@@ -61,7 +61,9 @@ fn the_llm_route_trace_names_the_answers_and_replays() {
     let mut state = circuit.initial_state();
     for inputs in prefix {
         assert!(property.holds(&evaluate(&circuit, &state, inputs), &state));
-        state = step(&circuit, &state, inputs).1;
+        state = step(&circuit, &state, inputs)
+            .expect("no learned node faults")
+            .1;
     }
     assert!(!property.holds(&evaluate(&circuit, &state, last), &state));
 }
@@ -215,7 +217,9 @@ fn refusals_explore_oracles_too_large_names_the_answer_past_the_limit() {
     assert_eq!(expected.command, Command::Explore);
     let bound = document.explore.as_ref().expect("explores").bound;
     let circuit = check_document(&document).unwrap_or_else(|refusal| panic!("{refusal}"));
-    let refusal = explore(&circuit, bound).expect_err("refused");
+    let Err(ExploreError::Refused(refusal)) = explore(&circuit, bound) else {
+        panic!("not refused");
+    };
     assert_eq!((refusal.word, refusal.at), (expected.word, expected.at));
     assert!(
         refusal.detail.contains("more than 4,096") && refusal.detail.contains("`fleet/h5.oracle`"),

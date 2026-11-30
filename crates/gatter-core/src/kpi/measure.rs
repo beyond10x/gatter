@@ -6,7 +6,7 @@ use crate::document::{Measure, malformed};
 use crate::kpi::Kpi;
 use crate::predicate::BoundPredicate;
 use crate::refusal::{Refusal, RefusalWord};
-use crate::scenario::{ScenarioFailure, run_observed};
+use crate::scenario::{RunError, run_observed};
 use crate::state::State;
 use crate::step::Evaluation;
 
@@ -82,11 +82,12 @@ pub fn require_ticks(circuit: &Circuit, kpis: &[Kpi]) -> Result<(), Refusal> {
 /// Runs the scenarios of `circuit` in declared order and gives per measure its value over
 /// every tick: `count` the ticks at which its predicate holds, `share` that count divided by
 /// the number of ticks (`None` with no tick). The first failing scenario ends the run: a trace
-/// that is not the one the document states measures nothing.
+/// that is not the one the document states measures nothing ([`RunError::Failed`]), and neither
+/// does a tick a learned node could not be evaluated at ([`RunError::Broken`]).
 pub fn measure_kpis(
     circuit: &Circuit,
     measures: &[Option<BoundMeasure>],
-) -> Result<Vec<Option<f64>>, ScenarioFailure> {
+) -> Result<Vec<Option<f64>>, RunError> {
     let mut counts = vec![0_u64; measures.len()];
     let mut ticks: u64 = 0;
     for scenario in circuit.scenarios() {

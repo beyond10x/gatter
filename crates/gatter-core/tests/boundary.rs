@@ -290,9 +290,91 @@ fn whole_words<'a>(text: &'a str, word: &'a str) -> impl Iterator<Item = &'a str
     })
 }
 
-/// Every use of `std` outside `PURE_STD` and every name of `FORBIDDEN_NAMES` in `source`.
-pub(crate) fn io_uses(source: &str) -> Vec<String> {
+/// The only paths into modelspec a kernel source may name: each item `gatter-modelspec` uses
+/// today, by its full path. modelspec's crates link no forbidden crate of their own beyond
+/// `LINKED_BY_A_PINNED_DEPENDENCY`, yet some of their public functions open files themselves
+/// (`train::checkpoint::read` and `write`, `train::data`, `dataset`), so the boundary of
+/// `gatter-modelspec` is this list: the compiler (`compile`, its diagnostics), the lowering's
+/// syntax tree (`hir`), the tensor program (`ir::tensor`), the CPU interpreter (`cpu`) and the
+/// types of a checkpoint the host read (`Checkpoint`, `CheckpointError`; their methods do no
+/// IO at 0.28.0). A module is no item: naming one (`modelspec_runtime::train::checkpoint`, a
+/// glob, `self`, the crate alone or renamed) would reach every function in it, so it is
+/// refused, and so is any other crate whose name starts with `modelspec_`.
+const MODELSPEC_ITEMS: &[&str] = &[
+    "modelspec_core::compile::CompiledTraining",
+    "modelspec_core::compile::FunctionError",
+    "modelspec_core::compile::compile_hir",
+    "modelspec_core::compile::compile_inference",
+    "modelspec_core::compile::compile_training",
+    "modelspec_core::diag::Diagnostic",
+    "modelspec_core::hir::HirExpr",
+    "modelspec_core::hir::HirExprKind",
+    "modelspec_core::hir::HirFunction",
+    "modelspec_core::ir::tensor::ParamId",
+    "modelspec_core::ir::tensor::TensorOp",
+    "modelspec_core::ir::tensor::TensorProgram",
+    "modelspec_runtime::cpu::HostTensor",
+    "modelspec_runtime::cpu::evaluate_with_ids",
+    "modelspec_runtime::train::checkpoint::Checkpoint",
+    "modelspec_runtime::train::checkpoint::CheckpointError",
+];
+
+/// Every path into a crate whose name starts with `modelspec_` that `source` names, a `use`
+/// group expanded into one full path per item it names (`self` names the group's module, `*`
+/// stays `*`). A rename after `as` is not part of the path.
+fn modelspec_paths(source: &str) -> Vec<String> {
     let mut found = Vec::new();
+    for (index, _) in source.match_indices("modelspec_") {
+        if source[..index].chars().next_back().is_some_and(is_word) {
+            continue;
+        }
+        let rest = &source[index..];
+        let crate_name: String = rest.chars().take_while(|c| is_word(*c)).collect();
+        use_tree(&crate_name, &rest[crate_name.len()..], &mut found);
+    }
+    found
+}
+
+/// The full paths of the use tree after `prefix`, written at the start of `rest`: nothing more
+/// (`prefix` itself), `::` and a name, `::*`, or `::{...}` with its items.
+fn use_tree(prefix: &str, rest: &str, found: &mut Vec<String>) {
+    let Some(after) = rest.trim_start().strip_prefix("::") else {
+        found.push(prefix.to_owned());
+        return;
+    };
+    let after = after.trim_start();
+    if let Some(group) = after.strip_prefix('{') {
+        for item in top_level_items(group) {
+            let item = item.trim_start();
+            if item.is_empty() {
+                continue;
+            }
+            let head: String = item.chars().take_while(|c| is_word(*c)).collect();
+            match head.as_str() {
+                "" => found.push(format!("{prefix}::{}", item.chars().next().unwrap_or(' '))),
+                "self" => found.push(prefix.to_owned()),
+                _ => use_tree(&format!("{prefix}::{head}"), &item[head.len()..], found),
+            }
+        }
+        return;
+    }
+    let head: String = after.chars().take_while(|c| is_word(*c)).collect();
+    if head.is_empty() {
+        found.push(format!("{prefix}::{}", after.chars().next().unwrap_or(' ')));
+    } else if head == "self" {
+        found.push(prefix.to_owned());
+    } else {
+        use_tree(&format!("{prefix}::{head}"), &after[head.len()..], found);
+    }
+}
+
+/// Every use of `std` outside `PURE_STD`, every name of `FORBIDDEN_NAMES` and every path into
+/// modelspec outside `MODELSPEC_ITEMS` in `source`.
+pub(crate) fn io_uses(source: &str) -> Vec<String> {
+    let mut found: Vec<String> = modelspec_paths(source)
+        .into_iter()
+        .filter(|path| !MODELSPEC_ITEMS.contains(&path.as_str()))
+        .collect();
     for after in whole_words(source, "std") {
         let Some(path) = after.trim_start().strip_prefix("::") else {
             found.push("std".to_owned());
@@ -577,5 +659,116 @@ fn the_source_scan_fails_on_each_io_module() {
         own.iter()
             .any(|found| found.ends_with("boundary.rs: std::fs")),
         "the scan reads files: {own:?}"
+    );
+}
+
+/// The allow-list is the items `gatter-modelspec` names today, no more: an item it stops
+/// using leaves the list with that change, so the list never admits a path no source needs.
+#[test]
+fn the_modelspec_items_are_exactly_those_gatter_modelspec_names() {
+    let dir = workspace_root().join("crates/gatter-modelspec/src");
+    let mut files = Vec::new();
+    rust_files(&dir, &mut files);
+    let mut named: Vec<String> = files
+        .iter()
+        .flat_map(|file| {
+            let source = std::fs::read_to_string(file)
+                .unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+            modelspec_paths(&source)
+        })
+        .collect();
+    named.sort();
+    named.dedup();
+    let mut listed: Vec<&str> = MODELSPEC_ITEMS.to_vec();
+    listed.sort_unstable();
+    assert_eq!(named, listed);
+}
+
+/// Each path into modelspec off the list is named, whatever form names it: a call, a `use`
+/// of an item or of a module, a group, `self`, a glob, the crate alone or renamed, another
+/// `modelspec_` crate. The items on the list pass, alone, in a group and renamed.
+#[test]
+fn the_source_scan_fails_on_each_modelspec_path_off_the_list() {
+    let cases = [
+        (
+            "let c = modelspec_runtime::train::checkpoint::read(path);",
+            "modelspec_runtime::train::checkpoint::read",
+        ),
+        (
+            "use modelspec_runtime::train::checkpoint;",
+            "modelspec_runtime::train::checkpoint",
+        ),
+        (
+            "use modelspec_runtime::train::checkpoint::{Checkpoint, write};",
+            "modelspec_runtime::train::checkpoint::write",
+        ),
+        (
+            "use modelspec_runtime::train::{checkpoint::{self, Checkpoint}};",
+            "modelspec_runtime::train::checkpoint",
+        ),
+        (
+            "use modelspec_runtime::train::data::*;",
+            "modelspec_runtime::train::data::*",
+        ),
+        ("use modelspec_runtime as m;", "modelspec_runtime"),
+        ("extern crate modelspec_core as c;", "modelspec_core"),
+        (
+            "let d = ::modelspec_runtime::dataset::corpus::open(p);",
+            "modelspec_runtime::dataset::corpus::open",
+        ),
+        (
+            "use modelspec_core::artifact::write_artifact;",
+            "modelspec_core::artifact::write_artifact",
+        ),
+        ("use modelspec_cli::main;", "modelspec_cli::main"),
+        (
+            "let t = modelspec_runtime::cpu::HostTensor::new(s, d);",
+            "modelspec_runtime::cpu::HostTensor::new",
+        ),
+    ];
+    for (source, path) in cases {
+        assert_eq!(io_uses(source), [path], "{source}");
+    }
+    assert_eq!(
+        io_uses(
+            "use modelspec_core::{compile::{compile_hir, CompiledTraining}, hir::HirExpr}; \
+             use modelspec_runtime::cpu::HostTensor as Host; \
+             let x: modelspec_core::ir::tensor::TensorProgram = p; gatter_modelspec::lower(n);"
+        ),
+        Vec::<String>::new()
+    );
+}
+
+/// A dependency declared under another name (`ms = { package = "modelspec-runtime" }`) would
+/// reach modelspec by a path the scan does not know, so no kernel crate renames one.
+#[test]
+fn kernel_crates_rename_no_dependency() {
+    let metadata = metadata();
+    for name in KERNEL_CRATES {
+        let renamed: Vec<String> = array(package(&metadata, name), "dependencies")
+            .iter()
+            .filter(|dependency| !text(dependency, "rename").is_empty())
+            .map(|dependency| {
+                format!(
+                    "{} as {}",
+                    text(dependency, "name"),
+                    text(dependency, "rename")
+                )
+            })
+            .collect();
+        assert_eq!(renamed, Vec::<String>::new(), "{name}");
+    }
+    let fixture = FIXTURE.replace(
+        r#"{"name": "helper", "kind": null}"#,
+        r#"{"name": "helper", "kind": null, "rename": "h"}"#,
+    );
+    let fixture: Json = serde_json::from_str(&fixture).expect("the fixture is JSON");
+    assert_eq!(
+        text(
+            &array(package(&fixture, "kernel"), "dependencies")[0],
+            "rename"
+        ),
+        "h",
+        "the check reads cargo's `rename`"
     );
 }

@@ -126,6 +126,13 @@ pub enum Fetched {
 pub trait Checkpoints {
     /// The checkpoint of the node at `path`, below the composite.
     fn fetch(&self, path: &Path, node: &Learned) -> Fetched;
+
+    /// Whether the host was given a file for the node at `path` in this run (`--weights`),
+    /// which replaces its `weights`, `none` included. None by default.
+    fn given(&self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
 }
 
 /// A [`Lifter`] over modelspec: compiles the node's lowering and takes the checkpoint
@@ -146,6 +153,10 @@ impl<C: Checkpoints> Lifter for ModelspecLifter<C> {
     fn lift(&self, path: &Path, node: &Learned) -> Result<Rc<dyn Brain>, Refusal> {
         let model = compile(node, &format!("{}.mspec", instance_stem(path.as_str())))?;
         model.lift(self.checkpoints.fetch(path, node))
+    }
+
+    fn gives(&self, path: &Path) -> bool {
+        self.checkpoints.given(path)
     }
 }
 
@@ -248,7 +259,10 @@ struct Evaluator {
 }
 
 impl Brain for Evaluator {
-    fn evaluate(&self, features: &[&Tensor]) -> Option<Tensor> {
+    /// Rule `evaluation`: the interpreter's result, `Ok(None)` when it holds a NaN; the
+    /// interpreter's refusal, or a result that is no tensor Gatter holds, is `Err` with the
+    /// message, never `absent`.
+    fn evaluate(&self, features: &[&Tensor]) -> Result<Option<Tensor>, String> {
         let mut inputs: BTreeMap<String, HostTensor<f32>> = BTreeMap::new();
         let mut ids: BTreeMap<String, HostTensor<i32>> = BTreeMap::new();
         for ((name, dtype), tensor) in self.arguments.iter().zip(features) {
@@ -256,30 +270,36 @@ impl Brain for Evaluator {
                 continue;
             }
             let shape: Vec<u64> = tensor.dims().iter().map(|dim| u64::from(*dim)).collect();
+            let refused = |error: String| format!("the feature `{name}`: {error}");
             match dtype {
                 Dtype::F32 => {
-                    inputs.insert(
-                        name.clone(),
-                        HostTensor::new(shape, tensor.f32_elements()).ok()?,
-                    );
+                    let host = HostTensor::new(shape, tensor.f32_elements())
+                        .map_err(|error| refused(error.to_string()))?;
+                    inputs.insert(name.clone(), host);
                 }
                 Dtype::I32 => {
-                    ids.insert(
-                        name.clone(),
-                        HostTensor::new(shape, tensor.i32_elements().to_vec()).ok()?,
-                    );
+                    let host = HostTensor::new(shape, tensor.i32_elements().to_vec())
+                        .map_err(|error| refused(error.to_string()))?;
+                    ids.insert(name.clone(), host);
                 }
             }
         }
         let result = evaluate_with_ids(&self.program, &inputs, &ids, &self.params)
-            .ok()?
-            .pop()?;
+            .map_err(|error| error.to_string())?
+            .pop()
+            .ok_or_else(|| format!("`{FORWARD}` returned no value"))?;
+        if result.data().iter().any(|element| element.is_nan()) {
+            return Ok(None);
+        }
         let dims = result
             .shape()
             .iter()
             .map(|dim| u32::try_from(*dim).ok())
-            .collect::<Option<Vec<u32>>>()?;
+            .collect::<Option<Vec<u32>>>()
+            .ok_or_else(|| format!("`{FORWARD}` returned the shape {:?}", result.shape()))?;
         Tensor::f32(dims, result.data())
+            .map(Some)
+            .ok_or_else(|| format!("`{FORWARD}` returned no tensor of {:?}", result.shape()))
     }
 }
 

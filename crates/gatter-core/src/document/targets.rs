@@ -1,6 +1,7 @@
 //! Rule `learned`: the `train.target` of a `learned` instance is a signal path of the
 //! composite that holds it, a fault of that one key refused by the reader as
-//! `MalformedDocument`, before `check` runs.
+//! `MalformedDocument`, before `check` runs; and rule `lowering`: its `model` holds no tab and
+//! no carriage return, refused the same way at the `model` key, before the instance's target.
 
 use crate::catalog::Catalog;
 use crate::document::kind::{ComponentKind, ParameterSort};
@@ -40,6 +41,10 @@ fn composite(
         if instance.kind != *LEARNED {
             continue;
         }
+        source(
+            instance.params.get(LEARNED_MODEL),
+            &format!("{key}.instances[{index}].params.{LEARNED_MODEL}"),
+        )?;
         let Some(target) = target_of(instance.params.get(LEARNED_TRAIN)) else {
             continue;
         };
@@ -52,6 +57,27 @@ fn composite(
 }
 
 const LEARNED_TRAIN: &str = "train";
+
+const LEARNED_MODEL: &str = "model";
+
+/// Rule `lowering`: a model's text holds no tab and no carriage return, since the lowered text
+/// holds none and Gatter does not rewrite the model; else `MalformedDocument` at `at`. A value
+/// that is no text is `check`'s to refuse.
+fn source(model: Option<&Node>, at: &str) -> Result<(), Refusal> {
+    let Some(text) = model.and_then(Node::as_str) else {
+        return Ok(());
+    };
+    match text.chars().find(|c| matches!(c, '\t' | '\r')) {
+        Some(c) => Err(malformed(
+            at,
+            format!(
+                "the model holds a {}; the lowered text holds no tab and no carriage return",
+                if c == '\t' { "tab" } else { "carriage return" }
+            ),
+        )),
+        None => Ok(()),
+    }
+}
 
 /// The `target` of a `train` value: `None` when the value has none to read (its shape is
 /// `check`'s to refuse), `Some(None)` when it is no text.
@@ -142,7 +168,19 @@ pub(super) fn kind_targets(kind: &ComponentKind) -> Result<(), Refusal> {
         .filter(|parameter| parameter.sort == ParameterSort::Ports)
         .map(|parameter| &parameter.name)
         .collect();
+    let sources: Vec<&Name> = kind
+        .parameters
+        .iter()
+        .filter(|parameter| parameter.sort == ParameterSort::Source)
+        .map(|parameter| &parameter.name)
+        .collect();
     for (index, scenario) in kind.scenarios.iter().enumerate() {
+        for model in &sources {
+            source(
+                scenario.params.get(*model),
+                &format!("kind.scenarios[{index}].params.{model}"),
+            )?;
+        }
         for training in &trainings {
             let Some(target) = target_of(scenario.params.get(*training)) else {
                 continue;

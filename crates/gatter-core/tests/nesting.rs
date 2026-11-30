@@ -62,7 +62,8 @@ fn malformed(at: &str) -> (RefusalWord, String) {
 #[test]
 fn a_nested_circuit_steps_through_every_level() {
     let circuit = check_document(&parsed(&document(|text| text))).expect("admitted");
-    let (outputs, _) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+    let (outputs, _) =
+        step(&circuit, &circuit.initial_state(), &[Value::True]).expect("no learned node faults");
     assert_eq!(outputs, [Value::True], "two inverters, one two levels down");
     let paths: Vec<&str> = circuit
         .instances()
@@ -311,7 +312,8 @@ composite:
     };
     let registered = ring("{name: r, kind: register, params: {t: bool, init: true}}");
     let circuit = check_document(&parsed(&registered)).expect("a register inside breaks the cycle");
-    let (outputs, next) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+    let (outputs, next) =
+        step(&circuit, &circuit.initial_state(), &[Value::True]).expect("no learned node faults");
     assert_eq!(
         (outputs, next.values().to_vec()),
         (vec![Value::True], vec![Value::True])
@@ -364,7 +366,8 @@ fn a_register_two_levels_down_breaks_a_loop() {
     let circuit = check_document(&parsed(&text)).expect("a register two levels down");
     let stateful: Vec<&str> = circuit.stateful().map(|unit| unit.path.as_str()).collect();
     assert_eq!(stateful, ["o/i/r"]);
-    let (outputs, next) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+    let (outputs, next) =
+        step(&circuit, &circuit.initial_state(), &[Value::True]).expect("no learned node faults");
     assert_eq!(
         (outputs, next.values().to_vec()),
         (vec![Value::True], vec![Value::True]),
@@ -431,7 +434,8 @@ fn a_nested_state_that_differs_is_named_by_its_path() {
     );
     let circuit = check_document(&parsed(&text)).expect("admitted");
     let scenario = circuit.scenarios().first().expect("a scenario");
-    let failure = gatter_core::run_scenario(&circuit, scenario).expect_err("tick 0 differs");
+    let failure = crate::support::failed(gatter_core::run_scenario(&circuit, scenario))
+        .expect_err("tick 0 differs");
     assert_eq!(
         (
             failure.name.as_str(),

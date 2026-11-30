@@ -1,6 +1,8 @@
 //! The scenario runner (rule `scenario`, `spec/meta/semantics.yaml`): ticks through `step`, the
 //! first difference reported as scenario, tick, port, expected and actual value.
 
+use std::fmt;
+
 use serde::Serialize;
 
 use crate::catalog::{Behaviour, Catalog, Kind};
@@ -9,7 +11,7 @@ use crate::document::{
     ComponentKind, Composite, Connection, Document, Instance, KindScenario, Port, malformed,
 };
 use crate::instance::{self, Unit};
-use crate::learned::{Lifter, NoCheckpoints, Untrained, lift};
+use crate::learned::{EvaluationError, Lifter, NoCheckpoints, Untrained, at_tick, lift};
 use crate::name::Name;
 use crate::refusal::{Refusal, RefusalWord};
 use crate::state::State;
@@ -69,8 +71,9 @@ pub struct ScenarioFailure {
 }
 
 /// Runs one scenario from the initial state; the first difference, outputs in declared order
-/// before states, ends the run.
-pub fn run_scenario(circuit: &Circuit, scenario: &Scenario) -> Result<(), ScenarioFailure> {
+/// before states, ends the run as [`RunError::Failed`], and a tick at which a learned node
+/// could not be evaluated ends it before that tick is compared, as [`RunError::Broken`].
+pub fn run_scenario(circuit: &Circuit, scenario: &Scenario) -> Result<(), RunError> {
     run_observed(circuit, scenario, &mut |_, _| {})
 }
 
@@ -80,7 +83,7 @@ pub(crate) fn run_observed(
     circuit: &Circuit,
     scenario: &Scenario,
     observe: &mut dyn FnMut(&Evaluation, &State),
-) -> Result<(), ScenarioFailure> {
+) -> Result<(), RunError> {
     let mut state = circuit.initial_state();
     for (tick, expected) in scenario.ticks.iter().enumerate() {
         let given: Vec<Value> = expected
@@ -90,6 +93,13 @@ pub(crate) fn run_observed(
             .cloned()
             .collect();
         let evaluation = evaluate(circuit, &state, &given);
+        if let Some(fault) = evaluation.fault() {
+            return Err(RunError::Broken(EvaluationError::new(
+                circuit.name().as_str(),
+                fault,
+                at_tick(&scenario.name, tick),
+            )));
+        }
         observe(&evaluation, &state);
         let (outputs, next) = evaluation.into_parts();
         let failure = |port: String, expected: &Value, actual: &Value| ScenarioFailure {
@@ -104,26 +114,27 @@ pub(crate) fn run_observed(
             .iter()
             .zip(expected.outputs.iter().zip(&outputs));
         if let Some((port, (want, got))) = ports.into_iter().find(|(_, (want, got))| want != got) {
-            return Err(failure(port.name.to_string(), want, got));
+            return Err(RunError::Failed(failure(port.name.to_string(), want, got)));
         }
         if let Some(state) = expected
             .next
             .iter()
             .find(|state| *next.get(state.slot) != state.value)
         {
-            return Err(failure(
+            return Err(RunError::Failed(failure(
                 state.port.clone(),
                 &state.value,
                 next.get(state.slot),
-            ));
+            )));
         }
         state = next;
     }
     Ok(())
 }
 
-/// Runs the circuit's scenarios in declared order; the first failure ends the run.
-pub fn run_scenarios(circuit: &Circuit) -> Result<(), ScenarioFailure> {
+/// Runs the circuit's scenarios in declared order; the first failure, or the first tick a
+/// learned node could not be evaluated at, ends the run.
+pub fn run_scenarios(circuit: &Circuit) -> Result<(), RunError> {
     circuit
         .scenarios()
         .iter()
@@ -137,7 +148,26 @@ pub enum RunError {
     Refused(Refusal),
     /// A scenario failed.
     Failed(ScenarioFailure),
+    /// A learned node could not be evaluated at a tick (rule `evaluation`): no result, no
+    /// refusal.
+    Broken(EvaluationError),
 }
+
+impl fmt::Display for RunError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RunError::Refused(refusal) => refusal.fmt(formatter),
+            RunError::Failed(failure) => write!(
+                formatter,
+                "scenario `{}` fails at tick {}: `{}` is {}, and the scenario states {}",
+                failure.name, failure.tick, failure.port, failure.actual, failure.expected
+            ),
+            RunError::Broken(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for RunError {}
 
 /// Runs a document's scenarios: a composite's after `check`, or a kind's, each on one instance
 /// of the kernel's kind of that name. Gives the number of scenarios run. A learned node is
@@ -171,7 +201,7 @@ pub fn run_with(
         .map_err(RunError::Refused)?;
     let mut count = 0;
     for circuit in &circuits {
-        run_scenarios(circuit).map_err(RunError::Failed)?;
+        run_scenarios(circuit)?;
         count += circuit.scenarios().len();
     }
     Ok(count)

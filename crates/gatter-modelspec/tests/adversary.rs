@@ -9,7 +9,7 @@ use gatter_core::{
     Catalog, Circuit, CompositeDocument, Document, Learned, Path, Recording, RefusalWord, Tensor,
     Untrained, Verdict, check_document, lift, read, record, run_with,
 };
-use gatter_explore::explore;
+use gatter_explore::{ExploreError, explore};
 use gatter_modelspec::{Checkpoints, Fetched, ModelspecLifter, checkpoint_file, compile, lower};
 use gatter_variant::{Search, Sequential};
 use modelspec_core::compile::compile_training;
@@ -219,8 +219,8 @@ train Learn {
 }
 
 /// Rule `lowering`: "The text has lines ended by one line feed, no tab and no carriage
-/// return". A model indented with a tab is a `model` the reader admits (rule `learned` lists
-/// no such fault), and its lowering must still hold no tab.
+/// return". A model indented with a tab never lowers to a text with one: the reader refuses
+/// it as `MalformedDocument` at its `model` key, and a document it admits lowers to no tab.
 #[test]
 fn a_model_written_with_a_tab_lowers_to_a_text_without_a_tab() {
     let model = MATMUL.replace("    return", "\treturn");
@@ -231,7 +231,21 @@ fn a_model_written_with_a_tab_lowers_to_a_text_without_a_tab() {
         "x",
         "        - {in: {x: [[1.0, 0.0, 0.0]], truth: [[1.0, 0.0, 0.0]]}, out: {y: absent}}",
     );
-    let document = composite_of(&text);
+    let document = match read(&text) {
+        Ok(Document::Composite(document)) => *document,
+        Err(refusal) => {
+            assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (
+                    RefusalWord::MalformedDocument,
+                    "composite.instances[0].params.model"
+                ),
+                "{refusal}"
+            );
+            return;
+        }
+        Ok(other) => panic!("{other:?}"),
+    };
     let Ok(circuit) = check_document(&document) else {
         return;
     };
@@ -329,7 +343,10 @@ fn forward(x: Tensor<f32, [1, 3]>) -> Tensor<f32, [1, 3]> {
     let brain = compile(&node, "brain.mspec")
         .and_then(|model| model.lift(fetch(&file, None)))
         .unwrap_or_else(|refusal| panic!("{refusal}"));
-    let y = brain.evaluate(&[&row([0.0, 1.0, 0.0])]).expect("a value");
+    let y = brain
+        .evaluate(&[&row([0.0, 1.0, 0.0])])
+        .expect("evaluated")
+        .expect("a value");
     assert_eq!(y.f32_elements(), [-0.125, 0.75, 0.75]);
 }
 
@@ -354,6 +371,7 @@ fn an_infinite_output_stays_a_value_and_decode_takes_the_first_greatest() {
         .unwrap_or_else(|refusal| panic!("{refusal}"));
     let y = brain
         .evaluate(&[&row([1.0, 1.0, 0.0])])
+        .expect("evaluated")
         .expect("an infinity is a value");
     assert_eq!(y.f32_elements(), [f32::INFINITY, f32::INFINITY, 2.0]);
     let text = format!(
@@ -420,19 +438,18 @@ fn the_evaluation_is_the_same_over_repeated_runs_and_liftings() {
     };
     let (one, two) = (lifted(), lifted());
     let x = row([0.1, 0.7, 0.3]);
-    let first = one.evaluate(&[&x]).expect("a value");
+    let first = one.evaluate(&[&x]).expect("evaluated").expect("a value");
     for _ in 0..200 {
-        assert_eq!(one.evaluate(&[&x]).as_ref(), Some(&first));
-        assert_eq!(two.evaluate(&[&x]).as_ref(), Some(&first));
+        assert_eq!(one.evaluate(&[&x]), Ok(Some(first.clone())));
+        assert_eq!(two.evaluate(&[&x]), Ok(Some(first.clone())));
     }
 }
 
-/// Pins what the evaluation does when modelspec's interpreter refuses its arguments: an `i32`
-/// feature holding an id outside the table of an `embedding` gives `absent`. Rule
-/// `evaluation` names only a NaN as a way to `absent`; this case records the behaviour the
-/// rule leaves open.
+/// Rule `evaluation`: when modelspec's interpreter refuses its arguments (an `i32` feature
+/// holding an id outside the table of an `embedding`), the evaluation is an error carrying
+/// modelspec's message, not `absent`; the command it stops exits 4 (`tests/faults.rs`).
 #[test]
-fn an_id_outside_the_embedding_table_gives_absent() {
+fn an_id_outside_the_embedding_table_is_an_evaluation_error() {
     let text = net(
         &[("ids", "{tensor: [i32, [1]]}")],
         ROW,
@@ -460,11 +477,19 @@ fn forward(ids: Tensor<i32, [1]>) -> Tensor<f32, [1, 3]> {
         .unwrap_or_else(|refusal| panic!("{refusal}"));
     let id = |value: i32| Tensor::i32(vec![1], vec![value]).expect("an id");
     assert_eq!(
-        brain.evaluate(&[&id(1)]).map(|y| y.f32_elements()),
-        Some(vec![-0.25, 0.5, 0.25])
+        brain
+            .evaluate(&[&id(1)])
+            .map(|y| y.map(|y| y.f32_elements())),
+        Ok(Some(vec![-0.25, 0.5, 0.25]))
     );
     for outside in [3, -1, i32::MAX, i32::MIN] {
-        assert_eq!(brain.evaluate(&[&id(outside)]), None, "{outside}");
+        match brain.evaluate(&[&id(outside)]) {
+            Err(message) => assert!(
+                message.contains(&format!("id {outside}")) && message.contains("3 rows"),
+                "{outside}: {message}"
+            ),
+            Ok(value) => panic!("{outside}: {value:?}"),
+        }
     }
 }
 
@@ -725,11 +750,12 @@ fn a_tensor_register_is_refused_at_its_state() {
     let circuit = lift(circuit_of(&text), &lifter("examples"), Untrained::Refuse)
         .unwrap_or_else(|refusal| panic!("{refusal}"));
     match explore(&circuit, 1) {
-        Err(refusal) => assert_eq!(
+        Err(ExploreError::Refused(refusal)) => assert_eq!(
             (refusal.word, refusal.at.as_str()),
             (RefusalWord::NonFiniteType, "policy/r.state"),
             "{refusal}"
         ),
+        Err(error) => panic!("{error}"),
         Ok(_) => panic!("a tensor register is explored"),
     }
 }

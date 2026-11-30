@@ -2,14 +2,15 @@
 //! finite, at the first such port in the order of rule `explore`.
 
 use gatter_core::{Command, RefusalWord, check};
-use gatter_explore::explore;
+use gatter_explore::{ExploreError, explore};
 
 use crate::support::{circuit, spec_composite};
 
 fn refusal_at(text: &str) -> (RefusalWord, String) {
     match explore(&circuit(text), 4) {
         Ok(exploration) => panic!("explored: {exploration:?}"),
-        Err(refusal) => (refusal.word, refusal.at),
+        Err(ExploreError::Broken(error)) => panic!("{error}"),
+        Err(ExploreError::Refused(refusal)) => (refusal.word, refusal.at),
     }
 }
 
@@ -25,7 +26,8 @@ fn refusals_non_finite_is_refused_with_its_word_and_path() {
     let circuit = check(&document.composite).unwrap_or_else(|refusal| panic!("{refusal}"));
     match explore(&circuit, bound) {
         Ok(exploration) => panic!("explore admits spec/refusals/non-finite.yaml: {exploration:?}"),
-        Err(refusal) => assert_eq!(
+        Err(ExploreError::Broken(error)) => panic!("{error}"),
+        Err(ExploreError::Refused(refusal)) => assert_eq!(
             (refusal.word, refusal.at),
             (expected.word, expected.at),
             "{}",
