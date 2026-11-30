@@ -6,6 +6,7 @@ mod behaviour_tree;
 mod boundary;
 mod check_rules;
 mod nesting;
+mod opaque;
 mod parameters;
 mod reader;
 mod runner;

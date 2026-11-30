@@ -1,14 +1,19 @@
 //! The checks of `spec/meta/documents.yaml` that serde's shapes do not make: names unique where
-//! they must be, no port named `state`, `next` there exactly when a kind has state, and no
-//! `expect` in a refusal document; and the rules of a document's `composites` (`nesting`).
+//! they must be, no port named `state`, `next` there exactly when a kind has state, an opaque
+//! kind's declaration (rule `opaque`) and a kind tick's answer (rule `oracle`), and no `expect`
+//! in a refusal document; and the rules of a document's `composites` (`nesting`).
 
 use std::collections::BTreeSet;
 
-use crate::document::kind::{ComponentKind, OnlyFor, Parameter, ParameterSort, PortEntry, Ports};
+use crate::document::kind::{
+    AbsentPolicy, ComponentKind, OnlyFor, Opaque, Outcome, Parameter, ParameterSort, Port,
+    PortEntry, Ports,
+};
 use crate::document::{Composite, CompositeDocument, Document, malformed, nesting};
 use crate::name::Name;
 use crate::node::Node;
 use crate::refusal::Refusal;
+use crate::types::{Literal, Type, TypeExpr};
 
 /// The checks of `document`, read from `tree`, the same text read without its meaning: rule
 /// `entries` counts a key of an entry by its being written.
@@ -63,10 +68,14 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
             .enumerate()
             .map(|(index, scenario)| (format!("kind.scenarios[{index}].name"), &scenario.name)),
     )?;
+    if let Some(opaque) = &kind.opaque {
+        opaque_kind(kind, opaque)?;
+    }
     let has_state = kind.contract.state.is_some();
     for (index, scenario) in kind.scenarios.iter().enumerate() {
         for (tick, step) in scenario.ticks.iter().enumerate() {
             let at = format!("kind.scenarios[{index}].ticks[{tick}]");
+            answer(kind.opaque.as_ref(), step.oracle.as_ref(), &at)?;
             match (has_state, step.next.is_some()) {
                 (true, false) => return Err(malformed(at, "a kind with state states `next`")),
                 (false, true) => {
@@ -80,6 +89,141 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// Rule `opaque`: at least one outcome, each named once and never `absent`, each giving every
+/// output one present value of its type; no parameters, `absent: value`, latency 0 and no
+/// state. Each fault is `MalformedDocument` at its key.
+fn opaque_kind(kind: &ComponentKind, opaque: &Opaque) -> Result<(), Refusal> {
+    let at = "kind.opaque.outcomes";
+    if opaque.outcomes.is_empty() {
+        return Err(malformed(
+            at,
+            "an opaque kind declares at least one outcome",
+        ));
+    }
+    let mut seen: BTreeSet<&Name> = BTreeSet::new();
+    for (index, outcome) in opaque.outcomes.iter().enumerate() {
+        if outcome.name == "absent" {
+            return Err(malformed(
+                format!("{at}[{index}].name"),
+                "`absent` is the answer of no report, never an outcome",
+            ));
+        }
+        if !seen.insert(&outcome.name) {
+            return Err(malformed(
+                format!("{at}[{index}].name"),
+                format!("`{}` is named twice", outcome.name),
+            ));
+        }
+    }
+    if !kind.parameters.is_empty() {
+        return Err(malformed(
+            "kind.parameters",
+            "an opaque kind has no parameters: its outcomes are values of fixed port types",
+        ));
+    }
+    if kind.absent != AbsentPolicy::Value {
+        return Err(malformed(
+            "kind.absent",
+            "an opaque kind takes `absent` as a value, in its answer",
+        ));
+    }
+    if kind.contract.latency != 0 {
+        return Err(malformed(
+            "kind.contract.latency",
+            "an opaque kind has latency 0: its answer is its output at the same tick",
+        ));
+    }
+    if kind.contract.state.is_some() {
+        return Err(malformed(
+            "kind.contract.state",
+            "an opaque kind has no state: what a host keeps is no state of the kernel's",
+        ));
+    }
+    let outputs = written_ports(&kind.outputs);
+    for (index, outcome) in opaque.outcomes.iter().enumerate() {
+        outcome_values(outputs.as_deref(), outcome)
+            .map_err(|detail| malformed(format!("{at}[{index}].out"), detail))?;
+    }
+    Ok(())
+}
+
+/// The ports of a list whose every entry is a port of a written type; `None` when an entry
+/// takes its ports or its type from a parameter.
+fn written_ports(ports: &Ports) -> Option<Vec<(&Name, &Type)>> {
+    let Ports::List(entries) = ports else {
+        return None;
+    };
+    entries
+        .iter()
+        .map(|entry| match entry {
+            PortEntry::Port(Port {
+                name,
+                ty: TypeExpr::Type(ty),
+            }) => Some((name, ty)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// An outcome's `out` names every output once, each with a present value of its type.
+fn outcome_values(outputs: Option<&[(&Name, &Type)]>, outcome: &Outcome) -> Result<(), String> {
+    let outputs =
+        outputs.ok_or("the outputs of an opaque kind are written out, each with its type")?;
+    if let Some(key) = outcome
+        .out
+        .keys()
+        .find(|key| !outputs.iter().any(|(name, _)| *name == *key))
+    {
+        return Err(format!("`{key}` is no output of the kind"));
+    }
+    for (name, ty) in outputs {
+        let literal = outcome
+            .out
+            .get(*name)
+            .ok_or_else(|| format!("the output `{name}` has no value"))?;
+        ty.read_present(literal)
+            .map_err(|detail| format!("the output `{name}`: {detail}"))?;
+    }
+    Ok(())
+}
+
+/// Rule `oracle` for a kind tick at `at`: an answer exactly when the kind is opaque, the name
+/// of one of its outcomes or `absent`.
+fn answer(opaque: Option<&Opaque>, oracle: Option<&Literal>, at: &str) -> Result<(), Refusal> {
+    let at = format!("{at}.oracle");
+    match (opaque, oracle) {
+        (None, None) => Ok(()),
+        (None, Some(_)) => Err(malformed(
+            at,
+            "the kind is not opaque; its ticks give no answer",
+        )),
+        (Some(_), None) => Err(malformed(
+            at,
+            "the kind is opaque; every tick gives the answer (an answer is never defaulted)",
+        )),
+        (Some(opaque), Some(literal)) => {
+            let known = match literal {
+                Literal::Word(word) => {
+                    word == "absent"
+                        || opaque
+                            .outcomes
+                            .iter()
+                            .any(|outcome| outcome.name == word.as_str())
+                }
+                _ => false,
+            };
+            if known {
+                Ok(())
+            } else {
+                Err(malformed(
+                    at,
+                    format!("`{literal}` is neither an outcome of the kind nor `absent`"),
+                ))
+            }
+        }
+    }
 }
 
 /// `min` and `max` of a parameter: both required on sort `count`, `min` at most `max`; on sort

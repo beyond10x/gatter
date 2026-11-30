@@ -41,8 +41,9 @@ impl Evaluation {
 }
 
 /// One tick: the exposed outputs and the next state, from the state at the start of the tick
-/// and one value per exposed input in declared order. A missing input value is `absent`; a
-/// value beyond the inputs is not read.
+/// and one value per exposed input in declared order, then one answer per opaque instance in
+/// the order of [`Circuit::oracles`] (rule `oracle`): an outcome name of its kind, or `absent`.
+/// A missing input value or answer is `absent`; a value beyond them is not read.
 pub fn step(circuit: &Circuit, state: &State, inputs: &[Value]) -> (Vec<Value>, State) {
     evaluate(circuit, state, inputs).into_parts()
 }
@@ -56,10 +57,16 @@ pub fn evaluate(circuit: &Circuit, state: &State, inputs: &[Value]) -> Evaluatio
     {
         signal.clone_from(value);
     }
+    let answers = inputs.get(circuit.inputs().len()..).unwrap_or(&[]);
+    let answer = |unit: usize| {
+        circuit
+            .answer(unit)
+            .map(|index| std::slice::from_ref(answers.get(index).unwrap_or(&ABSENT)))
+    };
     let unit_state = |unit: usize| circuit.slot(unit).map_or(&ABSENT, |slot| state.get(slot));
     for (index, unit) in circuit.units().iter().enumerate() {
         if unit.latency > 0 {
-            let outputs = atoms::emit(unit, unit_state(index), &[]);
+            let outputs = atoms::emit(unit, unit_state(index), answer(index).unwrap_or(&[]));
             write(&mut signals, outputs_of(circuit, index), outputs);
         }
     }
@@ -72,8 +79,13 @@ pub fn evaluate(circuit: &Circuit, state: &State, inputs: &[Value]) -> Evaluatio
             }
             Op::Unit(index) => {
                 if let Some(unit) = circuit.units().get(index) {
-                    let inputs = read(&signals, inputs_of(circuit, index));
-                    let outputs = atoms::emit(unit, unit_state(index), &inputs);
+                    let outputs = match answer(index) {
+                        Some(answer) => atoms::emit(unit, unit_state(index), answer),
+                        None => {
+                            let inputs = read(&signals, inputs_of(circuit, index));
+                            atoms::emit(unit, unit_state(index), &inputs)
+                        }
+                    };
                     write(&mut signals, outputs_of(circuit, index), outputs);
                 }
             }

@@ -8,18 +8,19 @@ use std::hash::{Hash, Hasher};
 use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 
-use crate::path::Path;
+use crate::path::TraceKey;
 use crate::types::Literal;
 
 /// The values of one explored state, by the path of each atom instance with state below the
-/// composite (`t/e/last`), or the input values of one tick, by input name. It keeps the order
+/// composite (`t/e/last`), or the input values of one tick, by input name, then the answer of
+/// each opaque instance by `<path>.oracle`. It keeps the order
 /// its entries were given in, and prints them in that order: the kernel gives them in the order
 /// of rule `nest` (atom instances with state) or of declaration (exposed inputs), a reader in
 /// the order the document writes them. Equality, order and hash are those of a map: two
 /// assignments with the same entries are equal whatever their order. Each key occurs once.
 #[derive(Clone, Debug, Default)]
 pub struct Assignment {
-    entries: Vec<(Path, Literal)>,
+    entries: Vec<(TraceKey, Literal)>,
 }
 
 impl Assignment {
@@ -30,7 +31,7 @@ impl Assignment {
 
     /// Sets `name` to `value`. A name already present keeps its place and gets the new value,
     /// and its old value is returned; a new name is added last.
-    pub fn insert(&mut self, name: impl Into<Path>, value: Literal) -> Option<Literal> {
+    pub fn insert(&mut self, name: impl Into<TraceKey>, value: Literal) -> Option<Literal> {
         let name = name.into();
         match self.entries.iter_mut().find(|(known, _)| *known == name) {
             Some((_, held)) => Some(std::mem::replace(held, value)),
@@ -50,7 +51,9 @@ impl Assignment {
     }
 
     /// The entries, in their order.
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (&Path, &Literal)> + ExactSizeIterator {
+    pub fn iter(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = (&TraceKey, &Literal)> + ExactSizeIterator {
         self.entries.iter().map(|(name, value)| (name, value))
     }
 
@@ -65,8 +68,8 @@ impl Assignment {
     }
 
     /// The entries by name: the form equality, order and hash read.
-    fn by_name(&self) -> Vec<(&Path, &Literal)> {
-        let mut entries: Vec<(&Path, &Literal)> = self.iter().collect();
+    fn by_name(&self) -> Vec<(&TraceKey, &Literal)> {
+        let mut entries: Vec<(&TraceKey, &Literal)> = self.iter().collect();
         entries.sort();
         entries
     }
@@ -98,7 +101,7 @@ impl Hash for Assignment {
     }
 }
 
-impl<K: Into<Path>> FromIterator<(K, Literal)> for Assignment {
+impl<K: Into<TraceKey>> FromIterator<(K, Literal)> for Assignment {
     fn from_iter<I: IntoIterator<Item = (K, Literal)>>(entries: I) -> Self {
         let mut assignment = Self::new();
         for (name, value) in entries {
@@ -135,7 +138,7 @@ impl<'de> Visitor<'de> for AssignmentVisitor {
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Assignment, A::Error> {
         let mut assignment = Assignment::new();
-        while let Some((name, value)) = map.next_entry::<Path, Literal>()? {
+        while let Some((name, value)) = map.next_entry::<TraceKey, Literal>()? {
             if assignment.get(name.as_str()).is_some() {
                 return Err(de::Error::custom(format!("`{name}` is named twice")));
             }

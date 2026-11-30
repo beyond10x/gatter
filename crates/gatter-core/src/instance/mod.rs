@@ -52,6 +52,21 @@ impl Unit {
             _ => None,
         }
     }
+
+    /// The outcome names of an opaque instance, in declared order (rule `oracle`); `None` for
+    /// an instance of any other kind.
+    pub fn outcomes(&self) -> Option<&[Name]> {
+        match &self.machine {
+            Machine::Opaque(oracle) => Some(&oracle.names),
+            _ => None,
+        }
+    }
+
+    /// The type an answer of an opaque instance is read as: the enum of its outcome names
+    /// (`absent` being a value of every type); `None` for an instance of any other kind.
+    pub fn answer_type(&self) -> Option<Type> {
+        self.outcomes().map(|names| Type::Enum(names.to_vec()))
+    }
 }
 
 /// The type and initial value of an instance's state.
@@ -138,6 +153,7 @@ pub(crate) fn resolve(
         &inputs,
         &outputs,
         state_type.as_ref(),
+        signature.opaque.as_ref(),
     )?;
     Ok(Unit {
         path: Path::from(name),

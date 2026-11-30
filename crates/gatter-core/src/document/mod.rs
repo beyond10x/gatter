@@ -14,8 +14,8 @@ use serde_saphyr::{MergeKeyPolicy, Options};
 pub use assignment::Assignment;
 pub use composite::{Composite, CompositeScenario, CompositeTick, Connection, Instance, Property};
 pub use kind::{
-    AbsentPolicy, ComponentKind, Contract, KindScenario, KindSignature, KindTick, OnlyFor,
-    ParamRef, Parameter, ParameterSort, Port, PortEach, PortEntry, PortFields, Ports,
+    AbsentPolicy, ComponentKind, Contract, KindScenario, KindSignature, KindTick, OnlyFor, Opaque,
+    Outcome, ParamRef, Parameter, ParameterSort, Port, PortEach, PortEntry, PortFields, Ports,
 };
 pub use meta::{Constant, Field, Meta, RefusalEntry, Rule, Shape, TypeConstructor, Word, WordSet};
 pub use sections::{

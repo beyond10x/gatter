@@ -1,5 +1,5 @@
-//! The kinds the kernel knows (rule `read`): the atoms of `spec/atoms/`, and the composites a
-//! document nests (rule `nest`).
+//! The kinds the kernel knows (rule `read`): the atoms and opaque kinds of `spec/atoms/`, and the
+//! composites a document nests (rule `nest`).
 
 mod atoms;
 
@@ -53,6 +53,9 @@ pub enum Behaviour {
     Condition,
     /// Behaviour tree leaf for work the host does; compiled to an `fsm` (rule `action`).
     Action,
+    /// A kind declared by its contract only (rule `opaque`): no evaluation rule; its outputs at
+    /// a tick are those of the outcome its answer names (rule `oracle`).
+    Opaque,
 }
 
 /// An atom kind the kernel can check and step: its signature and its behaviour.
@@ -82,7 +85,7 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// The twenty atoms of `spec/atoms/` and no composite.
+    /// The twenty atoms and the two opaque kinds of `spec/atoms/`, and no composite.
     pub fn atoms() -> Self {
         Self {
             kinds: atoms::all(),

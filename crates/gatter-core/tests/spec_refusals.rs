@@ -142,6 +142,41 @@ fn refusals_explore_too_large() {
     );
 }
 
+/// The oracles multiply the input combinations past `explore_input_limit`; `check` admits the
+/// circuit.
+#[test]
+fn refusals_explore_oracles_too_large() {
+    admitted_by_check(
+        "refusals/explore-oracles-too-large.yaml",
+        Command::Explore,
+        RefusalWord::ExplorationTooLarge,
+    );
+}
+
+/// A subscription credential wired into an `llm_node` is no subtype of its `account` input
+/// (rule `account`).
+#[test]
+fn refusals_llm_node_subscription() {
+    refused_by_check(
+        "refusals/llm-node-subscription.yaml",
+        RefusalWord::TypeMismatch,
+        "leak/llm.account",
+    );
+}
+
+/// A scenario tick without the answer of an opaque instance (rule `oracle`).
+#[test]
+fn refusals_oracle_answer_missing() {
+    refused_by_check(
+        "refusals/oracle-answer-missing.yaml",
+        RefusalWord::MalformedDocument,
+        "composite.scenarios[0].ticks[0].oracle",
+    );
+    let refusal = check_document(&spec_composite("refusals/oracle-answer-missing.yaml"))
+        .expect_err("refused");
+    assert!(refusal.detail.contains("`llm`"), "{refusal}");
+}
+
 #[test]
 fn refusals_search_too_large() {
     admitted_by_check(

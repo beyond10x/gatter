@@ -180,3 +180,44 @@ fn examples_kind_point_params() {
     let circuit = admitted_with_its_scenarios("examples/kind-point-params.yaml");
     assert_eq!(circuit.scenarios().len(), 1);
 }
+
+/// The LLM route choice (design § 6.6): `check` admits it with no obligation, its two opaque
+/// instances are its oracles in the order of rule `nest`, and every scenario passes through
+/// `step` with the answers its ticks give.
+#[test]
+fn examples_llm_route() {
+    let circuit = admitted_with_its_scenarios("examples/llm-route.yaml");
+    let oracles: Vec<&str> = circuit.oracles().map(|unit| unit.path.as_str()).collect();
+    assert_eq!(oracles, ["harness", "llm"]);
+    let stateful: Vec<&str> = circuit.stateful().map(|unit| unit.path.as_str()).collect();
+    assert_eq!(stateful, ["last"], "an opaque instance has no state");
+    let names: Vec<&str> = circuit
+        .scenarios()
+        .iter()
+        .map(|scenario| scenario.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "subscription-passes-through",
+            "harness-on-an-api-key-translates",
+            "direct-calls-translate-to-the-model-node",
+            "direct-subscription-has-no-route",
+            "the-unselected-node-does-not-count"
+        ]
+    );
+    let properties: Vec<&str> = circuit
+        .properties()
+        .iter()
+        .map(|property| property.name.as_str())
+        .collect();
+    assert_eq!(
+        properties,
+        [
+            "no_subscription_on_llm_node",
+            "subscription_only_passes_through",
+            "route_and_node_agree",
+            "routed_request_is_served"
+        ]
+    );
+}

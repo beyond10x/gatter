@@ -12,7 +12,8 @@ use crate::types::Value;
 
 static ABSENT: Value = Value::Absent;
 
-/// A unit's outputs at a tick; a unit of latency 1 or more is given no inputs.
+/// A unit's outputs at a tick; a unit of latency 1 or more is given no inputs, and an opaque
+/// unit is given its answer as its one input (rule `oracle`).
 pub(super) fn emit(unit: &Unit, state: &Value, inputs: &[Value]) -> Vec<Value> {
     let strict_absent = unit.absent == AbsentPolicy::Strict && inputs.contains(&Value::Absent);
     if strict_absent {
@@ -49,6 +50,16 @@ pub(super) fn emit(unit: &Unit, state: &Value, inputs: &[Value]) -> Vec<Value> {
             Some(transition) => transition.out.clone(),
             None => vec![Value::Absent; unit.outputs.len()],
         },
+        Machine::Opaque(oracle) => {
+            let answer = match input(0) {
+                Value::Variant(name) => oracle.names.iter().position(|known| known == name),
+                _ => None,
+            };
+            answer
+                .and_then(|index| oracle.outputs.get(index))
+                .cloned()
+                .unwrap_or_else(|| vec![Value::Absent; unit.outputs.len()])
+        }
     }
 }
 

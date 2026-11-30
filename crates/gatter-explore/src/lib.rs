@@ -3,19 +3,22 @@
 //!
 //! [`explore`] is a function of a [`Circuit`] that `check` admitted and a tick bound. It walks
 //! the states breadth-first, level by level, takes one tick from every state with every
-//! combination of the exposed inputs' present values, and evaluates every invariant on each
-//! tick. Its [`Exploration`] gives the reached states, whether the bound cut the walk, and per
+//! combination of the exposed inputs' present values and of the outcomes of every opaque
+//! instance (rule `oracle`), and evaluates every invariant on each tick. Its [`Exploration`]
+//! gives the reached states, whether the bound cut the walk, and per
 //! property its verdict with the shortest failing trace; [`Exploration::expect`] gives the same
 //! as a document's `explore.expect` states it.
 
 use std::collections::BTreeSet;
 
 use gatter_core::{
-    Assignment, Circuit, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, ExploreExpect, Name, Path,
-    PropertyResult, PropertyVerdict, Refusal, RefusalWord, State, Value, evaluate,
+    Assignment, Circuit, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, ExploreExpect, Name,
+    PropertyResult, PropertyVerdict, Refusal, RefusalWord, State, TraceKey, Value, evaluate,
 };
 
-/// The exposed input values of each tick, from the initial state, in declared input order.
+/// The values of each tick, from the initial state: every exposed input's in declared order,
+/// then the answer of every opaque instance in the order of [`Circuit::oracles`], as
+/// [`gatter_core::step`] takes them.
 pub type Trace = Vec<Vec<Value>>;
 
 /// The verdict of one property in an exploration.
@@ -42,8 +45,10 @@ impl PropertyOutcome {
 /// The result of an exhaustive exploration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exploration {
-    inputs: Vec<Path>,
-    stateful: Vec<Path>,
+    inputs: Vec<TraceKey>,
+    stateful: Vec<TraceKey>,
+    combinations: u64,
+    oracles: bool,
     complete: bool,
     states: Vec<State>,
     properties: Vec<PropertyOutcome>,
@@ -53,6 +58,12 @@ impl Exploration {
     /// Whether no state is first reached at level `bound`: every reached state was explored.
     pub fn complete(&self) -> bool {
         self.complete
+    }
+
+    /// The input combinations of one tick: the product of every exposed input's value count
+    /// and every opaque instance's outcome count.
+    pub fn combinations(&self) -> u64 {
+        self.combinations
     }
 
     /// Every state reached, the initial one first, in the order first reached.
@@ -65,11 +76,22 @@ impl Exploration {
         &self.properties
     }
 
+    /// The ticks of `trace` as a document writes them: each exposed input by its name, then
+    /// each answer by `<path>.oracle`, the path of the opaque instance below the composite.
+    pub fn ticks(&self, trace: &Trace) -> Vec<Assignment> {
+        trace
+            .iter()
+            .map(|values| assignment(&self.inputs, values))
+            .collect()
+    }
+
     /// The result as a document's `explore.expect` states it: the states in the order first
-    /// reached, each by instance name, and each trace by input name.
+    /// reached, each by instance name, and each trace by input name and `<path>.oracle`;
+    /// `combinations` when the circuit has an opaque instance.
     pub fn expect(&self) -> ExploreExpect {
         ExploreExpect {
             complete: self.complete,
+            combinations: self.oracles.then_some(self.combinations),
             reachable: u64::try_from(self.states.len()).unwrap_or(u64::MAX),
             states: self
                 .states
@@ -82,19 +104,14 @@ impl Exploration {
                 .map(|outcome| PropertyResult {
                     name: outcome.name.clone(),
                     verdict: outcome.verdict(),
-                    trace: outcome.failure.as_ref().map(|trace| {
-                        trace
-                            .iter()
-                            .map(|inputs| assignment(&self.inputs, inputs))
-                            .collect()
-                    }),
+                    trace: outcome.failure.as_ref().map(|trace| self.ticks(trace)),
                 })
                 .collect(),
         }
     }
 }
 
-fn assignment(names: &[Path], values: &[Value]) -> Assignment {
+fn assignment(names: &[TraceKey], values: &[Value]) -> Assignment {
     names
         .iter()
         .zip(values)
@@ -174,13 +191,19 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
             failure: failure.map(|(state, combination)| trace(state, combination)),
         })
         .collect();
+    let inputs = circuit
+        .inputs()
+        .iter()
+        .map(|port| TraceKey::from(&port.name));
+    let answers = circuit.oracles().map(|unit| TraceKey::oracle(&unit.path));
     Ok(Exploration {
-        inputs: circuit
-            .inputs()
-            .iter()
-            .map(|port| Path::from(&port.name))
+        inputs: inputs.chain(answers).collect(),
+        stateful: circuit
+            .stateful()
+            .map(|unit| TraceKey::from(&unit.path))
             .collect(),
-        stateful: circuit.stateful().map(|unit| unit.path.clone()).collect(),
+        combinations: u64::try_from(combinations.count).unwrap_or(u64::MAX),
+        oracles: circuit.oracles().next().is_some(),
         complete: frontier.is_empty(),
         states,
         properties,
@@ -224,16 +247,19 @@ pub fn require_finite(circuit: &Circuit) -> Result<(), Refusal> {
 
 /// The number of input combinations of one tick of `circuit`, once every port and state is
 /// finite ([`require_finite`]) and the count is at most [`EXPLORE_INPUT_LIMIT`]. The count is
-/// multiplied in input order and refused as `ExplorationTooLarge` at the composite once the
-/// running product passes the limit, naming that input; no combination is built.
+/// multiplied in input order, then by the outcome count of every opaque instance in the order
+/// of rule `nest` (rule `oracle`), and refused as `ExplorationTooLarge` at the composite once
+/// the running product passes the limit, naming that input, or that answer as
+/// `<composite>/<path>.oracle`; no combination is built.
 pub fn require_input_limit(circuit: &Circuit) -> Result<u64, Refusal> {
     Combinations::of(circuit)
         .map(|combinations| u64::try_from(combinations.count).unwrap_or(u64::MAX))
 }
 
 /// The input combinations of one tick, each built when it is asked for: every exposed input
-/// over its present values, ordered lexicographically with the first input the most
-/// significant; one empty combination for no input.
+/// over its present values, then the answer of every opaque instance over its outcome names in
+/// declared order, never `absent`; ordered lexicographically with the first input the most
+/// significant and the last answer the least; one empty combination for neither.
 struct Combinations {
     values: Vec<Vec<Value>>,
     count: usize,
@@ -242,27 +268,31 @@ struct Combinations {
 impl Combinations {
     fn of(circuit: &Circuit) -> Result<Self, Refusal> {
         require_finite(circuit)?;
+        let composite = circuit.name();
+        let inputs = circuit
+            .inputs()
+            .iter()
+            .map(|port| (port.ty.clone(), format!("input `{}`", port.name)));
+        let answers = circuit.oracles().filter_map(|unit| {
+            let ty = unit.answer_type()?;
+            Some((ty, format!("the answer `{composite}/{}.oracle`", unit.path)))
+        });
         let mut values = Vec::with_capacity(circuit.inputs().len());
         let mut count: u64 = 1;
-        for port in circuit.inputs() {
-            count = count.saturating_mul(port.ty.cardinality().unwrap_or(u64::MAX));
+        for (ty, named) in inputs.chain(answers) {
+            count = count.saturating_mul(ty.cardinality().unwrap_or(u64::MAX));
             if count > EXPLORE_INPUT_LIMIT {
                 return Err(Refusal::new(
                     RefusalWord::ExplorationTooLarge,
-                    circuit.name().as_str(),
+                    composite.as_str(),
                     format!(
                         "one tick has more than {} input combinations (explore_input_limit), \
-                         passed at input `{}`",
+                         passed at {named}",
                         grouped(EXPLORE_INPUT_LIMIT),
-                        port.name
                     ),
                 ));
             }
-            values.push(
-                port.ty
-                    .values_within(EXPLORE_INPUT_LIMIT)
-                    .unwrap_or_default(),
-            );
+            values.push(ty.values_within(EXPLORE_INPUT_LIMIT).unwrap_or_default());
         }
         Ok(Self {
             values,

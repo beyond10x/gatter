@@ -4,6 +4,7 @@ mod adversary;
 mod example;
 mod executor;
 mod nested;
+mod opaque;
 mod refusals;
 mod rules;
 mod support;

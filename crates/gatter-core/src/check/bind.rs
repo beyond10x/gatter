@@ -88,6 +88,11 @@ pub(super) fn scenarios(
                     let at = format!("composite.scenarios[{index}].ticks[{tick}]");
                     Ok(ScenarioTick {
                         inputs: bind_values(circuit.inputs(), &step.inputs, &format!("{at}.in"))?,
+                        answers: bind_answers(
+                            circuit,
+                            step.oracle.as_ref(),
+                            &format!("{at}.oracle"),
+                        )?,
                         outputs: bind_values(
                             circuit.outputs(),
                             &step.outputs,
@@ -104,6 +109,71 @@ pub(super) fn scenarios(
                 name: scenario.name.clone(),
                 ticks,
             })
+        })
+        .collect()
+}
+
+/// Rule `oracle`: the answers of a tick at `at`, one per opaque instance of `circuit` in the
+/// order of [`Circuit::oracles`], keyed by its path below the composite. There exactly when
+/// the circuit has such an instance; a key that is no opaque instance, a missing instance or a
+/// value that is neither an outcome name of its kind nor `absent` is `MalformedDocument`. An
+/// answer is never defaulted.
+pub(crate) fn bind_answers(
+    circuit: &Circuit,
+    given: Option<&BTreeMap<Path, Literal>>,
+    at: &str,
+) -> Result<Vec<Value>, Refusal> {
+    let mut oracles = circuit.oracles().peekable();
+    let Some(given) = given else {
+        return match oracles.next() {
+            Some(first) => Err(malformed(
+                at,
+                format!(
+                    "the tick gives no answer for `{}`; an answer is never defaulted",
+                    first.path
+                ),
+            )),
+            None => Ok(Vec::new()),
+        };
+    };
+    if oracles.peek().is_none() {
+        return Err(malformed(
+            at,
+            "the composite has no instance of an opaque kind; its ticks give no `oracle`",
+        ));
+    }
+    if let Some(key) = given
+        .keys()
+        .find(|key| !circuit.oracles().any(|unit| unit.path == **key))
+    {
+        return Err(malformed(
+            format!("{at}.{key}"),
+            format!("`{key}` is no instance of an opaque kind"),
+        ));
+    }
+    oracles
+        .map(|unit| {
+            let literal = given.get(&unit.path).ok_or_else(|| {
+                malformed(
+                    at,
+                    format!(
+                        "the tick gives no answer for `{}`; an answer is never defaulted",
+                        unit.path
+                    ),
+                )
+            })?;
+            unit.answer_type()
+                .unwrap_or(Type::Text)
+                .read(literal)
+                .map_err(|_| {
+                    malformed(
+                        format!("{at}.{}", unit.path),
+                        format!(
+                            "`{literal}` is neither an outcome of `{}` nor `absent`",
+                            unit.kind
+                        ),
+                    )
+                })
         })
         .collect()
 }

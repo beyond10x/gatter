@@ -80,6 +80,10 @@ pub struct CompositeTick {
     /// Every exposed input's value.
     #[serde(rename = "in")]
     pub inputs: BTreeMap<Name, Literal>,
+    /// The answer of every opaque instance at any depth, keyed by its path below the
+    /// composite; there exactly when the composite has such an instance (rule `oracle`).
+    #[serde(default)]
+    pub oracle: Option<BTreeMap<Path, Literal>>,
     /// Every exposed output's expected value.
     #[serde(rename = "out")]
     pub outputs: BTreeMap<Name, Literal>,

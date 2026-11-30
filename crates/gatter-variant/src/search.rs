@@ -3,10 +3,10 @@
 use std::fmt;
 
 use gatter_core::{
-    Assignment, Catalog, Circuit, Command, Composite, CompositeDocument, Edit,
-    ExpectedPropertyFailure, ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Name, Path,
-    Refusal, RefusalWord, SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes, Value,
-    Verdict, check_with, run_scenarios,
+    Catalog, Circuit, Command, Composite, CompositeDocument, Edit, ExpectedPropertyFailure,
+    ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Name, Refusal, RefusalWord,
+    SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes, Verdict, check_with,
+    run_scenarios,
 };
 use gatter_explore::{explore, require_input_limit};
 
@@ -373,14 +373,6 @@ impl Search {
                 refusal
             }
         })?;
-        let inputs: Vec<&Name> = circuit.inputs().iter().map(|port| &port.name).collect();
-        let assignment = |values: &Vec<Value>| -> Assignment {
-            inputs
-                .iter()
-                .zip(values)
-                .map(|(name, value)| (Path::from(*name), value.to_literal()))
-                .collect()
-        };
         Ok(self.require.iter().find_map(|name| {
             let outcome = exploration
                 .properties()
@@ -389,7 +381,7 @@ impl Search {
             let trace = outcome.failure.as_ref()?;
             Some(ExpectedPropertyFailure {
                 name: name.clone(),
-                trace: trace.iter().map(assignment).collect(),
+                trace: exploration.ticks(trace),
             })
         }))
     }
