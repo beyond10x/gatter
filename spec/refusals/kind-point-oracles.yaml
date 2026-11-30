@@ -1,0 +1,59 @@
+# The base instance `g` is the entry `wrapped`, which makes its model call at `llm`, so the base
+# circuit's scenario answers `g/llm`. The second value of the kind point, `renamed`, has the same
+# ports and no parameters, like `wrapped`, but makes its model call at `model`: in that variant
+# the opaque instance is `g/model`, and the base scenario's `oracle` key `g/llm` names nothing.
+# Rule `search` (spec/meta/semantics.yaml) admits a kind value only with the oracle signature of
+# the base kind (the same opaque instances at the same paths below the instance, each with the
+# same outcome names in the same order), so the search is refused up front, at
+# `search.points[0].values[1]`, and the variant never exists to be stillborn. `check` admits the
+# composite; only `search` refuses it.
+format: gatter/1
+composites:
+  - name: wrapped
+    summary: One model call at `llm`.
+    inputs:
+      - {name: account, type: {enum: [api_key, keyless]}}
+    outputs:
+      - {name: outcome, type: {enum: [answer, tool_call, refusal, error]}}
+    instances:
+      - {name: llm, kind: llm_node}
+    connections:
+      - {from: account, to: llm.account}
+      - {from: llm.outcome, to: outcome}
+  - name: renamed
+    summary: One model call at `model`.
+    inputs:
+      - {name: account, type: {enum: [api_key, keyless]}}
+    outputs:
+      - {name: outcome, type: {enum: [answer, tool_call, refusal, error]}}
+    instances:
+      - {name: model, kind: llm_node}
+    connections:
+      - {from: account, to: model.account}
+      - {from: model.outcome, to: outcome}
+
+composite:
+  name: top
+  summary: A model call served by an entry that the search may exchange.
+  inputs:
+    - {name: account, type: {enum: [api_key, keyless]}}
+  outputs:
+    - {name: outcome, type: {enum: [answer, tool_call, refusal, error]}}
+  instances:
+    - {name: g, kind: wrapped}
+  connections:
+    - {from: account, to: g.account}
+    - {from: g.outcome, to: outcome}
+  scenarios:
+    - name: one-answer
+      ticks:
+        - {in: {account: api_key}, oracle: {g/llm: answer}, out: {outcome: answer}}
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {name: node, point: kind, at: g, values: [wrapped, renamed]}
+refuse:
+  command: search
+  word: MalformedDocument
+  at: search.points[0].values[1]

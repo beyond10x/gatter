@@ -12,7 +12,16 @@ meta:
     its declared outcome set: the kind is then declared by its contract only (design § 3.7) and
     an oracle (design § 4), and the ticks of its scenarios and of the scenarios of a composite
     that instantiates it carry the answer under `oracle`. Every key is listed here; a key not
-    listed is refused (`MalformedDocument`). The names are those of the ESS domain
+    listed is refused (`MalformedDocument`). A key counts by being written, for every key of a
+    `gatter/1` document, also when its value is written as `null` (or `~`, or left empty): a
+    key written as `null` is never a key left out. `null` is no value of any shape, so where
+    the key is refused, `null` is refused at that key, and where a value is required, `null`
+    is `MalformedDocument` at that key; an item of a list written as `null` is
+    `MalformedDocument` at that item. The reader gives this refusal for the first such key or
+    item in document order, after `format` and before it holds the document to its shapes
+    (decided here: an optional key such as `oracle` or `next` that is written as `null` would
+    otherwise read as absent, and a key the document may not have would pass). The names are
+    those of the ESS domain
     `gatter.kernel` (`spec/domains/kernel.yaml`). `of` names a shape of this file, a word set
     (`word<set>`), `list<...>` or `map<key, value>`, or one of the leaves `name`, `text`,
     `integer`, `boolean`, `type`, `value`, `predicate`, `endpoint` and `path`, each described by
@@ -78,7 +87,7 @@ meta:
     - name: opaque
       summary: "The oracle part of a kind declared by contract (design § 4): its declared outcome set."
       fields:
-        - {name: outcomes, of: list<outcome>, required: true, summary: "At least one, in the order exploration enumerates them. Every declaration fault is `MalformedDocument` at `kind.opaque.outcomes` (`kind.opaque.outcomes[i].name` or `kind.opaque.outcomes[i].out`), and the others at `kind.parameters`, `kind.absent`, `kind.contract.latency` and `kind.contract.state` (rule `opaque`)."}
+        - {name: outcomes, of: list<outcome>, required: true, summary: "At least one, in the order exploration enumerates them. Every declaration fault is `MalformedDocument` at `kind.opaque.outcomes` (`kind.opaque.outcomes[i].name` or `kind.opaque.outcomes[i].out`), and the others at `kind.parameters`, `kind.absent`, `kind.contract.latency` and `kind.contract.state`; the first in the order of rule `opaque` is the refusal."}
 
     - name: outcome
       summary: "One outcome of an oracle: a name, and the value of every output of the kind when the host reports it."
@@ -261,7 +270,7 @@ meta:
         - {name: name, of: name, required: true, summary: "Unique in the search."}
         - {name: point, of: word<point>, required: true, summary: "`kind` or `source`."}
         - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`) of the top composite; a point never reaches into a nested composite; no two points of one search name the same place (rule `search`)."}
-        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports and the same parameters as the base instance's kind, or endpoints of outputs (`source`); the first is the base circuit's. A name that is an entry of `composites` reaches that entry (rule `entries`). Other values are refused up front (rule `search`)."}
+        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports, the same parameters and the same opaque instances (its oracle signature) as the base instance's kind, or endpoints of outputs (`source`); the first is the base circuit's. A name that is an entry of `composites` reaches that entry (rule `entries`). Other values are refused up front (rule `search`)."}
 
     - name: search-expect
       summary: The result of `search`.

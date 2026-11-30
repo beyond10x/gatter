@@ -299,25 +299,32 @@ meta:
         are the conformance test the host's implementation must pass. For the kernel it is an
         atom: rule `read` finds it by its name, it counts 1 in rule `flatten`, and rule `nest`,
         rule 3 and rule T1 treat it as any instance. It is an oracle (design § 4, rule
-        `oracle`). The reader holds its declaration to these, each `MalformedDocument` at the
-        key named: at least one outcome (`kind.opaque.outcomes`); an outcome name that is not
-        `absent` and not another outcome's (`kind.opaque.outcomes[i].name`); an `out` that names
-        every output once, each with a present value of that output's type
-        (`kind.opaque.outcomes[i].out`); no `parameters` (`kind.parameters`), since the
-        outcomes are values of fixed port types; `absent: value` (`kind.absent`); `latency` 0
+        `oracle`). The reader holds its declaration to these, in this order, the first fault
+        being the refusal, each `MalformedDocument` at the key named (decided here: the order
+        of the faults): (1) at least one outcome (`kind.opaque.outcomes`); (2) an outcome name
+        that is not `absent` and not another outcome's (`kind.opaque.outcomes[i].name`, the
+        first such outcome); (3) no `parameters` (`kind.parameters`), since the outcomes are
+        values of fixed port types; (4) `absent: value` (`kind.absent`); (5) `latency` 0
         (`kind.contract.latency`; decided here: the answer the trace gives at a tick is the
         node's output at that tick, and the kernel cannot know that the host's answer does not
         read the inputs of the same tick, so rule `loop` reads every output as depending on
-        every input and a cycle through an opaque kind needs a register); no `contract.state`
-        (`kind.contract.state`; decided here: what a host keeps is no state of the kernel's,
-        so an opaque instance has no entry in `next` and none in an explored state). `assume`
-        and `guarantee` follow rule 2 as for every kind. The inputs and the outputs of an
-        opaque kind are the contract the host holds: rule 1 holds on every connection into an
-        input, so the type of an input says what may be wired to it (rule `account`). The
-        scenarios of an opaque kind are run by the kernel as scenarios of one instance (rule
-        `scenario`); the kernel checks that the declaration agrees with them, that is that
-        each tick's `out` is the `out` of the outcome its `oracle` names. Which answer a host
-        gives for which `in` is the host's: the scenario states it for the host to meet.
+        every input and a cycle through an opaque kind needs a register); (6) no
+        `contract.state` (`kind.contract.state`; decided here: what a host keeps is no state
+        of the kernel's, so an opaque instance has no entry in `next` and none in an explored
+        state); (7) an `out` that names every output once, each with a present value of that
+        output's type (`kind.opaque.outcomes[i].out`, the first such outcome). `assume` and
+        `guarantee` follow rule 2 as for every kind. The inputs and the outputs of an opaque
+        kind are the contract the host holds: rule 1 holds on every connection into an input,
+        so the type of an input says what may be wired to it (rule `account`). The scenarios
+        of an opaque kind are run by the kernel as scenarios of one instance (rule
+        `scenario`), and that instance is of the kind document's own declaration, its ports,
+        `absent` and outcomes (decided here: the declaration is all there is of an opaque kind,
+        so `run` checks a file's scenarios against the file, never against a copy the kernel
+        holds). The kernel checks that the declaration agrees with them, that is that each
+        tick's `out` is the `out` of the outcome its `oracle` names. The kernel's own copy of
+        `harness_node` and `llm_node`, which a composite's instances name, equals the
+        declaration of `spec/atoms/` exactly. Which answer a host gives for which `in` is the
+        host's: the scenario states it for the host to meet.
 
     - name: oracle
       text: >-
@@ -562,10 +569,20 @@ meta:
         so that the base instance's `params` are valid for it and are held to the same ranges
         (decided here: a kind point keeps the instance's parameters; names and sorts alone are
         not enough, since a value with another `max` or `only_for` would admit or refuse the
-        same `params` differently). An opaque kind is exchanged only for an opaque kind with
-        the same outcome names in the same order, and an atom only for an atom, else the same
-        `MalformedDocument` (decided here: the `oracle` keys of the base circuit's scenarios
-        and the answers of a trace name outcomes, and a variant is run against them). So a base instance that carries parameters is refused with a
+        same `params` differently). A value must also have the oracle signature of the base
+        kind, else the same `MalformedDocument`: the oracle signature of a kind is the list of
+        the instances of an opaque kind that an instance of it holds, by their paths below that
+        instance in the order of rule `nest`, each with the outcome names of its kind in their
+        declared order. An opaque kind holds itself, at the instance's own path; an atom that
+        is not opaque holds none; an entry of `composites` holds those of its instances at any
+        depth. So an opaque kind is exchanged only for an opaque kind with the same outcome
+        names in the same order, a kind that holds no opaque instance only for another that
+        holds none, and an entry that holds opaque instances only for a kind that holds them at
+        the same paths below the instance, each with the same outcome names in the same order;
+        a value that brings an opaque instance, drops one, moves one to another path or holds
+        one with other outcome names is refused (decided here: the `oracle` keys of the base
+        circuit's scenarios name opaque instances by path and their answers name outcomes, the
+        answers of a trace too, and a variant is run against them). So a base instance that carries parameters is refused with a
         value that takes none or other ones (an atom with `t` and an entry of `composites`, which
         takes none), and a base instance without parameters with a value that takes some. A point
         names an instance or an instance input of the top composite, never one inside a nested
