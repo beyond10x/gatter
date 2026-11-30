@@ -12,8 +12,9 @@ usage: gatter-xtask <command>
   classify-paths                 read changed paths, one per line on stdin; print
                                  `planning-only` or `code`
   test [--deadline <secs>] [--profile <name>] [-- <nextest args>]
-                                 the test step: cargo nextest run --workspace under a
-                                 deadline of 120 s (lower only), then the ten slowest tests
+                                 the test step: cargo fetch --locked, then cargo nextest
+                                 run --workspace under a deadline of 120 s (lower only),
+                                 then the ten slowest tests
   budget-proof [--profile <name>]
                                  show that a test past 60 s is killed and that the step
                                  fails on its deadline
@@ -59,7 +60,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                         .and_then(|c| u8::try_from(c).ok())
                         .unwrap_or(1),
                 ),
-                Ended::DeadlineExceeded | Ended::BuildFailed(_) => ExitCode::FAILURE,
+                Ended::DeadlineExceeded | Ended::FetchFailed(_) | Ended::BuildFailed(_) => {
+                    ExitCode::FAILURE
+                }
             })
         }
         "budget-proof" => {

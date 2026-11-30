@@ -1,6 +1,6 @@
-//! The test step of `task check`: build the test binaries, run them with
-//! `cargo nextest run --workspace` under a deadline of 120 s, then print the ten slowest tests
-//! from nextest's JUnit report.
+//! The test step of `task check`: fetch every package of the lockfile, build the test binaries,
+//! run them with `cargo nextest run --workspace` under a deadline of 120 s, then print the ten
+//! slowest tests from nextest's JUnit report.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,9 @@ pub enum Ended {
     Exited(ExitStatus),
     /// The deadline passed and the command was stopped.
     DeadlineExceeded,
+    /// The packages of the lockfile were not fetched; nothing was built. Only the test step ends
+    /// this way.
+    FetchFailed(ExitStatus),
     /// The test binaries did not build; nothing ran. Only the test step ends this way.
     BuildFailed(ExitStatus),
 }
@@ -33,8 +36,8 @@ pub enum Ended {
 #[derive(Debug)]
 pub struct StepReport {
     pub ended: Ended,
-    /// From the start of the test run to its end; the build before it is not counted. For a
-    /// failed build, the time of the build.
+    /// From the start of the test run to its end; the fetch and the build before it are not
+    /// counted. For a failed fetch or build, the time of that command.
     pub elapsed: Duration,
     /// The tests of nextest's JUnit report of this run; empty when it wrote none.
     pub cases: Vec<TestCase>,
@@ -57,16 +60,32 @@ pub struct StepOptions {
     pub nextest_args: Vec<String>,
 }
 
-/// The two phases of the step: building the test binaries, then running them.
+/// The three phases of the step: fetching the packages of the lockfile, building the test
+/// binaries, then running them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
+    /// `cargo fetch --locked`, for every platform. A build fetches only what it compiles for the
+    /// host, but the tests read `cargo metadata --offline`, which needs the whole lockfile. So a
+    /// fresh cargo home (CI) and a warm one (a local run) take the same path.
+    Fetch,
     Build,
     Run,
 }
 
-/// The arguments to cargo of one phase: `nextest run --workspace --profile <profile> <args>`, and
-/// `--no-run` for the build.
-pub fn nextest_args(options: &StepOptions, phase: Phase) -> Vec<String> {
+/// The cargo commands of the step, in the order it runs them.
+pub fn commands(options: &StepOptions) -> Vec<(Phase, Vec<String>)> {
+    [Phase::Fetch, Phase::Build, Phase::Run]
+        .into_iter()
+        .map(|phase| (phase, cargo_args(options, phase)))
+        .collect()
+}
+
+/// The arguments to cargo of one phase: `fetch --locked` for the fetch; else
+/// `nextest run --workspace --profile <profile> <args>`, and `--no-run` for the build.
+pub fn cargo_args(options: &StepOptions, phase: Phase) -> Vec<String> {
+    if phase == Phase::Fetch {
+        return vec!["fetch".to_string(), "--locked".to_string()];
+    }
     let mut args: Vec<String> = [
         "nextest",
         "run",
@@ -169,10 +188,10 @@ pub fn junit_path(root: &Path, profile: &str) -> PathBuf {
     target.join("nextest").join(profile).join("junit.xml")
 }
 
-/// Runs the step once. First it builds the test binaries (`cargo nextest run --no-run` with the
-/// same profile and arguments), bounded only by the build pool, so a cold build never fails the
-/// step on its deadline. Then it runs them under the deadline and reads the JUnit report this run
-/// wrote.
+/// Runs the step once, through [`commands`]. First it fetches every package of the lockfile and
+/// builds the test binaries (`cargo nextest run --no-run` with the same profile and arguments),
+/// both bounded only by the build pool, so a cold cache never fails the step on its deadline.
+/// Then it runs the tests under the deadline and reads the JUnit report this run wrote.
 pub fn run(options: &StepOptions) -> io::Result<StepReport> {
     let root = workspace_root()?;
     let report = junit_path(&root, &options.profile);
@@ -181,38 +200,42 @@ pub fn run(options: &StepOptions) -> io::Result<StepReport> {
         _ => {}
     }
 
-    let build_args = nextest_args(options, Phase::Build);
-    println!("test step: build: cargo {}", build_args.join(" "));
-    let build_start = Instant::now();
-    let built = Command::new(cargo())
-        .current_dir(&root)
-        .args(&build_args)
-        .status()?;
-    if !built.success() {
-        return Ok(StepReport {
-            ended: Ended::BuildFailed(built),
-            elapsed: build_start.elapsed(),
-            cases: Vec::new(),
-        });
+    for (phase, args) in commands(options) {
+        let mut command = Command::new(cargo());
+        command.current_dir(&root).args(&args);
+        if phase == Phase::Run {
+            println!(
+                "test step: run: cargo {} (deadline {} s)",
+                args.join(" "),
+                options.deadline.as_secs()
+            );
+            let (ended, elapsed) = run_with_deadline(&mut command, options.deadline)?;
+            let cases = std::fs::read_to_string(&report)
+                .map(|x| junit::parse(&x))
+                .unwrap_or_default();
+            return Ok(StepReport {
+                ended,
+                elapsed,
+                cases,
+            });
+        }
+        let (name, failed): (&str, fn(ExitStatus) -> Ended) = if phase == Phase::Fetch {
+            ("fetch", Ended::FetchFailed)
+        } else {
+            ("build", Ended::BuildFailed)
+        };
+        println!("test step: {name}: cargo {}", args.join(" "));
+        let start = Instant::now();
+        let status = command.status()?;
+        if !status.success() {
+            return Ok(StepReport {
+                ended: failed(status),
+                elapsed: start.elapsed(),
+                cases: Vec::new(),
+            });
+        }
     }
-
-    let run_args = nextest_args(options, Phase::Run);
-    println!(
-        "test step: run: cargo {} (deadline {} s)",
-        run_args.join(" "),
-        options.deadline.as_secs()
-    );
-    let mut command = Command::new(cargo());
-    command.current_dir(&root).args(&run_args);
-    let (ended, elapsed) = run_with_deadline(&mut command, options.deadline)?;
-    let cases = std::fs::read_to_string(&report)
-        .map(|x| junit::parse(&x))
-        .unwrap_or_default();
-    Ok(StepReport {
-        ended,
-        elapsed,
-        cases,
-    })
+    unreachable!("the run is the last command of the step")
 }
 
 /// The ten slowest tests and how the step ended, for the log.
@@ -225,6 +248,9 @@ pub fn summary(report: &StepReport, deadline: Duration) -> String {
         Ended::DeadlineExceeded => format!(
             "test step: FAILED: the deadline of {} s passed; nextest was stopped after {secs:.1} s\n",
             deadline.as_secs()
+        ),
+        Ended::FetchFailed(status) => format!(
+            "test step: FAILED: the packages of the lockfile were not fetched in {secs:.1} s ({status})\n"
         ),
         Ended::BuildFailed(status) => {
             format!("test step: FAILED: the test binaries did not build in {secs:.1} s ({status})\n")
