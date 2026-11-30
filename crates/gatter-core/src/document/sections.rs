@@ -1,16 +1,14 @@
 //! The sections a composite document may add: `check`, `explore`, `search` with the results
 //! they must give, and `refuse` (`spec/meta/documents.yaml`, shapes `check` to `refusal`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::document::assignment::Assignment;
 use crate::name::Name;
 use crate::refusal::{Command, RefusalWord};
 use crate::types::Literal;
-
-/// The input values of one tick, or one explored state, by name.
-pub type Assignment = BTreeMap<Name, Literal>;
 
 /// What `check` gives for an admitted composite.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

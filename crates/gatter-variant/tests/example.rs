@@ -140,3 +140,19 @@ fn a_stillborn_row_carries_the_check_refusal_of_its_variant() {
     }
     assert_eq!(stillborn, 2);
 }
+
+/// A `fails-property` row's trace names the exposed inputs in declaration order, `req` then
+/// `ack`, as the circuit declares them.
+#[test]
+fn a_failing_trace_names_the_inputs_in_declaration_order() {
+    let document = spec_composite("examples/confirm.yaml");
+    let table = search(&document, &Sequential).expect("the search runs");
+    let traces: Vec<Vec<String>> = table
+        .rows
+        .iter()
+        .filter_map(|row| row.property.as_ref())
+        .flat_map(|property| &property.trace)
+        .map(|tick| tick.iter().map(|(name, _)| name.to_string()).collect())
+        .collect();
+    assert_eq!(traces, vec![vec!["req", "ack"]; 2]);
+}

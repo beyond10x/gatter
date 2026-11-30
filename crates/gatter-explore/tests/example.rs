@@ -135,3 +135,32 @@ fn exploration_is_a_function_of_circuit_and_bound() {
     let second = explore(&circuit, bound).unwrap_or_else(|refusal| panic!("{refusal}"));
     assert_eq!(first, second);
 }
+
+/// Rule `explore`: a state maps every instance with state in declaration order (`held`, then
+/// `ctl`), and a trace tick every exposed input in declaration order (`req`, then `ack`).
+#[test]
+fn states_and_trace_ticks_name_their_keys_in_declaration_order() {
+    let (circuit, bound) = confirm();
+    let expect = explore(&circuit, bound)
+        .unwrap_or_else(|refusal| panic!("{refusal}"))
+        .expect();
+    let keys = |assignment: &gatter_core::Assignment| -> Vec<String> {
+        assignment
+            .iter()
+            .map(|(name, _)| name.to_string())
+            .collect()
+    };
+    for state in &expect.states {
+        assert_eq!(keys(state), ["held", "ctl"]);
+    }
+    let ticks: Vec<_> = expect
+        .properties
+        .iter()
+        .filter_map(|property| property.trace.as_ref())
+        .flatten()
+        .collect();
+    assert_eq!(ticks.len(), 2);
+    for tick in ticks {
+        assert_eq!(keys(tick), ["req", "ack"]);
+    }
+}
