@@ -50,6 +50,11 @@ build order is one vertical slice through every layer first, then each layer wid
   `aep plan artifact move`; body files for `--from` go in `.engineering/drafts/` (git-ignored).
 - A batch of stories is built on one branch per story, merged into one integration branch, held to
   one `task check`, and opened as one pull request.
+- Every commit, push and GitHub write is the organization bot's: `b10x-gates bot -- <git command>`
+  for Git (a hook refuses any other author), `b10x-gates gh --policy <the private Gates policy>
+  --repository beyond10x/gatter -- pr create …` for a pull request. `main` requires the checks
+  `check` and `common / Security and privacy`.
+- A story reaches `implemented` on a `test_result` record: the CI run of its merged pull request.
 
 ## Owns
 
