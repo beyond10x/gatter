@@ -1,0 +1,50 @@
+# An opaque kind (design § 3.7, § 6.6): declared by its contract, no evaluation rule. The host
+# makes the call and reports one outcome class per tick (rule `oracle`); a scenario's `oracle` is
+# what a conforming host reports for its `in`, and `out` is that outcome's values.
+#
+# `account` is the credential kind of the call. Its enum has no `subscription`, so check refuses a
+# wire from any source that can carry one (rule `account`, spec/refusals/llm-node-subscription.yaml).
+#
+# The contract is the account in and the outcome class out:
+# v0.1 leaves out the request port (a request record, or `schema<id>`) of design § 6.6: there is no
+# `schema<id>` type in v0.1 (a `text` or `bytes` port holds no value a document can write).
+# v0.1 leaves out the outcome distribution and the cost (tokens, money, ticks) of design § 4: there
+# is no distribution or cost type in v0.1.
+format: gatter/1
+kind:
+  name: llm_node
+  summary: "One direct model call, made by the host: one outcome class per tick; the account input admits no subscription credential."
+  inputs:
+    - {name: account, type: {enum: [api_key, keyless]}}
+  outputs:
+    - {name: outcome, type: {enum: [answer, tool_call, refusal, error]}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: value
+  opaque:
+    outcomes:
+      - {name: answer, out: {outcome: answer}}
+      - {name: tool_call, out: {outcome: tool_call}}
+      - {name: refusal, out: {outcome: refusal}}
+      - {name: error, out: {outcome: error}}
+  scenarios:
+    - name: every-outcome-on-an-api-key
+      summary: Each declared outcome, in declared order, reported by the host for a call on an API key.
+      ticks:
+        - {in: {account: api_key}, oracle: answer, out: {outcome: answer}}
+        - {in: {account: api_key}, oracle: tool_call, out: {outcome: tool_call}}
+        - {in: {account: api_key}, oracle: refusal, out: {outcome: refusal}}
+        - {in: {account: api_key}, oracle: error, out: {outcome: error}}
+    - name: self-hosted-without-a-credential
+      summary: A call without a credential, to a self-hosted model, reports the same outcomes.
+      ticks:
+        - {in: {account: keyless}, oracle: answer, out: {outcome: answer}}
+        - {in: {account: keyless}, oracle: error, out: {outcome: error}}
+    - name: no-call-is-absent
+      summary: "An answer of `absent` makes the output absent, whatever the account; the next tick answers as usual."
+      ticks:
+        - {in: {account: api_key}, oracle: absent, out: {outcome: absent}}
+        - {in: {account: absent}, oracle: absent, out: {outcome: absent}}
+        - {in: {account: keyless}, oracle: refusal, out: {outcome: refusal}}

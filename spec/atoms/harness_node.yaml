@@ -1,0 +1,61 @@
+# An opaque kind (design § 3.7, § 6.6): a real agent harness behind one interface, declared by its
+# contract, no evaluation rule. The host runs the harness and reports how the run closed, one
+# outcome per tick (rule `oracle`); a scenario's `oracle` is what a conforming host reports for its
+# `in`, and `out` is that outcome's values.
+#
+# `route` is the route the harness's model endpoint takes, `account` the credential kind it holds.
+# Unlike `llm_node`, the account may be a subscription: the harness's own client sends its own
+# credential, and a pass-through route forwards it (rule `account`).
+#
+# The contract is route and account in and the close reason out:
+# v0.1 leaves out the task port of design § 6.6: there is no task type in v0.1 (a `text` port
+# holds no value a document can write).
+# v0.1 leaves out the event stream of design § 6.6: there is no stream type in v0.1.
+# v0.1 leaves out the outcome distribution and the cost (tokens, money, ticks) of design § 4: there
+# is no distribution or cost type in v0.1.
+#
+# The kind admits every route with every account; which pairs reach it is the circuit's to state.
+# Design § 6.6 has subscription use only inside a harness on a pass-through route, and an API key
+# on an ordinary route: spec/examples/llm-route.yaml holds that as its property
+# `subscription_only_passes_through`.
+format: gatter/1
+kind:
+  name: harness_node
+  summary: "A real agent harness run by the host: how the run closed, one outcome per tick; the account may be a subscription."
+  inputs:
+    - {name: route, type: {enum: [pass_through, translate]}}
+    - {name: account, type: {enum: [api_key, keyless, subscription]}}
+  outputs:
+    - {name: outcome, type: {enum: [completed, budget, killed, error, steer-halt]}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: value
+  opaque:
+    outcomes:
+      - {name: completed, out: {outcome: completed}}
+      - {name: budget, out: {outcome: budget}}
+      - {name: killed, out: {outcome: killed}}
+      - {name: error, out: {outcome: error}}
+      - {name: steer-halt, out: {outcome: steer-halt}}
+  scenarios:
+    - name: every-close-reason-on-an-api-key
+      summary: Each declared outcome, in declared order, reported by the host for a run on an API key through an ordinary route.
+      ticks:
+        - {in: {route: translate, account: api_key}, oracle: completed, out: {outcome: completed}}
+        - {in: {route: translate, account: api_key}, oracle: budget, out: {outcome: budget}}
+        - {in: {route: translate, account: api_key}, oracle: killed, out: {outcome: killed}}
+        - {in: {route: translate, account: api_key}, oracle: error, out: {outcome: error}}
+        - {in: {route: translate, account: api_key}, oracle: steer-halt, out: {outcome: steer-halt}}
+    - name: subscription-passes-through
+      summary: A harness on its own subscription login runs through a pass-through route; the account is accepted.
+      ticks:
+        - {in: {route: pass_through, account: subscription}, oracle: completed, out: {outcome: completed}}
+        - {in: {route: pass_through, account: subscription}, oracle: killed, out: {outcome: killed}}
+    - name: no-report-is-absent
+      summary: "An answer of `absent` makes the output absent, whatever the inputs; the next tick answers as usual."
+      ticks:
+        - {in: {route: translate, account: keyless}, oracle: absent, out: {outcome: absent}}
+        - {in: {route: absent, account: absent}, oracle: absent, out: {outcome: absent}}
+        - {in: {route: pass_through, account: subscription}, oracle: error, out: {outcome: error}}

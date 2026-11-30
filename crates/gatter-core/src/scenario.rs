@@ -3,16 +3,16 @@
 
 use serde::Serialize;
 
-use crate::catalog::Catalog;
-use crate::check::{Circuit, bind_values, check_with};
+use crate::catalog::{Behaviour, Catalog, Kind};
+use crate::check::{Circuit, bind_values, check_sections, check_with};
 use crate::document::{
     ComponentKind, Composite, Connection, Document, Instance, KindScenario, malformed,
 };
-use crate::instance;
+use crate::instance::{self, Unit};
 use crate::name::Name;
 use crate::refusal::{Refusal, RefusalWord};
 use crate::step::step;
-use crate::types::Value;
+use crate::types::{Literal, Value};
 
 /// A scenario bound to a circuit: per tick, the inputs, the expected outputs and the expected
 /// states.
@@ -29,6 +29,9 @@ pub struct Scenario {
 pub struct ScenarioTick {
     /// One value per exposed input, in declared order.
     pub inputs: Vec<Value>,
+    /// The answer of every opaque instance, in the order of [`Circuit::oracles`] (rule
+    /// `oracle`); empty when the circuit has none.
+    pub answers: Vec<Value>,
     /// One expected value per exposed output, in declared order.
     pub outputs: Vec<Value>,
     /// The expected states after the tick, in the order of rule `nest`; empty when
@@ -68,7 +71,13 @@ pub struct ScenarioFailure {
 pub fn run_scenario(circuit: &Circuit, scenario: &Scenario) -> Result<(), ScenarioFailure> {
     let mut state = circuit.initial_state();
     for (tick, expected) in scenario.ticks.iter().enumerate() {
-        let (outputs, next) = step(circuit, &state, &expected.inputs);
+        let given: Vec<Value> = expected
+            .inputs
+            .iter()
+            .chain(&expected.answers)
+            .cloned()
+            .collect();
+        let (outputs, next) = step(circuit, &state, &given);
         let failure = |port: String, expected: &Value, actual: &Value| ScenarioFailure {
             name: scenario.name.clone(),
             tick,
@@ -122,7 +131,10 @@ pub fn run(document: &Document, catalog: &Catalog) -> Result<usize, RunError> {
     let circuits = match document {
         Document::Composite(document) => {
             let catalog = catalog.clone().with_composites(&document.composites);
-            vec![check_with(&catalog, &document.composite).map_err(RunError::Refused)?]
+            let circuit = check_with(&catalog, &document.composite)
+                .and_then(|circuit| check_sections(document, &circuit).map(|()| circuit))
+                .map_err(RunError::Refused)?;
+            vec![circuit]
         }
         Document::Kind(kind) => kind_circuits(kind, catalog).map_err(RunError::Refused)?,
         Document::Meta(_) => Vec::new(),
@@ -135,10 +147,25 @@ pub fn run(document: &Document, catalog: &Catalog) -> Result<usize, RunError> {
     Ok(count)
 }
 
-/// One circuit per scenario of a kind declaration: one instance of the kernel's kind of that
-/// name with the scenario's parameters, its ports exposed under their own names, carrying that
-/// scenario with its state compared as `state`.
+/// One circuit per scenario of a kind declaration: one instance of the kind with the
+/// scenario's parameters, its ports exposed under their own names, carrying that scenario with
+/// its state compared as `state`. An atom's instance is of the kernel's kind of that name,
+/// whose evaluation rule the document does not carry. An opaque kind's instance is of the
+/// document's own declaration (rule `opaque`): its ports and outcomes are all there is of it,
+/// so the scenarios are held to what the file declares, not to the kernel's copy.
 pub fn kind_circuits(kind: &ComponentKind, catalog: &Catalog) -> Result<Vec<Circuit>, Refusal> {
+    let declared;
+    let catalog = if kind.opaque.is_some() {
+        let mut own = catalog.clone();
+        own.insert(Kind {
+            signature: kind.signature(),
+            behaviour: Behaviour::Opaque,
+        });
+        declared = own;
+        &declared
+    } else {
+        catalog
+    };
     let known = catalog.get(kind.name.as_str()).ok_or_else(|| {
         Refusal::new(
             RefusalWord::UnknownKind,
@@ -228,6 +255,7 @@ fn bind_kind_scenario(
             };
             Ok(ScenarioTick {
                 inputs: bind_values(circuit.inputs(), &step.inputs, &format!("{at}.in"))?,
+                answers: kind_answer(circuit, step.oracle.as_ref(), &format!("{at}.oracle"))?,
                 outputs: bind_values(circuit.outputs(), &step.outputs, &format!("{at}.out"))?,
                 next,
             })
@@ -237,4 +265,31 @@ fn bind_kind_scenario(
         name: scenario.name.clone(),
         ticks,
     })
+}
+
+/// Rule `oracle` for a kind tick at `at`: the one instance's answer, there exactly when the
+/// kind is opaque, an outcome name of the kind or `absent`.
+fn kind_answer(
+    circuit: &Circuit,
+    oracle: Option<&Literal>,
+    at: &str,
+) -> Result<Vec<Value>, Refusal> {
+    let answer_type = circuit.oracles().next().and_then(Unit::answer_type);
+    match (answer_type, oracle) {
+        (None, None) => Ok(Vec::new()),
+        (None, Some(_)) => Err(malformed(
+            at,
+            "the kind is not opaque; its ticks give no answer",
+        )),
+        (Some(_), None) => Err(malformed(
+            at,
+            "the kind is opaque; every tick gives the answer (an answer is never defaulted)",
+        )),
+        (Some(ty), Some(literal)) => ty.read(literal).map(|value| vec![value]).map_err(|_| {
+            malformed(
+                at,
+                format!("`{literal}` is neither an outcome of the kind nor `absent`"),
+            )
+        }),
+    }
 }

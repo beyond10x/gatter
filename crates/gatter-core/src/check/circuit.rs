@@ -63,6 +63,9 @@ pub struct Circuit {
     pub(crate) unit_inputs: Vec<Vec<usize>>,
     pub(crate) unit_outputs: Vec<Vec<usize>>,
     pub(crate) slots: Vec<Option<usize>>,
+    /// Per unit, the index of its answer among the answers of a tick; `None` for a unit that
+    /// is not opaque.
+    pub(crate) answers: Vec<Option<usize>>,
     pub(crate) wires: Vec<FlatWire>,
     pub(crate) schedule: Vec<Op>,
     pub(crate) signal_count: usize,
@@ -123,6 +126,12 @@ impl Circuit {
         self.units.iter().filter(|unit| unit.state.is_some())
     }
 
+    /// The instances of an opaque kind at every depth, in the order of rule `nest`: the order
+    /// of the answers [`crate::step`] takes after the exposed inputs (rule `oracle`).
+    pub fn oracles(&self) -> impl Iterator<Item = &Unit> {
+        self.units.iter().filter(|unit| unit.outcomes().is_some())
+    }
+
     /// The state at tick 0.
     pub fn initial_state(&self) -> State {
         State::new(
@@ -161,6 +170,11 @@ impl Circuit {
             properties,
             ..self
         }
+    }
+
+    /// The index of the answer of the unit at `unit`; `None` for a unit that is not opaque.
+    pub(crate) fn answer(&self, unit: usize) -> Option<usize> {
+        self.answers.get(unit).copied().flatten()
     }
 
     /// The state slot of the unit at `unit`; `None` for a unit without state.

@@ -142,6 +142,41 @@ fn refusals_explore_too_large() {
     );
 }
 
+/// The oracles multiply the input combinations past `explore_input_limit`; `check` admits the
+/// circuit.
+#[test]
+fn refusals_explore_oracles_too_large() {
+    admitted_by_check(
+        "refusals/explore-oracles-too-large.yaml",
+        Command::Explore,
+        RefusalWord::ExplorationTooLarge,
+    );
+}
+
+/// A subscription credential wired into an `llm_node` is no subtype of its `account` input
+/// (rule `account`).
+#[test]
+fn refusals_llm_node_subscription() {
+    refused_by_check(
+        "refusals/llm-node-subscription.yaml",
+        RefusalWord::TypeMismatch,
+        "leak/llm.account",
+    );
+}
+
+/// A scenario tick without the answer of an opaque instance (rule `oracle`).
+#[test]
+fn refusals_oracle_answer_missing() {
+    refused_by_check(
+        "refusals/oracle-answer-missing.yaml",
+        RefusalWord::MalformedDocument,
+        "composite.scenarios[0].ticks[0].oracle",
+    );
+    let refusal = check_document(&spec_composite("refusals/oracle-answer-missing.yaml"))
+        .expect_err("refused");
+    assert!(refusal.detail.contains("`llm`"), "{refusal}");
+}
+
 #[test]
 fn refusals_search_too_large() {
     admitted_by_check(
@@ -258,6 +293,47 @@ fn refusals_entry_two_faults() {
 #[test]
 fn refusals_unreached_entry() {
     refused_by_reader("refusals/unreached-entry.yaml", "composites[1]");
+}
+
+/// A key written as `null` counts as written (`spec/meta/documents.yaml`): `oracle: null` on a
+/// composite without an opaque instance is refused at that key, never read as no `oracle`.
+#[test]
+fn refusals_oracle_null() {
+    refused_by_reader(
+        "refusals/oracle-null.yaml",
+        "composite.scenarios[0].ticks[0].oracle",
+    );
+}
+
+/// `next: null` is refused at that key, never read as a tick that states no `next`.
+#[test]
+fn refusals_next_null() {
+    refused_by_reader(
+        "refusals/next-null.yaml",
+        "composite.scenarios[0].ticks[0].next",
+    );
+}
+
+/// A kind point whose value holds the register a `next` names at another path: `check` admits
+/// the composite, `search` refuses it (rule `search`).
+#[test]
+fn refusals_kind_point_state() {
+    admitted_by_check(
+        "refusals/kind-point-state.yaml",
+        Command::Search,
+        RefusalWord::MalformedDocument,
+    );
+}
+
+/// A kind point whose value holds its opaque instance at another path: `check` admits the
+/// composite, `search` refuses it (rule `search`).
+#[test]
+fn refusals_kind_point_oracles() {
+    admitted_by_check(
+        "refusals/kind-point-oracles.yaml",
+        Command::Search,
+        RefusalWord::MalformedDocument,
+    );
 }
 
 #[test]

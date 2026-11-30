@@ -15,7 +15,9 @@ build order is one vertical slice through every layer first, then each layer wid
 `spec/examples/confirm.yaml` print what the file states. The kernel is widened to every
 type, every atom and nested composites (`story:core-types-and-atoms`, `spec/examples/nested.yaml`),
 and the behaviour-tree atoms compile to `fsm` (`story:behaviour-tree-atoms`,
-`spec/examples/behaviour-tree.yaml`).
+`spec/examples/behaviour-tree.yaml`). The opaque kinds `harness_node` and `llm_node` take one
+answer per tick from an oracle, and exploration enumerates their outcomes; the LLM route choice
+is the first consumer circuit (`story:llm-route-selection-circuit`, `spec/examples/llm-route.yaml`).
 Next: widening the other layers. Public repository.
 
 ## Map

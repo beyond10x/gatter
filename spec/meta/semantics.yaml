@@ -13,8 +13,9 @@ meta:
         `spec/meta/documents.yaml`, else `MalformedDocument`. A kind name in an instance is
         resolved against the kinds the kernel knows, the atoms of `spec/atoms/` (`and`, `or`,
         `not`, `xor`, `mux`, `compare`, `map`, `pack`, `unpack`, `merge`, `register`, `counter`,
-        `timer`, `fsm`, `sequence`, `fallback`, `parallel`, `decorator`, `condition`, `action`),
-        and against the document's `composites` as rule `nest` admits them.
+        `timer`, `fsm`, `sequence`, `fallback`, `parallel`, `decorator`, `condition`, `action`)
+        and the opaque kinds of `spec/atoms/` (`harness_node`, `llm_node`, rule `opaque`), and
+        against the document's `composites` as rule `nest` admits them.
 
     - name: tick
       text: >-
@@ -25,7 +26,9 @@ meta:
         instance of latency 0 computes its outputs from the values on its inputs at this tick,
         in an order where every driver comes first (rule `loop` makes one exist). An atom of
         latency 1 (`register`, `counter`, `timer`) computes its outputs from its state at the
-        start of the tick. A port a connection drives carries its driver's value read as a
+        start of the tick. An instance of an opaque kind computes its outputs from its answer
+        and reads none of its inputs (rule `oracle`); it has latency 0 and no state. A port a
+        connection drives carries its driver's value read as a
         value of its own type (rule `rule-1`); an exposed output carries the value of its
         driver read as a value of its own type. Then every atom instance with state takes its
         next state. Scenarios, exploration and search all use this one function.
@@ -46,7 +49,10 @@ meta:
         outputs are never absent; the behaviour-tree atoms take `absent` as a `value` too, as
         the fsm they compile to does, and rule `behaviour-tree` says what that gives each of
         them (`action` reads an absent flag as `false`; the others give `absent` when the
-        present inputs do not decide the status). The initial value of a register may be
+        present inputs do not decide the status); an opaque kind takes `absent` as a `value`
+        too, in its answer: an answer of `absent` makes every output of the instance `absent`,
+        and an absent input changes nothing, since the kernel reads no input of it (rule
+        `oracle`). The initial value of a register may be
         `absent`; a `map`
         row may give `absent`. Exploration enumerates only the present values of each input.
 
@@ -286,6 +292,88 @@ meta:
         flag acts as `false`, so the status is never absent. The state is none; the reset
         state is `s0`; the latency is 0.
 
+    - name: opaque
+      text: >-
+        A kind declared by its contract only (design § 3.7) has an `opaque` key: no rule of the
+        kernel computes its outputs from its inputs, the host provides it, and its scenarios
+        are the conformance test the host's implementation must pass. For the kernel it is an
+        atom: rule `read` finds it by its name, it counts 1 in rule `flatten`, and rule `nest`,
+        rule 3 and rule T1 treat it as any instance. It is an oracle (design § 4, rule
+        `oracle`). The reader holds its declaration to these, in this order, the first fault
+        being the refusal, each `MalformedDocument` at the key named (decided here: the order
+        of the faults): (1) at least one outcome (`kind.opaque.outcomes`); (2) an outcome name
+        that is not `absent` and not another outcome's (`kind.opaque.outcomes[i].name`, the
+        first such outcome); (3) no `parameters` (`kind.parameters`), since the outcomes are
+        values of fixed port types; (4) `absent: value` (`kind.absent`); (5) `latency` 0
+        (`kind.contract.latency`; decided here: the answer the trace gives at a tick is the
+        node's output at that tick, and the kernel cannot know that the host's answer does not
+        read the inputs of the same tick, so rule `loop` reads every output as depending on
+        every input and a cycle through an opaque kind needs a register); (6) no
+        `contract.state` (`kind.contract.state`; decided here: what a host keeps is no state
+        of the kernel's, so an opaque instance has no entry in `next` and none in an explored
+        state); (7) an `out` that names every output once, each with a present value of that
+        output's type (`kind.opaque.outcomes[i].out`, the first such outcome). `assume` and
+        `guarantee` follow rule 2 as for every kind. The inputs and the outputs of an opaque
+        kind are the contract the host holds: rule 1 holds on every connection into an input,
+        so the type of an input says what may be wired to it (rule `account`). The scenarios
+        of an opaque kind are run by the kernel as scenarios of one instance (rule
+        `scenario`), and that instance is of the kind document's own declaration, its ports,
+        `absent` and outcomes (decided here: the declaration is all there is of an opaque kind,
+        so `run` checks a file's scenarios against the file, never against a copy the kernel
+        holds). The kernel checks that the declaration agrees with them, that is that each
+        tick's `out` is the `out` of the outcome its `oracle` names. The kernel's own copy of
+        `harness_node` and `llm_node`, which a composite's instances name, equals the
+        declaration of `spec/atoms/` exactly. Which answer a host gives for which `in` is the
+        host's: the scenario states it for the host to meet.
+
+    - name: oracle
+      text: >-
+        Design § 4, decided here where it leaves open how an answer enters and what a missing
+        one means. At every tick each instance of an opaque kind, at any depth, has one answer:
+        the name of one of the kind's outcomes, or `absent`. Its outputs at that tick are the
+        `out` of the named outcome, every output at once, and `absent` on every output when
+        the answer is `absent` (the host reported nothing: no call was made). The kernel reads
+        no input of the instance to give them (decided here: the design says the kernel never
+        computes an oracle's output; a host that wants an answer to depend on an input
+        decides it, and a scenario states it). Where an answer comes from. In a scenario of a
+        composite, the `oracle` map of each tick names every opaque instance at any depth by
+        its path below the composite, in the order of rule `nest`, with its answer: required
+        when the composite has such an instance and refused when it has none, as `next` is
+        for state. An answer is never defaulted. A missing instance is `MalformedDocument` at
+        `composite.scenarios[i].ticks[j].oracle`, naming the path in the detail; a key that is
+        no opaque instance or a value that is neither an outcome name of its kind nor `absent`
+        is `MalformedDocument` at `composite.scenarios[i].ticks[j].oracle.<key>`. This is
+        given by the binding of the scenarios, as an omitted `in` value is, so `check`,
+        `run`, `explore` and `search` all give it, and `run` runs no scenario of a document
+        that omits an answer: an author who means that the host made no call writes `absent`
+        (rule T2: absence is a value, and a port that carries nothing is written). In a
+        scenario of a kind, `oracle` is the one instance's answer, at
+        `kind.scenarios[i].ticks[j].oracle` for the same faults. In exploration, rule
+        `explore` enumerates every outcome of every opaque instance at every tick, never
+        `absent` (the explorer does not know when a host makes no call). In a host, the host
+        reports it per tick, and the kernel's scenarios say what a conforming host reports.
+        Design § 4's distribution and cost of an outcome are not in v0.1: no document can
+        state them and nothing reads them.
+
+    - name: account
+      text: >-
+        `llm_node` refuses the subscription account kind (design § 6.6); `harness_node` takes
+        it. An account is a credential kind. It is a typed input of the node, named `account`,
+        and no parameter (decided here: a credential reaches a node over a connection, and rule
+        1 follows the value through every `map`, `mux` and `merge` on the way, while a
+        parameter is a constant of the instance that no wire can change). The input of
+        `llm_node` is the enum `{enum: [api_key, keyless]}` (`keyless` is no credential, a
+        self-hosted model) and the input of `harness_node` is `{enum: [api_key, keyless,
+        subscription]}`. A connection into `llm_node.account` from a port whose type has the
+        variant `subscription`, or any other variant outside the enum, is no subtype (rule
+        1): `TypeMismatch` at the input, `<composite>/<instance>.account` (decided here: no new
+        refusal word; value-set inclusion is exactly the claim that no subscription value can
+        reach the input, wherever it is wired, selected or mapped on the way). A circuit that
+        holds both kinds narrows the credential for the `llm_node` itself, by a `map` whose
+        row for `subscription` gives `absent`, as `spec/examples/llm-route.yaml` does. So
+        subscription use is only ever inside a `harness_node`, and everything else is an
+        `llm_node` on an API key or none.
+
     - name: rule-1
       text: >-
         A connection is admitted by rule 1 when the type of its `from` is a subtype of the type
@@ -333,7 +421,8 @@ meta:
         not for a Mealy one, and is an open question to the owner. The behaviour-tree atoms are
         of latency 0 (rule `behaviour-tree`), also a `decorator` of mode `retry` or `timeout`,
         whose counter is state and no delay: a cycle through a node of any mode and no register
-        is a `CombinationalLoop`.
+        is a `CombinationalLoop`. An opaque kind is of latency 0 (rule `opaque`): a cycle through
+        an instance of one and no register is a `CombinationalLoop` too.
 
     - name: nest
       text: >-
@@ -415,7 +504,8 @@ meta:
     - name: scenario
       text: >-
         A scenario starts from the initial state and runs its ticks in order through rule
-        `tick`. At each tick the outputs are compared in the declared order of the outputs, then
+        `tick`, the answers of its `oracle` (rule `oracle`) being part of each tick's input. At
+        each tick the outputs are compared in the declared order of the outputs, then
         `next`, if given, in the order of rule `nest`. The first difference ends the run and is
         reported as the scenario's name, the tick (from 0), the port (an output's name, or
         `<instance>.state` with the instance's path below the composite), the expected and the
@@ -430,13 +520,21 @@ meta:
         inputs, exposed outputs, then each instance in the order of rule `nest` with its inputs,
         its outputs and, for an atom with state, its state, which is named `<path>.state`, the
         path the instance's full instance path). A state maps every atom instance with state, in
-        the order of rule `nest`, to its value. The input combinations of a tick are every
-        exposed input over the present values of its type in the order of
-        `spec/meta/types.yaml`, ordered lexicographically with the first declared input the most
-        significant (for two bool inputs: false false, false true, true false, true true).
-        Before any tick, the number of combinations is multiplied out in input order; once the
-        running product passes `explore_input_limit` the exploration is refused as
-        `ExplorationTooLarge` at `<composite>`, naming the input at which it passed. Level 0 is
+        the order of rule `nest`, to its value; an opaque instance has none. The input
+        combinations of a tick are every exposed input over the present values of its type in
+        the order of `spec/meta/types.yaml`, then one answer for every instance of an opaque
+        kind, at any depth, in the order of rule `nest`, each over the names of the outcomes of
+        its kind in their declared order and never `absent` (rule `oracle`); they are ordered
+        lexicographically with the first declared input the most significant and the last
+        instance's answer the least (for two bool inputs: false false, false true, true false,
+        true true; for one bool input and an oracle of outcomes `a` and `b`: false a, false b,
+        true a, true b). So the oracles multiply the combinations, and the limit that bounds
+        them is the one of the inputs. Before any tick, the number of combinations is
+        multiplied out in that order; once the running product passes `explore_input_limit`
+        the exploration is refused as `ExplorationTooLarge` at `<composite>`, naming the input
+        at which it passed, or the answer, as `<composite>/<instance>.oracle` with the
+        instance's full path. The number it multiplies out is the `combinations` an `explore`
+        document states. Level 0 is
         the initial state. From each state of level k, in the order the states were
         first reached, and with each input combination in order, one tick is taken; every
         property is evaluated on that tick: its exposed and instance ports at every depth at the
@@ -448,7 +546,11 @@ meta:
         initial one included; `complete` is true when no state is first reached at level
         `bound`. `states` is compared as a set: its order does not count. A property `fails` at
         its first failing tick in this order, with that tick's trace, which is a shortest one;
-        otherwise it `holds` (within the bound when `complete` is false).
+        otherwise it `holds` (within the bound when `complete` is false). A tick of a trace
+        gives every exposed input's value and, for every opaque instance, the answer taken
+        at that tick under the key `<path>.oracle` (the path below the composite, in the
+        order of rule `nest`, after the inputs), so that a trace can be replayed as a
+        scenario's ticks.
 
     - name: search
       text: >-
@@ -467,11 +569,41 @@ meta:
         so that the base instance's `params` are valid for it and are held to the same ranges
         (decided here: a kind point keeps the instance's parameters; names and sorts alone are
         not enough, since a value with another `max` or `only_for` would admit or refuse the
-        same `params` differently). So a base instance that carries parameters is refused with a
-        value that takes none or other ones (an atom with `t` and an entry of `composites`, which
-        takes none), and a base instance without parameters with a value that takes some. A point
-        names an instance or an instance input of the top composite, never one inside a nested
-        composite. A kind point therefore never makes a row stillborn. It then
+        same `params` differently). So a base instance that carries parameters is refused with
+        a value that takes none or other ones (an atom with `t` and an entry of `composites`,
+        which takes none), and a base instance without parameters with a value that takes some.
+        A value must also resolve the references of the base document, else the same
+        `MalformedDocument` (decided here: the base document's keys and references are what
+        every variant is run against, so a value they do not fit would make a row stillborn for
+        the point alone). The references are the paths at or below the point's instance `g`
+        (`g`, `g/<instance>`, at any depth) that the base document names: the keys of the
+        `oracle` and `next` maps of its scenarios' ticks, the references of its properties
+        (`g/r.state`, `g/e.rise`, `g.state`) and the keys `<path>.oracle` of the traces it
+        states. Each is read in the circuit of the base composite and in the circuit of the
+        base composite with only this point set to the value, and must name the same thing
+        with the same type in both: an `oracle` key or trace key an instance of an opaque kind
+        whose answer has the same outcome names in the same order; a `next` key an atom
+        instance with state of the same state type; a property reference a port or state of
+        the same type. Where the base document names every such instance, the value holds no
+        other: since an answer is never defaulted, the opaque instances at or below `g` are
+        always referenced, so the value holds exactly the base kind's, at the same paths, each
+        with the same outcome names in the same order (an opaque kind is exchanged only for an
+        opaque kind with the same outcomes, a kind that holds no opaque instance only for
+        another that holds none, and a value that brings, drops or moves an opaque instance is
+        refused); and once a tick of the scenarios writes `next`, which names every atom
+        instance with state, the value holds exactly the base kind's atom instances with state
+        at or below `g`, at the same paths, each of the same state type. The first reference
+        that does not fit, in this order (opaque instances, then states, then property
+        references in property order, then trace keys), is named in the detail. A value with
+        which `check` refuses that circuit (its ports and parameters fit, so only what the
+        value holds can make it refuse, such as a cycle through an entry that holds no register
+        where the base kind held one) is refused the same way, the detail naming that refusal,
+        except where the refusal is `CircuitTooLarge`: that variant refuses the search as
+        `CircuitTooLarge` below. A point names an instance or an instance input of the top
+        composite, never one inside a nested composite. A kind point therefore never makes a
+        row stillborn by itself: a row whose delta sets one `kind` point is never `stillborn`,
+        and a row can be `stillborn` only through a `source` point or through several points
+        together (two values that each leave a cycle broken by the other's register). It then
         multiplies the points' value counts in point order and refuses as `SearchTooLarge` once
         the running product passes `search_limit`, naming in the detail "more than 4,096" and
         the point at which it passed, before any variant is evaluated; within the limit the

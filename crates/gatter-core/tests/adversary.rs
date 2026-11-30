@@ -936,3 +936,612 @@ fn a_decorator_stepped_from_a_foreign_state_does_not_panic() {
         }
     }
 }
+
+// ------------------------------------------------- opaque kinds, oracles and rule `account`
+
+/// Adversarial cases against rules `opaque`, `oracle` and `account` of
+/// `spec/meta/semantics.yaml`, the shapes `kind-tick` and `composite-tick` of
+/// `spec/meta/documents.yaml`, and `spec/examples/llm-route.yaml`.
+mod llm_route {
+    use gatter_core::{
+        Catalog, Document, Name, RefusalWord, RunError, State, TraceKey, Value, check,
+        check_document, read, run, run_scenarios, step,
+    };
+
+    use crate::support::{composite, spec_text};
+
+    const WIDE: &str = "{enum: [api_key, keyless, subscription]}";
+    const NARROW: &str = "{enum: [api_key, keyless]}";
+
+    /// A model call whose `account` is fed through `instances` and `connections`; the
+    /// composite exposes a credential that may be a subscription (`account`), the same as an
+    /// option (`opt`), and a selector (`sel`).
+    fn leak(instances: &str, connections: &str) -> String {
+        format!(
+            "\
+format: gatter/1
+composite:
+  name: leak
+  summary: A credential on its way to a model call.
+  inputs:
+    - {{name: account, type: {WIDE}}}
+    - {{name: opt, type: {{option: {WIDE}}}}}
+    - {{name: sel, type: {{enum: [p, q]}}}}
+  outputs:
+    - {{name: outcome, type: {{enum: [answer, tool_call, refusal, error]}}}}
+  instances:
+    - {{name: llm, kind: llm_node}}
+{instances}  connections:
+    - {{from: llm.outcome, to: outcome}}
+{connections}"
+        )
+    }
+
+    fn refusal_of(text: &str) -> gatter_core::Refusal {
+        match read(text) {
+            Ok(Document::Composite(document)) => match check_document(&document) {
+                Ok(_) => panic!("check admits the composite:\n{text}"),
+                Err(refusal) => refusal,
+            },
+            Ok(other) => panic!("no composite document: {other:?}"),
+            Err(refusal) => refusal,
+        }
+    }
+
+    /// Rule `account`: "rule 1 follows the value through every `map`, `mux` and `merge` on
+    /// the way" and "value-set inclusion is exactly the claim that no subscription value can
+    /// reach the input, wherever it is wired, selected or mapped on the way". Every wrapping
+    /// that carries a subscription is `TypeMismatch` at the first connection whose `to` has
+    /// no `subscription`, by its full path.
+    #[test]
+    fn no_wrapping_carries_a_subscription_into_an_llm_node() {
+        let cases: Vec<(&str, String, String, &[&str])> = vec![
+            (
+                "a register of the wide type",
+                format!("    - {{name: r, kind: register, params: {{t: {WIDE}, init: absent}}}}\n"),
+                "    - {from: account, to: r.d}\n    - {from: r.q, to: llm.account}\n".to_owned(),
+                &["leak/llm.account"],
+            ),
+            (
+                "a register of the narrow type",
+                format!(
+                    "    - {{name: r, kind: register, params: {{t: {NARROW}, init: absent}}}}\n"
+                ),
+                "    - {from: account, to: r.d}\n    - {from: r.q, to: llm.account}\n".to_owned(),
+                &["leak/r.d"],
+            ),
+            (
+                "a mux of the wide type",
+                format!(
+                    "    - {{name: m, kind: mux, params: {{cases: {{enum: [p, q]}}, t: {WIDE}}}}}\n"
+                ),
+                "    - {from: sel, to: m.sel}\n    - {from: account, to: m.p}\n    - {from: account, to: m.q}\n    - {from: m.z, to: llm.account}\n".to_owned(),
+                &["leak/llm.account"],
+            ),
+            (
+                "a mux of the narrow type",
+                format!(
+                    "    - {{name: m, kind: mux, params: {{cases: {{enum: [p, q]}}, t: {NARROW}}}}}\n"
+                ),
+                "    - {from: sel, to: m.sel}\n    - {from: account, to: m.p}\n    - {from: account, to: m.q}\n    - {from: m.z, to: llm.account}\n".to_owned(),
+                &["leak/m.p", "leak/m.q"],
+            ),
+            (
+                "a merge of the wide type",
+                format!(
+                    "    - {{name: g, kind: merge, params: {{t: {WIDE}, priority: [p, q]}}}}\n"
+                ),
+                "    - {from: account, to: g.p}\n    - {from: account, to: g.q}\n    - {from: g.z, to: llm.account}\n".to_owned(),
+                &["leak/llm.account"],
+            ),
+            (
+                "a merge of the narrow type",
+                format!(
+                    "    - {{name: g, kind: merge, params: {{t: {NARROW}, priority: [p, q]}}}}\n"
+                ),
+                "    - {from: account, to: g.p}\n    - {from: account, to: g.q}\n    - {from: g.z, to: llm.account}\n".to_owned(),
+                &["leak/g.p", "leak/g.q"],
+            ),
+            (
+                "a record packed wide and unpacked wide",
+                format!(
+                    "    - {{name: pk, kind: pack, params: {{t: {{record: [{{name: account, type: {WIDE}}}]}}}}}}\n    - {{name: up, kind: unpack, params: {{t: {{record: [{{name: account, type: {WIDE}}}]}}}}}}\n"
+                ),
+                "    - {from: account, to: pk.account}\n    - {from: pk.z, to: up.a}\n    - {from: up.account, to: llm.account}\n".to_owned(),
+                &["leak/llm.account"],
+            ),
+            (
+                "a record packed wide and unpacked narrow",
+                format!(
+                    "    - {{name: pk, kind: pack, params: {{t: {{record: [{{name: account, type: {WIDE}}}]}}}}}}\n    - {{name: up, kind: unpack, params: {{t: {{record: [{{name: account, type: {NARROW}}}]}}}}}}\n"
+                ),
+                "    - {from: account, to: pk.account}\n    - {from: pk.z, to: up.a}\n    - {from: up.account, to: llm.account}\n".to_owned(),
+                &["leak/up.a"],
+            ),
+            (
+                "an option of the wide type",
+                String::new(),
+                "    - {from: opt, to: llm.account}\n".to_owned(),
+                &["leak/llm.account"],
+            ),
+        ];
+        for (what, instances, connections, at) in cases {
+            let refusal = refusal_of(&leak(&instances, &connections));
+            assert!(
+                refusal.word == RefusalWord::TypeMismatch && at.contains(&refusal.at.as_str()),
+                "{what}: expected TypeMismatch at one of {at:?}, got {refusal}"
+            );
+        }
+    }
+
+    /// A subscription spelled as a parameter value of a narrow type is no value of it, so no
+    /// constant can put one on the wire either.
+    #[test]
+    fn no_parameter_spells_a_subscription_into_a_narrow_credential() {
+        let register = leak(
+            &format!(
+                "    - {{name: r, kind: register, params: {{t: {NARROW}, init: subscription}}}}\n"
+            ),
+            "    - {from: r.q, to: r.d}\n    - {from: r.q, to: llm.account}\n",
+        );
+        let map = leak(
+            &format!(
+                "    - name: m\n      kind: map\n      params:\n        from: {WIDE}\n        to: {NARROW}\n        table:\n          - {{in: api_key, out: api_key}}\n          - {{in: keyless, out: keyless}}\n          - {{in: subscription, out: subscription}}\n"
+            ),
+            "    - {from: account, to: m.a}\n    - {from: m.z, to: llm.account}\n",
+        );
+        for text in [register, map] {
+            let refusal = refusal_of(&text);
+            assert!(
+                matches!(
+                    refusal.word,
+                    RefusalWord::InvalidParameter | RefusalWord::MalformedDocument
+                ),
+                "{refusal}\n{text}"
+            );
+        }
+    }
+
+    /// An entry that holds a model call, at one and two levels of nesting.
+    fn nested(top_input: &str, mid: bool, inner_input: &str) -> String {
+        let (top_kind, mid_entry) = if mid {
+            (
+                "mid",
+                format!(
+                    "  - name: mid
+    summary: One more level.
+    inputs:
+      - {{name: account, type: {top_input}}}
+    outputs:
+      - {{name: outcome, type: {{enum: [answer, tool_call, refusal, error]}}}}
+    instances:
+      - {{name: j, kind: inner}}
+    connections:
+      - {{from: account, to: j.account}}
+      - {{from: j.outcome, to: outcome}}
+"
+                ),
+            )
+        } else {
+            ("inner", String::new())
+        };
+        format!(
+            "\
+format: gatter/1
+composites:
+  - name: inner
+    summary: One model call.
+    inputs:
+      - {{name: account, type: {inner_input}}}
+    outputs:
+      - {{name: outcome, type: {{enum: [answer, tool_call, refusal, error]}}}}
+    instances:
+      - {{name: llm, kind: llm_node}}
+    connections:
+      - {{from: account, to: llm.account}}
+      - {{from: llm.outcome, to: outcome}}
+{mid_entry}composite:
+  name: top
+  summary: A credential of any kind handed down.
+  inputs:
+    - {{name: account, type: {WIDE}}}
+  outputs:
+    - {{name: outcome, type: {{enum: [answer, tool_call, refusal, error]}}}}
+  instances:
+    - {{name: i, kind: {top_kind}}}
+  connections:
+    - {{from: account, to: i.account}}
+    - {{from: i.outcome, to: outcome}}
+"
+        )
+    }
+
+    /// Rule `account` and rule `nest`: the refusal names the input at fault by its full
+    /// instance path, at every depth.
+    #[test]
+    fn a_nested_subscription_is_refused_at_its_full_path() {
+        for (text, at) in [
+            (nested(WIDE, false, WIDE), "top/i/llm.account"),
+            (nested(WIDE, false, NARROW), "top/i.account"),
+            (nested(WIDE, true, WIDE), "top/i/j/llm.account"),
+            (nested(WIDE, true, NARROW), "top/i/j.account"),
+            (nested(NARROW, true, NARROW), "top/i.account"),
+        ] {
+            let refusal = refusal_of(&text);
+            assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (RefusalWord::TypeMismatch, at),
+                "{refusal}\n{text}"
+            );
+        }
+    }
+
+    /// An entry whose exposed output is narrow but driven by a wide input: rule 1 holds on the
+    /// connection into the exposed output too, so a narrow-typed port never carries one.
+    #[test]
+    fn an_entry_output_cannot_launder_a_subscription() {
+        let text = format!(
+            "\
+format: gatter/1
+composites:
+  - name: launder
+    summary: Claims a narrow credential.
+    inputs:
+      - {{name: account, type: {WIDE}}}
+    outputs:
+      - {{name: acct, type: {NARROW}}}
+    instances: []
+    connections:
+      - {{from: account, to: acct}}
+composite:
+  name: top
+  summary: A laundered credential into a model call.
+  inputs:
+    - {{name: account, type: {WIDE}}}
+  outputs:
+    - {{name: outcome, type: {{enum: [answer, tool_call, refusal, error]}}}}
+  instances:
+    - {{name: s, kind: launder}}
+    - {{name: llm, kind: llm_node}}
+  connections:
+    - {{from: account, to: s.account}}
+    - {{from: s.acct, to: llm.account}}
+    - {{from: llm.outcome, to: outcome}}
+"
+        );
+        let refusal = refusal_of(&text);
+        assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (RefusalWord::TypeMismatch, "top/s.acct"),
+            "{refusal}"
+        );
+    }
+
+    /// One model call, its scenario tick `tick`.
+    fn ask(tick: &str) -> String {
+        format!(
+            "\
+format: gatter/1
+composite:
+  name: ask
+  summary: One model call.
+  inputs:
+    - {{name: account, type: {NARROW}}}
+  outputs:
+    - {{name: outcome, type: {{enum: [answer, tool_call, refusal, error]}}}}
+  instances:
+    - {{name: llm, kind: llm_node}}
+  connections:
+    - {{from: account, to: llm.account}}
+    - {{from: llm.outcome, to: outcome}}
+  scenarios:
+    - name: one
+      ticks:
+        - {tick}
+"
+        )
+    }
+
+    const INVERTER: &str = "\
+format: gatter/1
+composite:
+  name: inv
+  summary: An inverter.
+  inputs: [{name: x, type: bool}]
+  outputs: [{name: y, type: bool}]
+  instances:
+    - {name: n, kind: not, params: {t: bool}}
+  connections:
+    - {from: x, to: n.a}
+    - {from: n.z, to: y}
+  scenarios:
+    - name: one
+      ticks:
+        - {in: {x: true}, oracle: null, out: {y: false}}
+";
+
+    /// `spec/meta/documents.yaml`, `composite-tick.oracle`: "refused when it has none", of
+    /// shape `map<name, value>`. A written `oracle: null` on a composite without an opaque
+    /// instance is a key the tick may not have and no map.
+    #[test]
+    fn a_null_oracle_on_a_composite_without_an_opaque_instance_is_refused() {
+        let refusal = refusal_of(INVERTER);
+        assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (
+                RefusalWord::MalformedDocument,
+                "composite.scenarios[0].ticks[0].oracle"
+            ),
+            "{refusal}"
+        );
+    }
+
+    /// `kind-tick.oracle`: "refused when it is not [opaque]". A written `oracle: null` on a
+    /// tick of `not` is that key.
+    #[test]
+    fn a_null_oracle_on_a_kind_that_is_not_opaque_is_refused() {
+        let not = spec_text("atoms/not.yaml");
+        let first = not.find("out:").expect("a tick");
+        let mut answered = not.clone();
+        answered.insert_str(first, "oracle: null, ");
+        match read(&answered) {
+            Ok(_) => panic!("the reader admits `oracle: null` on a tick of `not`"),
+            Err(refusal) => assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (
+                    RefusalWord::MalformedDocument,
+                    "kind.scenarios[0].ticks[0].oracle"
+                ),
+                "{refusal}"
+            ),
+        }
+    }
+
+    /// Rule `oracle`: one answer per instance; the same instance answered twice in one tick is
+    /// a name twice where it must be unique (`MalformedDocument`).
+    #[test]
+    fn an_instance_answered_twice_in_one_tick_is_refused() {
+        let refusal = refusal_of(&ask(
+            "{in: {account: api_key}, oracle: {llm: answer, llm: error}, out: {outcome: error}}",
+        ));
+        assert!(
+            refusal.word == RefusalWord::MalformedDocument
+                && refusal
+                    .at
+                    .starts_with("composite.scenarios[0].ticks[0].oracle"),
+            "{refusal}"
+        );
+    }
+
+    /// Rule `oracle`: "a key that is no opaque instance ... is `MalformedDocument` at
+    /// `composite.scenarios[i].ticks[j].oracle.<key>`", also for a key that is no path at all.
+    #[test]
+    fn an_oracle_key_that_is_no_path_is_refused_at_its_key() {
+        for key in ["llm.oracle", "Llm"] {
+            let refusal = refusal_of(&ask(&format!(
+                "{{in: {{account: api_key}}, oracle: {{llm: answer, {key}: answer}}, out: {{outcome: answer}}}}"
+            )));
+            assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (
+                    RefusalWord::MalformedDocument,
+                    format!("composite.scenarios[0].ticks[0].oracle.{key}").as_str()
+                ),
+                "{refusal}"
+            );
+        }
+    }
+
+    /// Rule `oracle`: an answer is "the name of one of the kind's outcomes, or `absent`";
+    /// every other value, an outcome of the other opaque kind included, is refused at the key.
+    #[test]
+    fn an_answer_that_is_no_outcome_of_its_kind_is_refused_at_its_key() {
+        for answer in [
+            "none",
+            "unknown",
+            "true",
+            "1",
+            "[answer]",
+            "{answer: answer}",
+            "Answer",
+            "completed",
+            "'answer '",
+        ] {
+            let refusal = refusal_of(&ask(&format!(
+                "{{in: {{account: api_key}}, oracle: {{llm: {answer}}}, out: {{outcome: answer}}}}"
+            )));
+            assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (
+                    RefusalWord::MalformedDocument,
+                    "composite.scenarios[0].ticks[0].oracle.llm"
+                ),
+                "{answer}: {refusal}"
+            );
+        }
+    }
+
+    /// Rule `oracle`: `absent` is an answer, and it makes every output absent.
+    #[test]
+    fn an_absent_answer_makes_the_outcome_absent() {
+        let text = ask("{in: {account: api_key}, oracle: {llm: absent}, out: {outcome: absent}}");
+        let circuit = check(&composite(&text)).expect("admitted");
+        run_scenarios(&circuit).expect("absent answer, absent outcome");
+        let wrong = ask("{in: {account: api_key}, oracle: {llm: absent}, out: {outcome: answer}}");
+        let circuit = check(&composite(&wrong)).expect("admitted");
+        assert!(
+            run_scenarios(&circuit).is_err(),
+            "an absent answer is no answer"
+        );
+    }
+
+    const NESTED_ASK: &str = "\
+format: gatter/1
+composites:
+  - name: inner
+    summary: One model call.
+    inputs:
+      - {name: account, type: {enum: [api_key, keyless]}}
+    outputs:
+      - {name: outcome, type: {enum: [answer, tool_call, refusal, error]}}
+    instances:
+      - {name: llm, kind: llm_node}
+    connections:
+      - {from: account, to: llm.account}
+      - {from: llm.outcome, to: outcome}
+composite:
+  name: top
+  summary: A model call one level down.
+  inputs:
+    - {name: account, type: {enum: [api_key, keyless]}}
+  outputs:
+    - {name: outcome, type: {enum: [answer, tool_call, refusal, error]}}
+  instances:
+    - {name: t, kind: inner}
+  connections:
+    - {from: account, to: t.account}
+    - {from: t.outcome, to: outcome}
+  scenarios:
+    - name: one
+      ticks:
+        - {in: {account: keyless}, ORACLE, out: {outcome: refusal}}
+";
+
+    /// Rule `oracle` in a nested entry: the answer is keyed by its path below the composite;
+    /// the bare instance name and the composite instance are no opaque instance, and a missing
+    /// answer names the path in the detail.
+    #[test]
+    fn a_nested_answer_is_keyed_by_its_full_path_and_nothing_else() {
+        let at = "composite.scenarios[0].ticks[0].oracle";
+        for (oracle, expected) in [
+            ("oracle: {llm: refusal}", format!("{at}.llm")),
+            ("oracle: {t: refusal}", format!("{at}.t")),
+            (
+                "oracle: {t/llm: refusal, t/llm/x: refusal}",
+                format!("{at}.t/llm/x"),
+            ),
+            ("oracle: {}", at.to_owned()),
+        ] {
+            let refusal = refusal_of(&NESTED_ASK.replace("ORACLE", oracle));
+            assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (RefusalWord::MalformedDocument, expected.as_str()),
+                "{oracle}: {refusal}"
+            );
+            if oracle == "oracle: {}" {
+                assert!(refusal.detail.contains("`t/llm`"), "{}", refusal.detail);
+            }
+        }
+        let refusal = refusal_of(&NESTED_ASK.replace("ORACLE, ", ""));
+        assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (RefusalWord::MalformedDocument, at),
+            "{refusal}"
+        );
+    }
+
+    /// Rule `opaque`: an opaque instance has no state, so `next` naming it is refused.
+    #[test]
+    fn a_next_naming_an_opaque_instance_is_refused() {
+        let text = ask(
+            "{in: {account: api_key}, oracle: {llm: answer}, out: {outcome: answer}, next: {llm: answer}}",
+        );
+        let refusal = refusal_of(&text);
+        assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (
+                RefusalWord::MalformedDocument,
+                "composite.scenarios[0].ticks[0].next.llm"
+            ),
+            "{refusal}"
+        );
+    }
+
+    /// Rule `opaque`: "the kernel checks that the declaration agrees with them, that is that
+    /// each tick's `out` is the `out` of the outcome its `oracle` names". A declaration of
+    /// `llm_node` whose outcome `answer` gives `refusal`, with scenarios that still answer
+    /// `answer` and expect `answer`, disagrees with them: `run` must not pass it.
+    #[test]
+    fn a_kind_declaration_that_disagrees_with_its_scenarios_is_not_passed() {
+        let text = spec_text("atoms/llm_node.yaml");
+        let from = "      - {name: answer, out: {outcome: answer}}\n";
+        assert_eq!(text.matches(from).count(), 1);
+        let disagreeing = text.replace(from, "      - {name: answer, out: {outcome: refusal}}\n");
+        let document = read(&disagreeing).unwrap_or_else(|refusal| {
+            panic!("the reader refuses it, which also holds the rule: {refusal}")
+        });
+        match run(&document, &Catalog::atoms()) {
+            Err(RunError::Refused(_) | RunError::Failed(_)) => {}
+            Ok(count) => panic!(
+                "`run` passes {count} scenarios of a declaration whose outcome `answer` gives \
+                 `refusal` while its scenarios answer `answer` and expect `answer`"
+            ),
+        }
+    }
+
+    fn variant(text: &str) -> Value {
+        Value::Variant(Name::new(text).expect("a name"))
+    }
+
+    /// The kernel does not panic on input data: `step` given answers of the wrong form, too
+    /// few or too many, gives `absent` for an answer it cannot read.
+    #[test]
+    fn step_reads_a_foreign_answer_as_absent_without_a_panic() {
+        let circuit = check(&composite(&ask(
+            "{in: {account: api_key}, oracle: {llm: answer}, out: {outcome: answer}}",
+        )))
+        .expect("admitted");
+        let state = State::new(Vec::new());
+        for answer in [
+            Value::Int(3),
+            Value::True,
+            Value::None,
+            Value::Unknown,
+            variant("completed"),
+            Value::Record(Vec::new()),
+            Value::List(vec![variant("answer")]),
+        ] {
+            let (outputs, _) = step(&circuit, &state, &[variant("api_key"), answer.clone()]);
+            assert_eq!(outputs, [Value::Absent], "{answer:?}");
+        }
+        let (outputs, _) = step(
+            &circuit,
+            &state,
+            &[variant("subscription"), variant("error"), variant("answer")],
+        );
+        assert_eq!(outputs, [variant("error")]);
+        let (outputs, _) = step(&circuit, &state, &[]);
+        assert_eq!(outputs, [Value::Absent]);
+    }
+
+    /// Rule `explore`: a trace key is an instance path or `<path>.oracle`; names have no dot,
+    /// so a key parses one way only, also for an instance or input named `oracle`.
+    #[test]
+    fn a_trace_key_is_a_path_or_a_path_and_oracle_only() {
+        for good in [
+            "llm",
+            "llm.oracle",
+            "t/e/llm.oracle",
+            "oracle",
+            "oracle.oracle",
+            "oracle/oracle.oracle",
+        ] {
+            let key = TraceKey::new(good).unwrap_or_else(|detail| panic!("{good}: {detail}"));
+            assert_eq!(key.as_str(), good);
+        }
+        for bad in [
+            "",
+            ".oracle",
+            "llm.",
+            "llm.oracle.oracle",
+            "llm.Oracle",
+            "llm.state",
+            "llm/.oracle",
+            "llm.oracle/t",
+            "t//llm.oracle",
+            "llm .oracle",
+        ] {
+            assert!(TraceKey::new(bad).is_err(), "`{bad}` is admitted as a key");
+        }
+    }
+}

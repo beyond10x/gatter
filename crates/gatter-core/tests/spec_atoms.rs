@@ -129,9 +129,22 @@ fn atoms_action() {
     atom("atoms/action.yaml", 3);
 }
 
-/// The kernel knows exactly the atoms of `spec/atoms/`, in the order of rule `read`.
+/// An opaque kind (rule `opaque`): the declaration, its outcomes included, is the kernel's
+/// kind, and every scenario passes with the answers its ticks give.
 #[test]
-fn the_kernel_knows_the_twenty_atoms_of_spec() {
+fn atoms_harness_node() {
+    atom("atoms/harness_node.yaml", 3);
+}
+
+#[test]
+fn atoms_llm_node() {
+    atom("atoms/llm_node.yaml", 3);
+}
+
+/// The kernel knows exactly the kinds of `spec/atoms/`, in the order of rule `read`: the
+/// twenty atoms, then the two opaque kinds.
+#[test]
+fn the_kernel_knows_the_kinds_of_spec_atoms() {
     let catalog = Catalog::atoms();
     let names: Vec<&str> = catalog
         .kinds()
@@ -160,7 +173,9 @@ fn the_kernel_knows_the_twenty_atoms_of_spec() {
             "parallel",
             "decorator",
             "condition",
-            "action"
+            "action",
+            "harness_node",
+            "llm_node"
         ]
     );
 }

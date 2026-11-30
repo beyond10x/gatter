@@ -28,6 +28,10 @@ pub struct ComponentKind {
     pub contract: Contract,
     /// What the kind does with `absent`.
     pub absent: AbsentPolicy,
+    /// The declared outcome set of a kind declared by its contract only (rule `opaque`);
+    /// `None` for every other kind.
+    #[serde(default)]
+    pub opaque: Option<Opaque>,
     /// The conformance scenarios.
     pub scenarios: Vec<KindScenario>,
 }
@@ -42,6 +46,7 @@ impl ComponentKind {
             outputs: self.outputs.clone(),
             contract: self.contract.clone(),
             absent: self.absent,
+            opaque: self.opaque.clone(),
         }
     }
 }
@@ -61,6 +66,36 @@ pub struct KindSignature {
     pub contract: Contract,
     /// What it does with `absent`.
     pub absent: AbsentPolicy,
+    /// Its declared outcome set when it is opaque (rule `opaque`).
+    pub opaque: Option<Opaque>,
+}
+
+/// The oracle part of a kind declared by its contract only (design § 3.7, § 4): its declared
+/// outcome set. Such a kind has no evaluation rule: its outputs at a tick come from an answer
+/// (rule `oracle`).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Opaque {
+    /// At least one, in the order exploration enumerates them.
+    pub outcomes: Vec<Outcome>,
+}
+
+impl Opaque {
+    /// The outcome names, in declared order.
+    pub fn names(&self) -> Vec<&Name> {
+        self.outcomes.iter().map(|outcome| &outcome.name).collect()
+    }
+}
+
+/// One outcome of an oracle: a name, and the value of every output of the kind when the host
+/// reports it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Outcome {
+    /// Unique in the kind and never `absent`: the answer a scenario or an exploration gives.
+    pub name: Name,
+    /// A present value of every output of the kind.
+    pub out: BTreeMap<Name, Literal>,
 }
 
 /// A typed port; in a kind declaration its type may name a parameter.
@@ -260,6 +295,10 @@ pub struct KindTick {
     /// Every input's value.
     #[serde(rename = "in")]
     pub inputs: BTreeMap<Name, Literal>,
+    /// The answer of the one instance, an outcome name or `absent`; there exactly when the kind
+    /// is opaque (rule `oracle`).
+    #[serde(default)]
+    pub oracle: Option<Literal>,
     /// Every output's expected value.
     #[serde(rename = "out")]
     pub outputs: BTreeMap<Name, Literal>,

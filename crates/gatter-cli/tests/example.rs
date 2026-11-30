@@ -34,7 +34,7 @@ fn run_passes_every_scenario_of_the_file_in_order() {
 #[test]
 fn run_passes_the_scenarios_of_every_atom() {
     let atoms = spec_files("atoms");
-    assert_eq!(atoms.len(), 20, "{atoms:?}");
+    assert_eq!(atoms.len(), 22, "{atoms:?}");
     for atom in &atoms {
         let expected: Vec<String> = match read(&spec_text(atom)) {
             Ok(Document::Kind(kind)) => kind
@@ -124,4 +124,43 @@ fn every_command_prints_what_the_nested_example_states() {
         .expect("nested.yaml states what explore gives");
     let printed: ExploreExpect = gatter_on("explore", NESTED, &[]).parsed("gatter explore nested");
     assert_eq!(printed, explore);
+}
+
+const LLM_ROUTE: &str = "examples/llm-route.yaml";
+
+/// The acceptance of `story:llm-route-selection-circuit`: `gatter check`, `run` and `explore`
+/// over the route choice exit 0 and print what the file states, `combinations` and the
+/// `<path>.oracle` keys of the trace included.
+#[test]
+fn every_command_prints_what_the_llm_route_example_states() {
+    let document = spec_composite(LLM_ROUTE);
+    let check = document
+        .check
+        .clone()
+        .expect("llm-route.yaml states what check gives")
+        .expect;
+    let printed: CheckExpect = gatter_on("check", LLM_ROUTE, &[]).parsed("gatter check llm-route");
+    assert_eq!(printed, check);
+    let scenarios: Vec<String> = document
+        .composite
+        .scenarios
+        .iter()
+        .map(|scenario| scenario.name.to_string())
+        .collect();
+    assert_eq!(scenarios.len(), 5);
+    let printed: Passed = gatter_on("run", LLM_ROUTE, &[]).parsed("gatter run llm-route");
+    assert_eq!(printed.scenarios, scenarios);
+    let explore = document
+        .explore
+        .and_then(|section| section.expect)
+        .expect("llm-route.yaml states what explore gives");
+    let run = gatter_on("explore", LLM_ROUTE, &[]);
+    let printed: ExploreExpect = run.parsed("gatter explore llm-route");
+    assert_eq!(printed, explore);
+    assert_eq!(printed.combinations, Some(120));
+    assert!(
+        run.stdout.contains("harness.oracle: budget") && run.stdout.contains("llm.oracle: answer"),
+        "{}",
+        run.stdout
+    );
 }
