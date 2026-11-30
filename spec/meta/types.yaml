@@ -12,7 +12,9 @@ meta:
     read as a value of the `to` type, so a record value loses the fields that type does not have
     and gains `none` for each `option` field of that type it lacks (rule `rule-1`,
     `spec/meta/semantics.yaml`). Every subtype of a type B is also a subtype of `{option: B}` (constructor
-    `option`); the lines below do not repeat it.
+    `option`); the lines below do not repeat it. The status of the behaviour-tree atoms is no
+    constructor: it is the enum `{enum: [success, failure, running]}` (rule `status`,
+    `spec/meta/semantics.yaml`).
   types:
     - name: bool
       summary: Two-valued logic.

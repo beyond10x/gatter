@@ -1,0 +1,19 @@
+# `n` is required for the modes `retry` and `timeout` (`only_for` of the parameter in
+# spec/atoms/decorator.yaml); a `retry` without it is `InvalidParameter` at the instance.
+format: gatter/1
+composite:
+  name: again
+  summary: A retry that was not told how often.
+  inputs:
+    - {name: child, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: dec, kind: decorator, params: {mode: retry}}
+  connections:
+    - {from: child, to: dec.child}
+    - {from: dec.status, to: status}
+refuse:
+  command: check
+  word: InvalidParameter
+  at: again/dec

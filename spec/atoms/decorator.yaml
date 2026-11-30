@@ -1,0 +1,126 @@
+format: gatter/1
+kind:
+  name: decorator
+  summary: "Behaviour tree, one child: `invert` swaps `success` and `failure`; `retry` n turns the first n - 1 failures in a row into `running` and gives the n-th; `timeout` n gives `failure` when the child is `running` for the n + 1-th tick in a row."
+  parameters:
+    - {name: mode, sort: word, words: [invert, retry, timeout]}
+    - name: n
+      sort: count
+      min: 1
+      max: 1024
+      only_for: {param: mode, words: [retry, timeout]}
+  inputs:
+    - {name: child, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  contract:
+    latency: 0
+    state: {int: [0, 1024]}
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: invert-swaps
+      summary: "`invert` swaps `success` and `failure` and keeps `running`; its state stays 0."
+      params: {mode: invert}
+      ticks:
+        - {in: {child: success}, out: {status: failure}, next: 0}
+        - {in: {child: failure}, out: {status: success}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 0}
+    - name: invert-absent-is-absent
+      summary: An absent child gives an absent status.
+      params: {mode: invert}
+      ticks:
+        - {in: {child: absent}, out: {status: absent}, next: 0}
+        - {in: {child: failure}, out: {status: success}, next: 0}
+    - name: retry-two-attempts
+      summary: "`retry` 2: the state counts the failures of the run; the first failure is `running`, the second is `failure` and ends the run (exhaustion); a success or a `running` child does not count, and a success returns to 0."
+      params: {mode: retry, n: 2}
+      ticks:
+        - {in: {child: failure}, out: {status: running}, next: 1}
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+        - {in: {child: failure}, out: {status: running}, next: 1}
+        - {in: {child: success}, out: {status: success}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 0}
+        - {in: {child: failure}, out: {status: running}, next: 1}
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+        - {in: {child: success}, out: {status: success}, next: 0}
+    - name: retry-one-attempt-passes-through
+      summary: "`retry` 1 is the one attempt: the first failure is already the n-th, so the child's status passes through and the state stays 0."
+      params: {mode: retry, n: 1}
+      ticks:
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+        - {in: {child: success}, out: {status: success}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 0}
+    - name: retry-three-attempts
+      summary: "`retry` 3: every status of the child in every state 0, 1 and 2; two failures in a row are `running` with the state at 1 and 2, the third is `failure`; a success from any state returns to 0, and a `running` child leaves the state."
+      params: {mode: retry, n: 3}
+      ticks:
+        - {in: {child: success}, out: {status: success}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 0}
+        - {in: {child: failure}, out: {status: running}, next: 1}
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: success}, out: {status: success}, next: 0}
+        - {in: {child: failure}, out: {status: running}, next: 1}
+        - {in: {child: failure}, out: {status: running}, next: 2}
+        - {in: {child: running}, out: {status: running}, next: 2}
+        - {in: {child: success}, out: {status: success}, next: 0}
+        - {in: {child: failure}, out: {status: running}, next: 1}
+        - {in: {child: failure}, out: {status: running}, next: 2}
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+    - name: retry-absent-keeps-state
+      summary: "An absent child gives an absent status and counts no failure: the state stays."
+      params: {mode: retry, n: 3}
+      ticks:
+        - {in: {child: failure}, out: {status: running}, next: 1}
+        - {in: {child: absent}, out: {status: absent}, next: 1}
+        - {in: {child: failure}, out: {status: running}, next: 2}
+        - {in: {child: absent}, out: {status: absent}, next: 2}
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+    - name: timeout-fires-after-n-ticks
+      summary: "`timeout` 2: the state counts the ticks the child was `running`; at 2 the next `running` is the third, which gives `failure`, returns to 0, and the next `running` starts a new run."
+      params: {mode: timeout, n: 2}
+      ticks:
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: running}, out: {status: running}, next: 2}
+        - {in: {child: running}, out: {status: failure}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: success}, out: {status: success}, next: 0}
+    - name: timeout-reset-by-an-outcome
+      summary: "`success` and `failure` of the child pass through, from every state 0, 1 and 2, and return the state to 0, so the count of ticks starts again."
+      params: {mode: timeout, n: 2}
+      ticks:
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+        - {in: {child: success}, out: {status: success}, next: 0}
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: success}, out: {status: success}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: running}, out: {status: running}, next: 2}
+        - {in: {child: success}, out: {status: success}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: running}, out: {status: running}, next: 2}
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+    - name: timeout-one-tick
+      summary: "`timeout` 1: the child may be `running` for one tick; the second tick of `running` fires. Every status in both states."
+      params: {mode: timeout, n: 1}
+      ticks:
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: success}, out: {status: success}, next: 0}
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: failure}, out: {status: failure}, next: 0}
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: running}, out: {status: failure}, next: 0}
+        - {in: {child: success}, out: {status: success}, next: 0}
+    - name: timeout-absent-keeps-state
+      summary: "An absent child gives an absent status and counts no tick: the state stays, so the timeout fires on the n + 1-th `running` tick that is present."
+      params: {mode: timeout, n: 2}
+      ticks:
+        - {in: {child: running}, out: {status: running}, next: 1}
+        - {in: {child: absent}, out: {status: absent}, next: 1}
+        - {in: {child: running}, out: {status: running}, next: 2}
+        - {in: {child: absent}, out: {status: absent}, next: 2}
+        - {in: {child: running}, out: {status: failure}, next: 0}

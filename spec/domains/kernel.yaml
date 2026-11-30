@@ -207,7 +207,7 @@ types:
     kind: enum
     naming:
       summary: What a kind's parameter holds (`spec/meta/documents.yaml`, set `sort`).
-    variants: [type, value, ports, states, state, transitions, word, names, table]
+    variants: [type, value, ports, states, state, transitions, word, names, table, count]
 
   - name: gatter.kernel.Parameter
     kind: struct
@@ -227,6 +227,27 @@ types:
       - name: words
         type: List<gatter.kernel.Name>
         summary: For sort `word`, the words the parameter admits; empty for every other sort.
+      - name: min
+        type: Optional<Integer>
+        summary: For sort `count`, the least value; for sort `names`, the fewest names, absent for 1; absent for every other sort.
+      - name: max
+        type: Optional<Integer>
+        summary: For sort `count`, the greatest value, at least `min`; for sort `names`, the most names, absent for no most; absent for every other sort.
+      - name: only_for
+        type: Optional<gatter.kernel.OnlyFor>
+        summary: Where the parameter is given; absent for always (`decorator` gives `n` for `retry` and `timeout`).
+
+  - name: gatter.kernel.OnlyFor
+    kind: struct
+    naming:
+      summary: "Where a parameter is given: the `word` parameter that decides, and the words under which the parameter is given and not refused (`spec/meta/documents.yaml`, shape `only-for`)."
+    fields:
+      - name: param
+        type: gatter.kernel.Name
+        summary: A parameter of the same kind, of sort `word`.
+      - name: words
+        type: List<gatter.kernel.Name>
+        summary: At least one word of that parameter.
 
 entities:
   - name: gatter.kernel.ComponentKind
