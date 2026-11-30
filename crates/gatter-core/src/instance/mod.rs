@@ -5,18 +5,19 @@ mod fsm;
 mod machine;
 mod params;
 mod table;
+mod tree;
 
 use std::collections::BTreeMap;
 
 use crate::catalog::Kind;
-use crate::document::{AbsentPolicy, ParameterSort, Port};
+use crate::document::{AbsentPolicy, KindSignature, Parameter, ParameterSort, Port};
 use crate::name::Name;
 use crate::node::Node;
 use crate::path::Path;
 use crate::predicate::Predicate;
 use crate::types::{Type, Value};
 
-pub(crate) use fsm::{Fsm, Transition};
+pub use fsm::{Fsm, Transition};
 pub(crate) use machine::{Comparison, Machine, Op};
 use params::{Held, Phase, Resolved};
 
@@ -40,6 +41,17 @@ pub struct Unit {
     /// For each input, whether the kind's contract assumes something of it (rule 2).
     pub assumed: Vec<bool>,
     pub(crate) machine: Machine,
+}
+
+impl Unit {
+    /// The fsm table that evaluates it: an `fsm`'s own, or the one a behaviour-tree atom
+    /// compiles to; `None` for every other atom.
+    pub fn fsm(&self) -> Option<&Fsm> {
+        match &self.machine {
+            Machine::Fsm(fsm) | Machine::Compiled(fsm) => Some(fsm.as_ref()),
+            _ => None,
+        }
+    }
 }
 
 /// The type and initial value of an instance's state.
@@ -68,12 +80,28 @@ pub(crate) fn resolve(
     if let Some(unknown) = params.keys().find(|key| !declared(key)) {
         return Err(format!("{} has no parameter `{unknown}`", signature.name));
     }
-    if let Some(missing) = signature
-        .parameters
-        .iter()
-        .find(|parameter| !params.contains_key(&parameter.name))
-    {
-        return Err(format!("the parameter `{}` is missing", missing.name));
+    for parameter in &signature.parameters {
+        match (
+            given(signature, parameter, params),
+            params.contains_key(&parameter.name),
+        ) {
+            (Given::Always, false) => {
+                return Err(format!("the parameter `{}` is missing", parameter.name));
+            }
+            (Given::For(words), false) => {
+                return Err(format!(
+                    "the parameter `{}` is missing; it is given for {words}",
+                    parameter.name
+                ));
+            }
+            (Given::NotFor(words), true) => {
+                return Err(format!(
+                    "the parameter `{}` is given only for {words}",
+                    parameter.name
+                ));
+            }
+            _ => {}
+        }
     }
     let mut held = Resolved::new();
     for phase in [Phase::Free, Phase::Dependent] {
@@ -122,6 +150,46 @@ pub(crate) fn resolve(
         state: state_type.map(|ty| StateSpec { ty, initial }),
         machine,
     })
+}
+
+/// Whether an instance gives a parameter (its `only_for`), the words of the deciding
+/// parameter named for a message.
+enum Given {
+    /// It has no `only_for`: required.
+    Always,
+    /// The deciding parameter holds one of the words: required.
+    For(String),
+    /// The deciding parameter holds another of its words: refused.
+    NotFor(String),
+    /// The deciding parameter holds none of its words, or is missing: its own read refuses
+    /// the instance.
+    Undecided,
+}
+
+fn given(signature: &KindSignature, parameter: &Parameter, params: &BTreeMap<Name, Node>) -> Given {
+    let Some(only_for) = &parameter.only_for else {
+        return Given::Always;
+    };
+    let words = || {
+        let listed: Vec<&str> = only_for.words.iter().map(Name::as_str).collect();
+        format!("`{}` {}", only_for.param, listed.join(", "))
+    };
+    let held = params.get(&only_for.param).and_then(Node::as_str);
+    let decider_words = signature
+        .parameters
+        .iter()
+        .find(|other| other.name == only_for.param)
+        .and_then(|other| other.words.as_ref());
+    match (held, decider_words) {
+        (Some(word), Some(admitted)) if admitted.iter().any(|known| *known == word) => {
+            if only_for.words.iter().any(|listed| *listed == word) {
+                Given::For(words())
+            } else {
+                Given::NotFor(words())
+            }
+        }
+        _ => Given::Undecided,
+    }
 }
 
 /// Reads a parameter of sort `transitions` or `table`, which reads the instance's ports.

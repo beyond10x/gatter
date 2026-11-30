@@ -2,10 +2,90 @@
 //! ([`check_counted`]), not timed, so the bound holds on a loaded host: the steps stay under a
 //! constant per gate, and doubling a circuit at most doubles them. A chain declared against
 //! its signal flow is the worst order for a search that places one ready instance at a time.
+//! The fsm tables a circuit holds grow with the distinct (kind, parameters) of its atoms, not
+//! with its instances: they are counted in transitions held, not timed.
 
-use gatter_core::{Catalog, RefusalWord, Value, check_counted, read, step};
+use gatter_core::{
+    Catalog, Document, RefusalWord, Value, check, check_counted, check_document, read, step,
+};
 
 use crate::support::composite;
+
+const STATUS: &str = "{enum: [success, failure, running]}";
+
+/// A composite `name` with the input `c` and the output `o`, holding one instance per entry of
+/// `kinds` (`(kind, params)`), each named `i<index>` and reading `c` on `port`; `o` reads the
+/// output `out` of the first.
+fn fan(name: &str, kinds: &[(&str, &str)], (port, out): (&str, &str)) -> String {
+    let mut text = format!(
+        "  name: {name}\n  summary: A fan.\n  inputs: [{{name: c, type: {STATUS}}}]\n  \
+         outputs: [{{name: o, type: {STATUS}}}]\n  instances:\n"
+    );
+    for (index, (kind, params)) in kinds.iter().enumerate() {
+        text += &format!("    - {{name: i{index}, kind: {kind}, params: {params}}}\n");
+    }
+    text += &format!("  connections:\n    - {{from: i0.{out}, to: o}}\n");
+    for index in 0..kinds.len() {
+        text += &format!("    - {{from: c, to: i{index}.{port}}}\n");
+    }
+    text
+}
+
+/// The transitions held by the circuit of a top composite of `kinds`, all reading `c` on
+/// `child` and giving `status`, and its number of units.
+fn held(kinds: &[(&str, &str)]) -> (usize, usize) {
+    let text = format!(
+        "format: gatter/1\ncomposite:\n{}",
+        fan("top", kinds, ("child", "status"))
+    );
+    let circuit = check(&composite(&text)).unwrap_or_else(|refusal| panic!("{refusal}"));
+    (circuit.held_transitions(), circuit.units().len())
+}
+
+/// 1,024 `decorator`s of mode `timeout` and `n` 1024 hold the transitions of one table, and
+/// so do 1,024 of them placed through 256 instances of an entry of four; two distinct
+/// parameter sets hold two tables, and an `fsm` given the same parameters twice holds one.
+#[test]
+fn identical_atoms_hold_one_compiled_table() {
+    let timeout = ("decorator", "{mode: timeout, n: 1024}");
+    let retry = ("decorator", "{mode: retry, n: 1024}");
+    let (one, units) = held(&[timeout]);
+    assert_eq!(units, 1);
+    assert!(one > 3_000, "a timeout 1024 holds {one} transitions");
+    assert_eq!(held(&vec![timeout; 1024]), (one, 1024));
+
+    let (one_retry, _) = held(&[retry]);
+    let mut mixed = vec![timeout; 512];
+    mixed.extend(vec![retry; 512]);
+    assert_eq!(held(&mixed), (one + one_retry, 1024));
+
+    let entry: String = fan("four", &[timeout; 4], ("child", "status"))
+        .lines()
+        .map(|line| format!("  {line}\n"))
+        .collect();
+    let nested = format!(
+        "format: gatter/1\ncomposites:\n  - {}composite:\n{}",
+        entry.trim_start(),
+        fan("top", &vec![("four", "{}"); 256], ("c", "o"))
+    );
+    let document = match read(&nested) {
+        Ok(Document::Composite(document)) => document,
+        other => panic!("{other:?}"),
+    };
+    let circuit = check_document(&document).unwrap_or_else(|refusal| panic!("{refusal}"));
+    assert_eq!(
+        (circuit.held_transitions(), circuit.units().len()),
+        (one, 1024)
+    );
+
+    let fsm = "{inputs: [{name: child, type: {enum: [success, failure, running]}}], \
+               outputs: [{name: status, type: {enum: [success, failure, running]}}], \
+               states: [a, b], initial: a, transitions: [\
+               {from: a, when: {eq: [child, success]}, to: b, out: {status: success}}, \
+               {from: a, to: a, out: {status: running}}, \
+               {from: b, to: b, out: {status: failure}}]}";
+    assert_eq!(held(&vec![("fsm", fsm); 64]), (3, 64));
+}
 
 /// The most graph steps `check` may take per gate of a chain.
 const STEPS_PER_GATE: u64 = 64;

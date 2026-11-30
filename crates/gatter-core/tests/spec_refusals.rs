@@ -259,3 +259,111 @@ fn refusals_entry_two_faults() {
 fn refusals_unreached_entry() {
     refused_by_reader("refusals/unreached-entry.yaml", "composites[1]");
 }
+
+#[test]
+fn refusals_child_named_status() {
+    refused_by_check(
+        "refusals/child-named-status.yaml",
+        RefusalWord::InvalidParameter,
+        "clash/seq",
+    );
+}
+
+#[test]
+fn refusals_decorator_unknown_mode() {
+    refused_by_check(
+        "refusals/decorator-unknown-mode.yaml",
+        RefusalWord::InvalidParameter,
+        "again/dec",
+    );
+}
+
+#[test]
+fn refusals_invert_with_n() {
+    refused_by_check(
+        "refusals/invert-with-n.yaml",
+        RefusalWord::InvalidParameter,
+        "flip/dec",
+    );
+}
+
+#[test]
+fn refusals_parallel_k_over_children() {
+    refused_by_check(
+        "refusals/parallel-k-over-children.yaml",
+        RefusalWord::InvalidParameter,
+        "quorum/vote",
+    );
+}
+
+#[test]
+fn refusals_parallel_k_zero() {
+    refused_by_check(
+        "refusals/parallel-k-zero.yaml",
+        RefusalWord::InvalidParameter,
+        "quorum/vote",
+    );
+}
+
+#[test]
+fn refusals_parallel_too_many_children() {
+    refused_by_check(
+        "refusals/parallel-too-many-children.yaml",
+        RefusalWord::InvalidParameter,
+        "crowd/vote",
+    );
+}
+
+#[test]
+fn refusals_retry_loop() {
+    refused_by_check(
+        "refusals/retry-loop.yaml",
+        RefusalWord::CombinationalLoop,
+        "again/dec.child",
+    );
+}
+
+#[test]
+fn refusals_retry_without_n() {
+    refused_by_check(
+        "refusals/retry-without-n.yaml",
+        RefusalWord::InvalidParameter,
+        "again/dec",
+    );
+}
+
+#[test]
+fn refusals_retry_zero() {
+    refused_by_check(
+        "refusals/retry-zero.yaml",
+        RefusalWord::InvalidParameter,
+        "again/dec",
+    );
+}
+
+#[test]
+fn refusals_sequence_no_children() {
+    refused_by_check(
+        "refusals/sequence-no-children.yaml",
+        RefusalWord::InvalidParameter,
+        "empty/seq",
+    );
+}
+
+#[test]
+fn refusals_status_from_bool() {
+    refused_by_check(
+        "refusals/status-from-bool.yaml",
+        RefusalWord::TypeMismatch,
+        "gate/seq.a",
+    );
+}
+
+#[test]
+fn refusals_timeout_over_limit() {
+    refused_by_check(
+        "refusals/timeout-over-limit.yaml",
+        RefusalWord::InvalidParameter,
+        "late/dec",
+    );
+}

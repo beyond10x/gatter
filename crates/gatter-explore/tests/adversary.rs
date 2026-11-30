@@ -173,3 +173,114 @@ fn an_absent_initial_state_fails_at_the_first_tick_and_is_not_reached_again() {
         vec![vec![Value::Absent], vec![Value::False], vec![Value::True]]
     );
 }
+
+// ---------------------------------------------------------------- behaviour-tree atoms
+
+/// An action `act` over `done` and `failed`, and three decorators over its status: `r` retry
+/// 3, `t` timeout 3 and `v` invert. Rule `decorator`: the counter of `r` is the failures of the
+/// run (0 to 2), of `t` the ticks of `running` in a row (0 to 3), of `v` always 0; rule
+/// `explore`: a state maps every atom instance with state, in the order of rule `nest`.
+const DECORATED: &str = r"
+format: gatter/1
+composite:
+  name: deco
+  summary: Three decorators over one action.
+  inputs:
+    - {name: done, type: bool}
+    - {name: failed, type: bool}
+  outputs:
+    - {name: retried, type: {enum: [success, failure, running]}}
+    - {name: timed, type: {enum: [success, failure, running]}}
+    - {name: inverted, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: act, kind: action}
+    - {name: r, kind: decorator, params: {mode: retry, n: 3}}
+    - {name: t, kind: decorator, params: {mode: timeout, n: 3}}
+    - {name: v, kind: decorator, params: {mode: invert}}
+  connections:
+    - {from: done, to: act.done}
+    - {from: failed, to: act.failed}
+    - {from: act.status, to: r.child}
+    - {from: act.status, to: t.child}
+    - {from: act.status, to: v.child}
+    - {from: r.status, to: retried}
+    - {from: t.status, to: timed}
+    - {from: v.status, to: inverted}
+  properties:
+    - name: retry_counts_below_n
+      summary: The retry counter never reaches 3.
+      invariant: {ne: [r.state, 3]}
+    - name: timeout_reaches_n
+      summary: Fails first when the timeout counter is 3, after three ticks of running.
+      invariant: {ne: [t.state, 3]}
+";
+
+/// Rule `explore` over the decorator counters: the state is the three counters, every pair of
+/// a retry count 0..2 and a timeout count 0..3 is reached and nothing else, the invert counter
+/// stays 0, and the timeout reaches 3 by the shortest trace of three ticks of `running`.
+#[test]
+fn exploration_reaches_every_decorator_counter_once() {
+    let exploration = explored(DECORATED, 12);
+    let expect = exploration.expect();
+    assert_eq!((expect.complete, expect.reachable), (true, 12));
+    let mut reached: Vec<Vec<Value>> = exploration
+        .states()
+        .iter()
+        .map(|state| state.values().to_vec())
+        .collect();
+    reached.sort_by_key(|values| format!("{values:?}"));
+    let mut expected: Vec<Vec<Value>> = (0..3)
+        .flat_map(|r| (0..4).map(move |t| vec![Value::Int(r), Value::Int(t), Value::Int(0)]))
+        .collect();
+    expected.sort_by_key(|values| format!("{values:?}"));
+    assert_eq!(reached, expected);
+    assert_eq!(failure(&exploration, "retry_counts_below_n"), None);
+    let idle = vec![Value::False, Value::False];
+    assert_eq!(
+        failure(&exploration, "timeout_reaches_n"),
+        Some(vec![idle.clone(), idle.clone(), idle.clone(), idle])
+    );
+}
+
+/// Eight conditions under one `parallel` of 8 children: k = 4 and k = 5 have the largest
+/// tables (rule `parallel`), 256 input rows. With every child a condition no child is
+/// `running`, and k successes or n - k + 1 failures always decide, so `running` is never the
+/// status; all `false` is the first row and fails `success`.
+#[test]
+fn exploring_a_parallel_of_eight_conditions_decides_every_row() {
+    for k in [4, 5] {
+        let mut text = format!(
+            "format: gatter/1\ncomposite:\n  name: quorum\n  summary: S.\n  inputs: [{}]\n  \
+             outputs: [{{name: status, type: {{enum: [success, failure, running]}}}}]\n  \
+             instances:\n",
+            (1..=8)
+                .map(|i| format!("{{name: x{i}, type: bool}}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        for i in 1..=8 {
+            text.push_str(&format!("    - {{name: q{i}, kind: condition}}\n"));
+        }
+        text.push_str(&format!(
+            "    - {{name: p, kind: parallel, params: {{children: [c1, c2, c3, c4, c5, c6, c7, c8], k: {k}}}}}\n  connections:\n"
+        ));
+        for i in 1..=8 {
+            text.push_str(&format!(
+                "    - {{from: x{i}, to: q{i}.holds}}\n    - {{from: q{i}.status, to: p.c{i}}}\n"
+            ));
+        }
+        text.push_str(
+            "    - {from: p.status, to: status}\n  properties:\n    \
+             - {name: decided, summary: S., invariant: {ne: [status, running]}}\n    \
+             - {name: succeeds, summary: S., invariant: {eq: [status, success]}}\n",
+        );
+        let exploration = explored(&text, 2);
+        assert_eq!(exploration.expect().reachable, 1, "k = {k}");
+        assert_eq!(failure(&exploration, "decided"), None, "k = {k}");
+        assert_eq!(
+            failure(&exploration, "succeeds"),
+            Some(vec![vec![Value::False; 8]]),
+            "k = {k}"
+        );
+    }
+}

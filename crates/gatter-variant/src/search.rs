@@ -76,13 +76,20 @@ impl Search {
     /// `explore_input_limit` (else `ExplorationTooLarge`). Nothing here applies or evaluates a
     /// variant.
     pub fn new(document: &CompositeDocument) -> Result<Self, Refusal> {
+        Self::with_atoms(document, Catalog::atoms())
+    }
+
+    /// [`Search::new`] over the atoms of `atoms` (the kernel's, with a host's own added by
+    /// [`Catalog::insert`]) instead of the kernel's atoms alone; the document's `composites`
+    /// are added after them.
+    pub fn with_atoms(document: &CompositeDocument, atoms: Catalog) -> Result<Self, Refusal> {
         let section = document
             .search
             .as_ref()
             .ok_or_else(|| malformed("search", "the document states no search"))?;
         let SearchMode::Exhaustive = section.mode;
         let base = &document.composite;
-        let catalog = Catalog::atoms().with_composites(&document.composites);
+        let catalog = atoms.with_composites(&document.composites);
         let circuit = check_with(&catalog, base)?;
         let points = point::resolve(&catalog, base, &circuit, &section.points)?;
         for (index, name) in section.require.iter().enumerate() {

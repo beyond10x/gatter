@@ -159,6 +159,28 @@ pub struct Parameter {
     /// Sort `word` only, and required there: the words the parameter admits.
     #[serde(default)]
     pub words: Option<Vec<Name>>,
+    /// Sort `count`, required there: the least value. Sort `names`: the fewest names, 1 when
+    /// absent.
+    #[serde(default)]
+    pub min: Option<i64>,
+    /// Sort `count`, required there: the greatest value, at least `min`. Sort `names`: the most
+    /// names, no most when absent.
+    #[serde(default)]
+    pub max: Option<i64>,
+    /// Where the parameter is given; absent for always.
+    #[serde(default)]
+    pub only_for: Option<OnlyFor>,
+}
+
+/// Where a parameter is given: exactly when the `word` parameter `param` holds one of
+/// `words`; elsewhere it is refused.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OnlyFor {
+    /// A parameter of the same kind, of sort `word`.
+    pub param: Name,
+    /// At least one word of that parameter.
+    pub words: Vec<Name>,
 }
 
 /// What a parameter holds.
@@ -179,10 +201,12 @@ pub enum ParameterSort {
     Transitions,
     /// One of the parameter's `words`.
     Word,
-    /// A list of at least one name, no name twice.
+    /// A list of at least `min` (default 1) and at most `max` names, no name twice.
     Names,
     /// One row per present value of the type of the kind's one input (`map`).
     Table,
+    /// An integer from the parameter's `min` to its `max`, both included.
+    Count,
 }
 
 /// Assume/guarantee over ports (design § 3.3).

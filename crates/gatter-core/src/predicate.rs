@@ -153,4 +153,15 @@ impl<R> BoundPredicate<R> {
             BoundPredicate::Ne(place, value) => read(place) != value,
         }
     }
+
+    /// The number of its tests, `eq` and `ne`, at every depth: the size of a guard.
+    pub fn tests(&self) -> usize {
+        match self {
+            BoundPredicate::All(items) | BoundPredicate::Any(items) => {
+                items.iter().map(BoundPredicate::tests).sum()
+            }
+            BoundPredicate::Not(inner) => inner.tests(),
+            BoundPredicate::Eq(..) | BoundPredicate::Ne(..) => 1,
+        }
+    }
 }

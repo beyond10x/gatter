@@ -99,9 +99,39 @@ fn atoms_timer() {
     atom("atoms/timer.yaml", 5);
 }
 
+#[test]
+fn atoms_sequence() {
+    atom("atoms/sequence.yaml", 6);
+}
+
+#[test]
+fn atoms_fallback() {
+    atom("atoms/fallback.yaml", 6);
+}
+
+#[test]
+fn atoms_parallel() {
+    atom("atoms/parallel.yaml", 6);
+}
+
+#[test]
+fn atoms_decorator() {
+    atom("atoms/decorator.yaml", 10);
+}
+
+#[test]
+fn atoms_condition() {
+    atom("atoms/condition.yaml", 2);
+}
+
+#[test]
+fn atoms_action() {
+    atom("atoms/action.yaml", 3);
+}
+
 /// The kernel knows exactly the atoms of `spec/atoms/`, in the order of rule `read`.
 #[test]
-fn the_kernel_knows_the_fourteen_atoms_of_spec() {
+fn the_kernel_knows_the_twenty_atoms_of_spec() {
     let catalog = Catalog::atoms();
     let names: Vec<&str> = catalog
         .kinds()
@@ -111,8 +141,26 @@ fn the_kernel_knows_the_fourteen_atoms_of_spec() {
     assert_eq!(
         names,
         [
-            "and", "or", "not", "xor", "mux", "compare", "map", "pack", "unpack", "merge",
-            "register", "counter", "timer", "fsm"
+            "and",
+            "or",
+            "not",
+            "xor",
+            "mux",
+            "compare",
+            "map",
+            "pack",
+            "unpack",
+            "merge",
+            "register",
+            "counter",
+            "timer",
+            "fsm",
+            "sequence",
+            "fallback",
+            "parallel",
+            "decorator",
+            "condition",
+            "action"
         ]
     );
 }

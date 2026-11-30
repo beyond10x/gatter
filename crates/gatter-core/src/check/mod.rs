@@ -15,10 +15,14 @@ mod graph;
 mod size;
 mod wiring;
 
-use crate::catalog::{Catalog, KindRef};
+use std::collections::BTreeMap;
+
+use crate::catalog::{Catalog, Kind, KindRef};
 use crate::document::{Composite, CompositeDocument, Instance, Port};
 use crate::instance::{self, Unit};
 use crate::name::Name;
+use crate::node::Node;
+use crate::path::Path;
 use crate::refusal::{Refusal, RefusalWord};
 
 pub(crate) use bind::bind_values;
@@ -73,6 +77,37 @@ pub(crate) struct Checked {
     pub(crate) pairs: Vec<Vec<usize>>,
 }
 
+/// The atom instances resolved so far in one `check`, by kind and parameters. Resolving is a
+/// function of the kind and the parameters alone, so an instance with the kind and parameters
+/// of an earlier one takes the earlier resolution under its own path: its fsm table (an
+/// `fsm`'s own, or the one a behaviour-tree atom compiles to) is the earlier one, shared, not
+/// a copy. The tables a circuit holds, and the work of compiling them, grow with its distinct
+/// (kind, parameters), not with its instances.
+#[derive(Default)]
+struct Resolved(BTreeMap<Name, ByParams>);
+
+/// The resolutions of one kind, by the instance's parameter values.
+type ByParams = BTreeMap<BTreeMap<Name, Node>, Result<Unit, String>>;
+
+impl Resolved {
+    /// The atom instance `instance` of `kind` resolved, or why its parameters are wrong.
+    fn unit(&mut self, instance: &Instance, kind: &Kind) -> Result<Unit, String> {
+        let by_params = self.0.entry(kind.signature.name.clone()).or_default();
+        let resolved = match by_params.get(&instance.params) {
+            Some(resolved) => resolved.clone(),
+            None => {
+                let resolved = instance::resolve(&instance.name, kind, &instance.params);
+                by_params.insert(instance.params.clone(), resolved.clone());
+                resolved
+            }
+        };
+        resolved.map(|unit| Unit {
+            path: Path::from(&instance.name),
+            ..unit
+        })
+    }
+}
+
 /// Checks `composite` against the atoms, with no nested composite.
 pub fn check(composite: &Composite) -> Result<Circuit, Refusal> {
     check_with(&Catalog::atoms(), composite)
@@ -116,9 +151,17 @@ fn structure(
     steps: &mut Steps,
 ) -> Result<Circuit, Refusal> {
     Sizes::counted(catalog, composite, steps)?;
+    let mut resolved = Resolved::default();
     let mut entries: Vec<Result<Checked, Refusal>> = Vec::with_capacity(catalog.composites().len());
     for (index, entry) in catalog.composites().iter().enumerate() {
-        let checked = check_composite(catalog, &entries, entry, (index, ""), Pairs::Wanted, steps);
+        let checked = check_composite(
+            catalog,
+            &entries,
+            entry,
+            (index, ""),
+            Pairs::Wanted,
+            (&mut resolved, steps),
+        );
         entries.push(checked);
     }
     let visible = catalog.composites().len();
@@ -128,7 +171,7 @@ fn structure(
         composite,
         (visible, composite.name.as_str()),
         Pairs::Unwanted,
-        steps,
+        (&mut resolved, steps),
     )?;
     Ok(flatten::circuit(
         composite,
@@ -157,7 +200,7 @@ fn check_composite(
     composite: &Composite,
     (visible, path): (usize, &str),
     pairs: Pairs,
-    steps: &mut Steps,
+    (resolved, steps): (&mut Resolved, &mut Steps),
 ) -> Result<Checked, Refusal> {
     let mut kinds = Vec::with_capacity(composite.instances.len());
     for instance in &composite.instances {
@@ -191,7 +234,7 @@ fn check_composite(
         .instances
         .iter()
         .zip(kinds)
-        .map(|(instance, kind)| member(instance, kind, path))
+        .map(|(instance, kind)| member(instance, kind, path, resolved))
         .collect::<Result<Vec<Member>, Refusal>>()?;
     let wires = wiring::resolve(composite, &members, path)?;
     steps.add(wires.len());
@@ -220,7 +263,12 @@ fn check_composite(
 
 /// An instance with its kind resolved: an atom's parameters read, or a composite's ports, an
 /// instance of a composite having no parameters.
-fn member(instance: &Instance, kind: KindRef<'_>, path: &str) -> Result<Member, Refusal> {
+fn member(
+    instance: &Instance,
+    kind: KindRef<'_>,
+    path: &str,
+    resolved: &mut Resolved,
+) -> Result<Member, Refusal> {
     let invalid = |detail: String| {
         Refusal::new(
             RefusalWord::InvalidParameter,
@@ -230,8 +278,7 @@ fn member(instance: &Instance, kind: KindRef<'_>, path: &str) -> Result<Member, 
     };
     match kind {
         KindRef::Atom(kind) => {
-            let unit =
-                instance::resolve(&instance.name, kind, &instance.params).map_err(invalid)?;
+            let unit = resolved.unit(instance, kind).map_err(invalid)?;
             Ok(Member {
                 name: instance.name.clone(),
                 kind: kind.signature.name.clone(),

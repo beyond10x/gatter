@@ -1,0 +1,36 @@
+# A `parallel` of 9 children: `children` has at most 8 names (rule `parallel`), which bounds the
+# table the node compiles to. A tree with more children nests nodes. `InvalidParameter` at the
+# instance.
+format: gatter/1
+composite:
+  name: crowd
+  summary: Two of nine children.
+  inputs:
+    - {name: s1, type: {enum: [success, failure, running]}}
+    - {name: s2, type: {enum: [success, failure, running]}}
+    - {name: s3, type: {enum: [success, failure, running]}}
+    - {name: s4, type: {enum: [success, failure, running]}}
+    - {name: s5, type: {enum: [success, failure, running]}}
+    - {name: s6, type: {enum: [success, failure, running]}}
+    - {name: s7, type: {enum: [success, failure, running]}}
+    - {name: s8, type: {enum: [success, failure, running]}}
+    - {name: s9, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: vote, kind: parallel, params: {children: [c1, c2, c3, c4, c5, c6, c7, c8, c9], k: 2}}
+  connections:
+    - {from: s1, to: vote.c1}
+    - {from: s2, to: vote.c2}
+    - {from: s3, to: vote.c3}
+    - {from: s4, to: vote.c4}
+    - {from: s5, to: vote.c5}
+    - {from: s6, to: vote.c6}
+    - {from: s7, to: vote.c7}
+    - {from: s8, to: vote.c8}
+    - {from: s9, to: vote.c9}
+    - {from: vote.status, to: status}
+refuse:
+  command: check
+  word: InvalidParameter
+  at: crowd/vote

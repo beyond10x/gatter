@@ -13,7 +13,9 @@ build order is one vertical slice through every layer first, then each layer wid
 § 10.1, `epic:kernel-v0-1`). The slice is built: `spec/`, `gatter-core`, `gatter-explore`,
 `gatter-variant` and `gatter-cli`; `gatter check`, `run`, `explore` and `search` over
 `spec/examples/confirm.yaml` print what the file states. The kernel is widened to every
-type, every atom and nested composites (`story:core-types-and-atoms`, `spec/examples/nested.yaml`).
+type, every atom and nested composites (`story:core-types-and-atoms`, `spec/examples/nested.yaml`),
+and the behaviour-tree atoms compile to `fsm` (`story:behaviour-tree-atoms`,
+`spec/examples/behaviour-tree.yaml`).
 Next: widening the other layers. Public repository.
 
 ## Map

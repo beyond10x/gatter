@@ -34,7 +34,7 @@ fn run_passes_every_scenario_of_the_file_in_order() {
 #[test]
 fn run_passes_the_scenarios_of_every_atom() {
     let atoms = spec_files("atoms");
-    assert_eq!(atoms.len(), 14, "{atoms:?}");
+    assert_eq!(atoms.len(), 20, "{atoms:?}");
     for atom in &atoms {
         let expected: Vec<String> = match read(&spec_text(atom)) {
             Ok(Document::Kind(kind)) => kind
@@ -48,6 +48,29 @@ fn run_passes_the_scenarios_of_every_atom() {
         let printed: Passed = gatter_on("run", atom, &[]).parsed(&format!("gatter run {atom}"));
         assert_eq!(printed.scenarios, expected, "spec/{atom}");
     }
+}
+
+/// The behaviour tree of every behaviour-tree atom: `gatter check` prints the obligations the
+/// file states and `gatter run` exits 0 with every scenario passed in order.
+#[test]
+fn check_and_run_pass_the_behaviour_tree_example() {
+    const TREE: &str = "examples/behaviour-tree.yaml";
+    let document = spec_composite(TREE);
+    let check = document
+        .check
+        .expect("behaviour-tree.yaml states what check gives")
+        .expect;
+    let printed: CheckExpect = gatter_on("check", TREE, &[]).parsed("gatter check tree");
+    assert_eq!(printed, check);
+    let expected: Vec<String> = document
+        .composite
+        .scenarios
+        .iter()
+        .map(|scenario| scenario.name.to_string())
+        .collect();
+    assert_eq!(expected.len(), 5);
+    let printed: Passed = gatter_on("run", TREE, &[]).parsed("gatter run tree");
+    assert_eq!(printed.scenarios, expected);
 }
 
 #[test]

@@ -20,7 +20,7 @@ fn command_word(command: Command) -> &'static str {
 #[test]
 fn every_refusal_document_is_refused_by_its_command() {
     let files = spec_files("refusals");
-    assert_eq!(files.len(), 22, "{files:?}");
+    assert_eq!(files.len(), 34, "{files:?}");
     for file in &files {
         let expected = spec_refusal(file);
         let command = command_word(expected.command);
