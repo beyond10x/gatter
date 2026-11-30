@@ -368,3 +368,571 @@ fn the_source_scan_finds_the_standard_streams() {
         assert_ne!(io_uses(source), Vec::<String>::new(), "{source}");
     }
 }
+
+// ---------------------------------------------------------------- behaviour-tree atoms
+//
+// Each case below reads the rule text of `spec/meta/semantics.yaml` (rules `behaviour-tree`,
+// `sequence`, `fallback`, `parallel`, `decorator`, `condition`, `action`, `loop`) as a function
+// of its own, written here from the prose ("the status of the first child that is not
+// `success`", "at least k children succeed"), not from the transition lists the kernel
+// compiles, and drives every row of the input space through `step`.
+
+const BT_STATUS: &str = "{enum: [success, failure, running]}";
+
+/// The four values a status input can carry: the three statuses and `absent` (rule T2).
+fn bt_values() -> [Value; 4] {
+    [
+        bt_word("success"),
+        bt_word("failure"),
+        bt_word("running"),
+        Value::Absent,
+    ]
+}
+
+fn bt_word(word: &str) -> Value {
+    Value::Variant(gatter_core::Name::new(word).expect("a name"))
+}
+
+/// A circuit of the one instance `i` of `kind` with `params`, every input exposed under its
+/// own name and type, the output `status` exposed.
+fn bt_node(kind: &str, params: &str, inputs: &[(String, &str)]) -> gatter_core::Circuit {
+    let ports: Vec<String> = inputs
+        .iter()
+        .map(|(name, ty)| format!("{{name: {name}, type: {ty}}}"))
+        .collect();
+    let params = if params.is_empty() {
+        String::new()
+    } else {
+        format!(", params: {params}")
+    };
+    let mut text = format!(
+        "format: gatter/1\ncomposite:\n  name: c\n  summary: S.\n  inputs: [{}]\n  \
+         outputs: [{{name: status, type: {BT_STATUS}}}]\n  \
+         instances: [{{name: i, kind: {kind}{params}}}]\n  connections:\n",
+        ports.join(", ")
+    );
+    for (name, _) in inputs {
+        text.push_str(&format!("    - {{from: {name}, to: i.{name}}}\n"));
+    }
+    text.push_str("    - {from: i.status, to: status}\n");
+    check(&composite(&text)).unwrap_or_else(|refusal| panic!("{kind} {params}: {refusal}"))
+}
+
+fn bt_children(n: usize) -> Vec<String> {
+    (1..=n).map(|i| format!("c{i}")).collect()
+}
+
+fn bt_status_inputs(children: &[String]) -> Vec<(String, &'static str)> {
+    children
+        .iter()
+        .map(|child| (child.clone(), BT_STATUS))
+        .collect()
+}
+
+/// Every row over `values` of `n` inputs, the first input the most significant.
+fn bt_rows(values: &[Value], n: usize) -> Vec<Vec<Value>> {
+    let mut rows = vec![Vec::new()];
+    for _ in 0..n {
+        rows = rows
+            .into_iter()
+            .flat_map(|row| {
+                values.iter().map(move |value| {
+                    let mut next = row.clone();
+                    next.push(value.clone());
+                    next
+                })
+            })
+            .collect();
+    }
+    rows
+}
+
+/// Rules `sequence` (`pass` is `success`) and `fallback` (`pass` is `failure`) read as prose:
+/// the status of the first child, in order, that is not `pass`; `pass` when every child is;
+/// an absent child that the walk reaches leaves the status open.
+fn bt_walk(row: &[Value], pass: &Value) -> Value {
+    for child in row {
+        if *child == Value::Absent {
+            return Value::Absent;
+        }
+        if child != pass {
+            return child.clone();
+        }
+    }
+    pass.clone()
+}
+
+/// Rule `parallel` read as prose: `success` when at least k children succeed, `failure` when
+/// n - k + 1 fail, `running` otherwise; an absent child counts for neither side, and when the
+/// others do not decide the status is `absent`.
+fn bt_parallel(row: &[Value], k: usize) -> Value {
+    let n = row.len();
+    let successes = row.iter().filter(|v| **v == bt_word("success")).count();
+    let failures = row.iter().filter(|v| **v == bt_word("failure")).count();
+    if successes >= k {
+        bt_word("success")
+    } else if failures > n - k {
+        bt_word("failure")
+    } else if row.contains(&Value::Absent) {
+        Value::Absent
+    } else {
+        bt_word("running")
+    }
+}
+
+fn bt_walk_every_row(kind: &str, pass: &str) {
+    let pass = bt_word(pass);
+    for n in 1..=8 {
+        let children = bt_children(n);
+        let params = format!("{{children: [{}]}}", children.join(", "));
+        let circuit = bt_node(kind, &params, &bt_status_inputs(&children));
+        let state = circuit.initial_state();
+        for row in bt_rows(&bt_values(), n) {
+            let (outputs, next) = step(&circuit, &state, &row);
+            assert_eq!(
+                outputs,
+                [bt_walk(&row, &pass)],
+                "{kind} of {n} children on {row:?}"
+            );
+            assert_eq!(next, state, "{kind} keeps no state");
+        }
+    }
+}
+
+/// Rule `sequence` on every row of 1 to 8 children over the three statuses and `absent`:
+/// 87,380 rows, with an absent child in every position, a `running` child after a deciding
+/// `failure`, and the last child deciding.
+#[test]
+fn a_sequence_gives_its_rule_on_every_row_up_to_eight_children() {
+    bt_walk_every_row("sequence", "success");
+}
+
+/// Rule `fallback` likewise, with `success` and `failure` exchanged.
+#[test]
+fn a_fallback_gives_its_rule_on_every_row_up_to_eight_children() {
+    bt_walk_every_row("fallback", "failure");
+}
+
+/// Rule `parallel` on every row with `absent` for every n up to 6 and every k; at n = 8, every
+/// row with `absent` for k = 4 (568 tests), and every present row for k = 1, 5 and 8.
+#[test]
+fn a_parallel_gives_its_rule_on_every_row_and_every_k() {
+    let all = &bt_values()[..];
+    let present = &all[..3];
+    let mut cases: Vec<(usize, usize, &[Value])> = (1..=6)
+        .flat_map(|n| (1..=n).map(move |k| (n, k, all)))
+        .collect();
+    cases.extend([
+        (8, 4, all),
+        (8, 1, present),
+        (8, 5, present),
+        (8, 8, present),
+    ]);
+    for (n, k, values) in cases {
+        let children = bt_children(n);
+        let params = format!("{{children: [{}], k: {k}}}", children.join(", "));
+        let circuit = bt_node("parallel", &params, &bt_status_inputs(&children));
+        let state = circuit.initial_state();
+        for row in bt_rows(values, n) {
+            let (outputs, _) = step(&circuit, &state, &row);
+            assert_eq!(
+                outputs,
+                [bt_parallel(&row, k)],
+                "parallel k = {k} of {n} on {row:?}"
+            );
+        }
+    }
+}
+
+/// Rule `decorator` read as prose, one tick from the counter `state`: the status and the next
+/// counter. `retry` n: a failure that is not the n-th is `running` and counts; the n-th is
+/// `failure` and returns to 0; a success returns to 0; `running` counts nothing. `timeout` n:
+/// `running` for n ticks in a row, the n + 1-th fires `failure` and returns to 0; an outcome
+/// passes through and returns to 0. `absent` gives `absent` and keeps the counter.
+fn bt_decorator(mode: &str, n: i64, state: i64, child: &Value) -> (Value, i64) {
+    let success = bt_word("success");
+    let failure = bt_word("failure");
+    let running = bt_word("running");
+    if *child == Value::Absent {
+        return (Value::Absent, state);
+    }
+    match mode {
+        "invert" if *child == success => (failure, 0),
+        "invert" if *child == failure => (success, 0),
+        "invert" => (running, 0),
+        "retry" if *child == success => (success, 0),
+        "retry" if *child == failure && state + 1 < n => (running, state + 1),
+        "retry" if *child == failure => (failure, 0),
+        "retry" => (running, state),
+        "timeout" if *child == running && state < n => (running, state + 1),
+        "timeout" if *child == running => (failure, 0),
+        "timeout" => (child.clone(), 0),
+        other => panic!("no mode {other}"),
+    }
+}
+
+/// Drives one decorator through `ticks` and holds every output and every counter to the rule.
+fn bt_drive(mode: &str, n: i64, ticks: &[Value]) {
+    let params = if mode == "invert" {
+        "{mode: invert}".to_owned()
+    } else {
+        format!("{{mode: {mode}, n: {n}}}")
+    };
+    let circuit = bt_node("decorator", &params, &[("child".to_owned(), BT_STATUS)]);
+    let mut state = circuit.initial_state();
+    assert_eq!(state.values(), [Value::Int(0)], "{params}: reset state");
+    let mut counter = 0;
+    for (tick, child) in ticks.iter().enumerate() {
+        let (outputs, next) = step(&circuit, &state, std::slice::from_ref(child));
+        let (status, after) = bt_decorator(mode, n, counter, child);
+        assert_eq!(
+            outputs,
+            [status],
+            "{params} tick {tick} from {counter} on {child:?}"
+        );
+        assert_eq!(
+            next.values(),
+            [Value::Int(after)],
+            "{params} tick {tick} from {counter} on {child:?}: next"
+        );
+        counter = after;
+        state = next;
+    }
+}
+
+/// A fixed-seed walk over the four child values (a linear congruential generator, so the
+/// sequence is the same on every machine).
+fn bt_walk_values(seed: u64, ticks: usize, weights: [u64; 4]) -> Vec<Value> {
+    let total: u64 = weights.iter().sum();
+    let mut x = seed;
+    (0..ticks)
+        .map(|_| {
+            x = x
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let mut pick = (x >> 33) % total;
+            let values = bt_values();
+            for (value, weight) in values.iter().zip(weights) {
+                if pick < weight {
+                    return value.clone();
+                }
+                pick -= weight;
+            }
+            Value::Absent
+        })
+        .collect()
+}
+
+/// Rule `decorator` over 3,000 fixed-seed ticks per mode and n: the counter resets on
+/// success, on the failure that ends a retry run and on an outcome under a timeout, and the
+/// tick after the node decides starts a new run from 0.
+#[test]
+fn a_decorator_gives_its_rule_over_long_fixed_seed_runs() {
+    bt_drive("invert", 0, &bt_walk_values(7, 3000, [1, 1, 1, 1]));
+    for n in [1, 2, 3, 7] {
+        bt_drive(
+            "retry",
+            n,
+            &bt_walk_values(11 + n as u64, 3000, [1, 4, 2, 1]),
+        );
+        bt_drive(
+            "timeout",
+            n,
+            &bt_walk_values(23 + n as u64, 3000, [1, 1, 6, 1]),
+        );
+    }
+}
+
+/// The edge n = 1024: a retry run of 1,023 failures is `running` with the counter up to 1023,
+/// the 1,024-th fails and returns to 0, and the next failure is the first of a new run. A
+/// timeout runs 1,024 ticks of `running` up to 1024; the 1,025-th fires, and the next
+/// `running` is `running` again with the counter 1; an absent tick at 1024 keeps it there.
+#[test]
+fn a_decorator_of_1024_wraps_where_its_rule_says() {
+    let failure = bt_word("failure");
+    let running = bt_word("running");
+    let mut retry = vec![failure.clone(); 1024];
+    retry.extend([failure.clone(), bt_word("success"), failure.clone()]);
+    bt_drive("retry", 1024, &retry);
+    let mut timeout = vec![running.clone(); 1024];
+    timeout.extend([
+        Value::Absent,
+        running.clone(),
+        running.clone(),
+        bt_word("success"),
+    ]);
+    bt_drive("timeout", 1024, &timeout);
+    let mut outcome = vec![running.clone(); 1024];
+    outcome.extend([failure, running.clone()]);
+    bt_drive("timeout", 1024, &outcome);
+}
+
+/// Rules `condition` and `action` on every row of `true`, `false` and `absent`, the expected
+/// status written out from the rule text.
+#[test]
+fn condition_and_action_give_their_rule_on_every_row_with_absent() {
+    let holds = bt_node("condition", "", &[("holds".to_owned(), "bool")]);
+    for (input, expected) in [
+        (Value::True, bt_word("success")),
+        (Value::False, bt_word("failure")),
+        (Value::Absent, Value::Absent),
+    ] {
+        let (outputs, _) = step(&holds, &holds.initial_state(), std::slice::from_ref(&input));
+        assert_eq!(outputs, [expected], "condition on {input:?}");
+    }
+    let action = bt_node(
+        "action",
+        "",
+        &[("done".to_owned(), "bool"), ("failed".to_owned(), "bool")],
+    );
+    let flags = [Value::True, Value::False, Value::Absent];
+    for done in &flags {
+        for failed in &flags {
+            let expected = if *failed == Value::True {
+                bt_word("failure")
+            } else if *done == Value::True {
+                bt_word("success")
+            } else {
+                bt_word("running")
+            };
+            let (outputs, _) = step(
+                &action,
+                &action.initial_state(),
+                &[done.clone(), failed.clone()],
+            );
+            assert_eq!(
+                outputs,
+                [expected],
+                "action on done {done:?}, failed {failed:?}"
+            );
+        }
+    }
+}
+
+const BT_TRY: &str = "  - name: try
+    summary: A retry between child and status.
+    inputs: [{name: child, type: {enum: [success, failure, running]}}]
+    outputs: [{name: status, type: {enum: [success, failure, running]}}]
+    instances: [{name: d, kind: decorator, params: {mode: retry, n: 2}}]
+    connections: [{from: child, to: d.child}, {from: d.status, to: status}]
+";
+
+const BT_HELD: &str = "  - name: held
+    summary: A timeout and a register between child and status.
+    inputs: [{name: child, type: {enum: [success, failure, running]}}]
+    outputs: [{name: status, type: {enum: [success, failure, running]}}]
+    instances:
+      - {name: d, kind: decorator, params: {mode: timeout, n: 3}}
+      - {name: r, kind: register, params: {t: {enum: [success, failure, running]}, init: running}}
+    connections: [{from: child, to: d.child}, {from: d.status, to: r.d}, {from: r.q, to: status}]
+";
+
+const BT_DEEP: &str = "  - name: deep
+    summary: try, one level further down.
+    inputs: [{name: child, type: {enum: [success, failure, running]}}]
+    outputs: [{name: status, type: {enum: [success, failure, running]}}]
+    instances: [{name: t, kind: try}]
+    connections: [{from: child, to: t.child}, {from: t.status, to: status}]
+";
+
+const BT_SPIN: &str = "  - name: spin
+    summary: A decorator fed by its own status.
+    inputs: []
+    outputs: [{name: status, type: {enum: [success, failure, running]}}]
+    instances: [{name: d, kind: decorator, params: {mode: timeout, n: 2}}]
+    connections: [{from: d.status, to: d.child}, {from: d.status, to: status}]
+";
+
+const BT_LATCH: &str = "  - name: latch
+    summary: A decorator fed by its own status through a register.
+    inputs: []
+    outputs: [{name: status, type: {enum: [success, failure, running]}}]
+    instances:
+      - {name: d, kind: decorator, params: {mode: timeout, n: 2}}
+      - {name: r, kind: register, params: {t: {enum: [success, failure, running]}, init: running}}
+    connections: [{from: d.status, to: r.d}, {from: r.q, to: d.child}, {from: d.status, to: status}]
+";
+
+/// The entries `entry` reaches, in declaration order, under `composites:` (rule `nest`
+/// refuses an entry the top composite does not reach).
+fn bt_entries(entry: &str) -> String {
+    let entries = match entry {
+        "try" => vec![BT_TRY],
+        "held" => vec![BT_HELD],
+        "deep" => vec![BT_TRY, BT_DEEP],
+        "spin" => vec![BT_SPIN],
+        "latch" => vec![BT_LATCH],
+        other => panic!("no entry {other}"),
+    };
+    format!("format: gatter/1\ncomposites:\n{}", entries.concat())
+}
+
+/// The top `top` holds `e` of `entry` and a sequence `s` whose second child is `e`'s status
+/// and whose status drives `e`'s child: a cycle through `e` across the nesting.
+fn bt_cycle_through(entry: &str) -> String {
+    format!(
+        "{}composite:
+  name: top
+  summary: A sequence fed back through an entry.
+  inputs: [{{name: a, type: {BT_STATUS}}}]
+  outputs: [{{name: status, type: {BT_STATUS}}}]
+  instances:
+    - {{name: e, kind: {entry}}}
+    - {{name: s, kind: sequence, params: {{children: [first, second]}}}}
+  connections:
+    - {{from: a, to: s.first}}
+    - {{from: e.status, to: s.second}}
+    - {{from: s.status, to: e.child}}
+    - {{from: s.status, to: status}}
+",
+        bt_entries(entry)
+    )
+}
+
+fn bt_holding(entry: &str) -> String {
+    format!(
+        "{}composite:
+  name: top
+  summary: Holds one entry.
+  inputs: []
+  outputs: [{{name: status, type: {BT_STATUS}}}]
+  instances: [{{name: e, kind: {entry}}}]
+  connections: [{{from: e.status, to: status}}]
+",
+        bt_entries(entry)
+    )
+}
+
+fn bt_check_document(text: &str) -> Result<gatter_core::Circuit, gatter_core::Refusal> {
+    match read(text) {
+        Ok(gatter_core::Document::Composite(document)) => gatter_core::check_document(&document),
+        other => panic!("not read: {other:?}"),
+    }
+}
+
+/// Rule `loop`: the counter of a decorator is state and no delay, so a cycle through a
+/// decorator inside a nested entry, one or two levels down, is a `CombinationalLoop`, named at
+/// the first instance on it and its first input on it; a cycle wholly inside an entry is named
+/// at its full path.
+#[test]
+fn a_decorator_inside_a_nested_entry_does_not_break_a_loop() {
+    for entry in ["try", "deep"] {
+        match bt_check_document(&bt_cycle_through(entry)) {
+            Ok(_) => panic!("a cycle through a decorator in `{entry}` is admitted"),
+            Err(refusal) => assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (RefusalWord::CombinationalLoop, "top/e.child"),
+                "{entry}: {refusal}"
+            ),
+        }
+    }
+    match bt_check_document(&bt_holding("spin")) {
+        Ok(_) => panic!("a decorator fed by its own status inside an entry is admitted"),
+        Err(refusal) => assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (RefusalWord::CombinationalLoop, "top/e/d.child"),
+            "{refusal}"
+        ),
+    }
+}
+
+/// Rule `loop`: a register breaks the same cycles, inside the entry and across it, and the
+/// admitted circuit steps by the rules: the register gives its `init` first.
+#[test]
+fn a_register_inside_a_nested_entry_breaks_the_loop() {
+    let across = bt_check_document(&bt_cycle_through("held"))
+        .unwrap_or_else(|refusal| panic!("a register on the cycle across `held`: {refusal}"));
+    let (outputs, _) = step(&across, &across.initial_state(), &[bt_word("success")]);
+    assert_eq!(
+        outputs,
+        [bt_word("running")],
+        "s: success, then the register's init"
+    );
+    let inside = bt_check_document(&bt_holding("latch"))
+        .unwrap_or_else(|refusal| panic!("a register on the cycle inside `latch`: {refusal}"));
+    let mut state = inside.initial_state();
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        let (outputs, next) = step(&inside, &state, &[]);
+        seen.extend(outputs);
+        state = next;
+    }
+    assert_eq!(
+        seen,
+        [
+            bt_word("running"),
+            bt_word("running"),
+            bt_word("failure"),
+            bt_word("failure"),
+        ],
+        "timeout 2 fed `running`, `running`, `running` (fires), then its own `failure`"
+    );
+}
+
+/// Parameters that are no integer, out of every range, or of the wrong shape are
+/// `InvalidParameter` at the instance and never a panic.
+#[test]
+fn hostile_behaviour_tree_parameters_are_refused_without_a_panic() {
+    for (kind, params) in [
+        (
+            "decorator",
+            "{mode: retry, n: 340282366920938463463374607431768211455}",
+        ),
+        ("decorator", "{mode: retry, n: -9223372036854775809}"),
+        ("decorator", "{mode: timeout, n: 1.5}"),
+        ("decorator", "{mode: timeout, n: '2'}"),
+        ("decorator", "{mode: [retry], n: 2}"),
+        ("decorator", "{mode: retry, n: 2, extra: 1}"),
+        ("parallel", "{children: [a, b], k: true}"),
+        ("parallel", "{children: [a, b], k: 9223372036854775807}"),
+        ("parallel", "{children: {a: b}, k: 1}"),
+        ("sequence", "{children: a}"),
+        ("fallback", "{children: [a, Bad]}"),
+    ] {
+        let text = format!(
+            "format: gatter/1\ncomposite:\n  name: c\n  summary: S.\n  inputs: []\n  \
+             outputs: []\n  instances: [{{name: i, kind: {kind}, params: {params}}}]\n  \
+             connections: []\n"
+        );
+        match read(&text) {
+            Err(refusal) => assert_eq!(
+                refusal.word,
+                RefusalWord::MalformedDocument,
+                "{kind} {params}: {refusal}"
+            ),
+            Ok(gatter_core::Document::Composite(document)) => match check(&document.composite) {
+                Ok(_) => panic!("{kind} {params} is admitted"),
+                Err(refusal) => assert_eq!(
+                    (refusal.word, refusal.at.as_str()),
+                    (RefusalWord::InvalidParameter, "c/i"),
+                    "{kind} {params}: {refusal}"
+                ),
+            },
+            Ok(other) => panic!("{other:?}"),
+        }
+    }
+}
+
+/// `step` takes the state from its caller: a decorator counter the table does not have, of
+/// another type, or a missing slot gives some outputs and no panic.
+#[test]
+fn a_decorator_stepped_from_a_foreign_state_does_not_panic() {
+    let circuit = bt_node(
+        "decorator",
+        "{mode: retry, n: 2}",
+        &[("child".to_owned(), BT_STATUS)],
+    );
+    for state in [
+        vec![Value::Int(5000)],
+        vec![Value::Int(-1)],
+        vec![Value::Int(i64::MAX)],
+        vec![bt_word("success")],
+        vec![Value::Absent],
+        vec![],
+    ] {
+        for child in bt_values() {
+            let (outputs, _) = step(&circuit, &State::new(state.clone()), &[child]);
+            assert_eq!(outputs.len(), 1, "{state:?}");
+        }
+    }
+}

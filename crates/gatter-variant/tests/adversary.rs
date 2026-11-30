@@ -334,3 +334,172 @@ fn a_result_for_a_variant_not_in_the_batch_is_an_executor_error() {
         Err(SearchError::Executor { variant: 6, .. })
     ));
 }
+
+// ---------------------------------------------------------------- behaviour-tree atoms
+
+const BT_STATUS: &str = "{enum: [success, failure, running]}";
+
+/// Two conditions under the node `n`, a `sequence`; a kind point swaps it for a `fallback`
+/// (both take `children`, a `names`, and have the same ports: rule `search`). `scenario`
+/// adds a scenario that only the sequence passes; `require` names `both_hold`: `success`
+/// only when both conditions hold.
+fn bt_swap(scenario: bool, expect: &str) -> String {
+    let scenarios = if scenario {
+        "  scenarios:
+    - name: one-fails
+      summary: Success with both, failure with the second false.
+      ticks:
+        - {in: {x: true, y: true}, out: {status: success}}
+        - {in: {x: true, y: false}, out: {status: failure}}
+"
+    } else {
+        ""
+    };
+    format!(
+        "format: gatter/1
+composite:
+  name: pick
+  summary: Two conditions under one node.
+  inputs: [{{name: x, type: bool}}, {{name: y, type: bool}}]
+  outputs: [{{name: status, type: {BT_STATUS}}}]
+  instances:
+    - {{name: a, kind: condition}}
+    - {{name: b, kind: condition}}
+    - {{name: n, kind: sequence, params: {{children: [first, second]}}}}
+  connections:
+    - {{from: x, to: a.holds}}
+    - {{from: y, to: b.holds}}
+    - {{from: a.status, to: n.first}}
+    - {{from: b.status, to: n.second}}
+    - {{from: n.status, to: status}}
+{scenarios}  properties:
+    - name: both_hold
+      summary: Success only when both conditions hold.
+      invariant:
+        any:
+          - {{ne: [status, success]}}
+          - {{all: [{{eq: [x, true]}}, {{eq: [y, true]}}]}}
+explore:
+  bound: 2
+search:
+  mode: exhaustive
+  require: [both_hold]
+  points:
+    - {{name: node_kind, point: kind, at: n, values: [sequence, fallback]}}
+  expect:
+{expect}"
+    )
+}
+
+/// Rule `search` with a kind point that swaps `sequence` and `fallback`: the base passes; the
+/// fallback gives `success` on (true, false), so it fails the scenario at tick 1, and without
+/// the scenario it fails `both_hold` at the first failing row of exploration order, (false,
+/// true).
+#[test]
+fn a_kind_point_swaps_a_sequence_for_a_fallback() {
+    for (scenario, expect) in [
+        (
+            true,
+            "    product: 2
+    rows:
+      - delta: []
+        verdict: passes
+      - delta: [{point: node_kind, value: fallback}]
+        verdict: fails-scenarios
+        scenario: {name: one-fails, tick: 1, port: status, expected: failure, actual: success}
+",
+        ),
+        (
+            false,
+            "    product: 2
+    rows:
+      - delta: []
+        verdict: passes
+      - delta: [{point: node_kind, value: fallback}]
+        verdict: fails-property
+        property: {name: both_hold, trace: [{x: false, y: true}]}
+",
+        ),
+    ] {
+        let document = crate::support::composite_document(&bt_swap(scenario, expect));
+        let expected = document
+            .search
+            .as_ref()
+            .and_then(|section| section.expect.clone())
+            .expect("the document states its rows");
+        let table = search(&document, &Sequential)
+            .unwrap_or_else(|error| panic!("scenario {scenario}: {error}"));
+        assert_eq!(table, expected, "scenario {scenario}");
+    }
+}
+
+/// The base instance `base` at `at` and, when a value names it, the entry `pass`, which has a
+/// decorator's ports (`child` to `status`) and takes no parameter; `values` are the kind
+/// point's values at `at`.
+fn bt_point(at: &str, base: &str, values: &str) -> String {
+    let entry = if values.contains("pass") {
+        format!(
+            "composites:
+  - name: pass
+    summary: A status through a one-child sequence.
+    inputs: [{{name: child, type: {BT_STATUS}}}]
+    outputs: [{{name: status, type: {BT_STATUS}}}]
+    instances: [{{name: s, kind: sequence, params: {{children: [only]}}}}]
+    connections: [{{from: child, to: s.only}}, {{from: s.status, to: status}}]
+"
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "format: gatter/1
+{entry}composite:
+  name: top
+  summary: One node.
+  inputs: [{{name: child, type: {BT_STATUS}}}]
+  outputs: [{{name: status, type: {BT_STATUS}}}]
+  instances: [{base}]
+  connections: [{{from: child, to: {at}.child}}, {{from: {at}.status, to: status}}]
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {{name: swap, point: kind, at: {at}, values: [{values}]}}
+"
+    )
+}
+
+fn bt_refused(text: &str) -> (RefusalWord, String) {
+    match search(&crate::support::composite_document(text), &Sequential) {
+        Err(SearchError::Refused(refusal)) => (refusal.word, refusal.at),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// Rule `search`, the parameter rule: a kind point whose base is a `decorator` (`mode`, a
+/// `word`; `n`, a `count`) refuses a value with the decorator's ports that takes no parameter
+/// (the entry `pass`), and a value with other ports (`sequence`); a `sequence` base refuses
+/// `parallel`, which takes `k` beside `children`. Each is `MalformedDocument` at the value.
+#[test]
+fn a_kind_point_from_a_decorator_or_a_sequence_to_another_parameter_set_is_malformed() {
+    let decorator = "{name: d, kind: decorator, params: {mode: retry, n: 2}}";
+    let at = |value: usize| {
+        (
+            RefusalWord::MalformedDocument,
+            format!("search.points[0].values[{value}]"),
+        )
+    };
+    assert_eq!(
+        bt_refused(&bt_point("d", decorator, "decorator, pass")),
+        at(1)
+    );
+    assert_eq!(
+        bt_refused(&bt_point("d", decorator, "decorator, decorator, sequence")),
+        at(2)
+    );
+    let sequence = "{name: q, kind: sequence, params: {children: [child]}}";
+    assert_eq!(
+        bt_refused(&bt_point("q", sequence, "sequence, fallback, parallel")),
+        at(2)
+    );
+}
