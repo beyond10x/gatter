@@ -10,7 +10,10 @@ structural variants. Humans start at [`README.md`](README.md); the design is
 
 Design decided for v0.1 (Q1, Q4, Q5 in design § 9.1); planning store adopted 2026-11-30. The
 build order is one vertical slice through every layer first, then each layer widened (design
-§ 10.1, `epic:kernel-v0-1`). Public repository.
+§ 10.1, `epic:kernel-v0-1`). The slice is built: `spec/`, `gatter-core`, `gatter-explore`,
+`gatter-variant` and `gatter-cli`; `gatter check`, `run`, `explore` and `search` over
+`spec/examples/confirm.yaml` print what the file states. Next: widening each layer. Public
+repository.
 
 ## Map
 
@@ -22,6 +25,10 @@ build order is one vertical slice through every layer first, then each layer wid
 | `Taskfile.yml` | `task check`: the gate; `task budget-proof`, `task slow` |
 | `Cargo.toml`, `Cargo.lock` | the Cargo workspace: every crate under `crates/` |
 | `rust-toolchain.toml` | the one pinned rustc; the local gate and CI both read it |
+| `crates/gatter-core` | kernel: the `gatter/1` reader, `check`, `step`, the scenario runner, refusals; its tests hold the IO-free boundary of every kernel crate (`KERNEL_CRATES`) |
+| `crates/gatter-explore` | kernel: exhaustive exploration of a finite circuit, invariant verdicts, shortest failing traces |
+| `crates/gatter-variant` | kernel: mutation points, sparse deltas, the `exhaustive` search; parallel only through the host's `Executor` |
+| `crates/gatter-cli` | binary `gatter`, the one crate that does IO (not a kernel crate): `check`, `run`, `explore`, `search` over a file, YAML on stdout, the refusal or scenario failure as YAML on stderr, exit codes in `gatter --help`; `search` runs variants on scoped threads |
 | `crates/gatter-xtask` | repository tasks, a tool crate that does IO (not a kernel crate): the test step, the CI path classifier, the budget proof |
 | `.config/nextest.toml` | nextest profiles `default` and `ci`: a test is killed at 60 s; JUnit report for the ten slowest tests |
 | `.github/workflows/check.yml` | CI job `check`: passes a planning-only change without build or test, else runs `task check` with `NEXTEST_PROFILE=ci` |

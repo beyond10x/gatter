@@ -1,0 +1,30 @@
+[package]
+name = "gatter-cli"
+version = "0.0.0"
+description = "The gatter command line: check, run, explore and search a gatter/1 file; the one crate that does IO"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+autotests = false
+
+[[bin]]
+name = "gatter"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+gatter-core = { path = "../gatter-core" }
+gatter-explore = { path = "../gatter-explore" }
+gatter-variant = { path = "../gatter-variant" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde-saphyr = { version = "1.3.0", default-features = false, features = ["serialize"] }
+
+[dev-dependencies]
+serde-saphyr = { version = "1.3.0", default-features = false, features = ["deserialize"] }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

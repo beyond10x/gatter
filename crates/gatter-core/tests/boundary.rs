@@ -13,7 +13,7 @@ use std::process::Command;
 use serde_json::Value as Json;
 
 /// The kernel crates. A new kernel crate (`gatter-explore`, `gatter-variant`) is one more line.
-const KERNEL_CRATES: &[&str] = &["gatter-core"];
+const KERNEL_CRATES: &[&str] = &["gatter-core", "gatter-explore", "gatter-variant"];
 
 /// Crates that do IO, read a clock or a randomness source, or start threads.
 const FORBIDDEN: &[&str] = &[

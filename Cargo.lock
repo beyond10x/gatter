@@ -32,6 +32,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "base64"
+version = "0.23.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -67,6 +73,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "gatter-cli"
+version = "0.0.0"
+dependencies = [
+ "gatter-core",
+ "gatter-explore",
+ "gatter-variant",
+ "serde",
+ "serde-saphyr",
+]
+
+[[package]]
 name = "gatter-core"
 version = "0.0.0"
 dependencies = [
@@ -74,6 +91,21 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "serde_path_to_error",
+]
+
+[[package]]
+name = "gatter-explore"
+version = "0.0.0"
+dependencies = [
+ "gatter-core",
+]
+
+[[package]]
+name = "gatter-variant"
+version = "0.0.0"
+dependencies = [
+ "gatter-core",
+ "gatter-explore",
 ]
 
 [[package]]
@@ -107,6 +139,12 @@ name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
+
+[[package]]
+name = "nohash-hasher"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
 
 [[package]]
 name = "num-traits"
@@ -164,11 +202,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets",
+ "base64",
  "encoding_rs_io",
  "granit-parser",
+ "nohash-hasher",
  "num-traits",
  "serde_core",
  "smallvec",
+ "zmij",
 ]
 
 [[package]]

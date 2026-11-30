@@ -1,0 +1,7 @@
+//! The one integration-test binary of `gatter-cli`: every test runs the built `gatter`.
+
+mod example;
+mod refusals;
+mod support;
+mod threads;
+mod usage;
