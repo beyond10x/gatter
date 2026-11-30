@@ -252,7 +252,7 @@ impl Serialize for Value {
 
 /// A value as a document writes it, before it is read against a type: a YAML boolean or a
 /// word (`unknown`, `absent`, an enum variant).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Literal {
     /// `true` or `false`.
     Bool(bool),

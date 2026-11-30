@@ -29,13 +29,15 @@ pub enum RefusalWord {
     CombinationalLoop,
     /// Exhaustive exploration needs every port and state of a finite type.
     NonFiniteType,
+    /// One tick has more input combinations, or the exploration more states, than its limit.
+    ExplorationTooLarge,
     /// A search's product is over the search limit.
     SearchTooLarge,
 }
 
 impl RefusalWord {
     /// Every word, in the order of `spec/meta/refusals.yaml`.
-    pub const ALL: [RefusalWord; 12] = [
+    pub const ALL: [RefusalWord; 13] = [
         RefusalWord::UnsupportedFormat,
         RefusalWord::MalformedDocument,
         RefusalWord::UnknownKind,
@@ -47,6 +49,7 @@ impl RefusalWord {
         RefusalWord::TypeMismatch,
         RefusalWord::CombinationalLoop,
         RefusalWord::NonFiniteType,
+        RefusalWord::ExplorationTooLarge,
         RefusalWord::SearchTooLarge,
     ];
 
@@ -64,6 +67,7 @@ impl RefusalWord {
             RefusalWord::TypeMismatch => "TypeMismatch",
             RefusalWord::CombinationalLoop => "CombinationalLoop",
             RefusalWord::NonFiniteType => "NonFiniteType",
+            RefusalWord::ExplorationTooLarge => "ExplorationTooLarge",
             RefusalWord::SearchTooLarge => "SearchTooLarge",
         }
     }

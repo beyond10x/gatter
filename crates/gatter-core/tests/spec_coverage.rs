@@ -20,6 +20,7 @@ const TESTED: &[&str] = &[
     "meta/semantics.yaml",
     "meta/types.yaml",
     "refusals/combinational-loop.yaml",
+    "refusals/explore-too-large.yaml",
     "refusals/fan-in.yaml",
     "refusals/non-finite.yaml",
     "refusals/search-too-large.yaml",

@@ -100,6 +100,15 @@ fn refusals_non_finite() {
 }
 
 #[test]
+fn refusals_explore_too_large() {
+    admitted_by_check(
+        "refusals/explore-too-large.yaml",
+        Command::Explore,
+        RefusalWord::ExplorationTooLarge,
+    );
+}
+
+#[test]
 fn refusals_search_too_large() {
     admitted_by_check(
         "refusals/search-too-large.yaml",
