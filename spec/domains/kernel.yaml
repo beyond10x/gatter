@@ -110,7 +110,7 @@ types:
   - name: gatter.kernel.Verdict
     kind: enum
     naming:
-      summary: "A variant's verdict, decided in this order: `stillborn` (refused by `check`), `fails-scenarios` (a scenario of the base fails), `fails-property` (a required property fails in exploration), `out-of-bounds` (a KPI of the variant is outside its declared bounds; only when the composite declares KPIs), `passes`."
+      summary: "A variant's verdict, decided in this order: `stillborn` (refused by `check`, or a learned node of the variant cannot be lifted), `fails-scenarios` (a scenario of the base fails), `fails-property` (a required property fails in exploration), `out-of-bounds` (a KPI of the variant is outside its declared bounds; only when the composite declares KPIs), `passes`."
     variants: [stillborn, fails-scenarios, fails-property, out-of-bounds, passes]
 
   - name: gatter.kernel.Command
@@ -947,7 +947,7 @@ entities:
         type: gatter.kernel.Verdict
       - name: refusal_id
         type: Optional<gatter.kernel.RefusalId>
-        summary: The `check` refusal of a `stillborn` variant.
+        summary: The `check` refusal of a `stillborn` variant, or the refusal of lifting one of its learned nodes.
       - name: scenario
         type: Optional<gatter.kernel.ScenarioFailure>
         summary: The first failing tick of a `fails-scenarios` variant.

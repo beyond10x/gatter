@@ -496,7 +496,16 @@ meta:
             }
 
         The lines of `model` are its text split at line feeds, a final line feed not making one
-        more line. `<type>` is the type of the node's port as modelspec writes it:
+        more line. So that the text holds no tab and no carriage return, a `model` that holds
+        either is `MalformedDocument` at its document key, `composite.instances[i].params.model`
+        (`composites[j].instances[i].params.model` in an entry, `kind.scenarios[i].params.model`
+        in a scenario of the kind), refused by the reader before `check` runs, like a
+        `train.target` that is no signal path (rule `learned`) and in the same walk: the entries
+        in order and then the top composite, each instance in declaration order, its `model`
+        before its `train.target`; in a document of the kind, scenario by scenario (decided
+        here: a tab is neither carried into the text nor turned into spaces, so the lowering
+        never rewrites the author's model). `<type>` is the type of the node's port as modelspec
+        writes it:
         `Tensor<f32, [1, 3]>`, the dtype, a comma and a space, the dimensions in brackets
         separated by a comma and a space; the type of `y_true` is the type of the output port,
         which the target signal has (rule `learned`). `<lr>` is the learning rate in plain
@@ -558,9 +567,13 @@ meta:
         or tick, `explore` and `search` after their own checks of the document (rule `explore`),
         also when the document has no scenario. Instances are taken in the order of rule `nest`,
         the first refusal ends the command, and for one instance the steps run in this order.
-        (1) `weights` is `none`: `UntrainedNode` for the commands that evaluate (a node is
-        declared before it is trained, so `check` admits it, and nothing is defaulted); `learn`
-        trains the node instead. (2) modelspec's compiler, the crate `modelspec-core` of the
+        (1) `weights` is `none` and the run gives no file for the instance with `--weights`
+        (step 3): `UntrainedNode` for the commands that evaluate (a node is declared before it
+        is trained, so `check` admits it, and nothing is defaulted); `learn` trains the node
+        instead. A node of `weights: none` that the run gives a file for has weights in that
+        run, the digest of that file, so step 1 does not apply and the node is evaluated with
+        that file (decided here: this is how an author tries the checkpoint `gatter learn` just
+        made before writing its digest into the document). (2) modelspec's compiler, the crate `modelspec-core` of the
         version `Cargo.lock` pins (the tag 0.28.0), compiles the lowered text: a refusal is
         `ModelRefused` naming its code; then the signature of the model's `forward` that the
         compiler derives must be one argument per feature, in the order of `features`, each of
@@ -572,17 +585,30 @@ meta:
         seed for an evaluation, so every node is deterministic). (3) The checkpoint is the file
         named by `weights`: 64 hexadecimal digits and `.msckpt`, in the directory of the
         document; `gatter run`, `kpi`, `explore` and `search` take another file for one instance
-        with `--weights <instance>=<file>`, whose digest then replaces `weights` in that run. A
-        file that is missing is `CheckpointMismatch` with the detail `file`; one whose BLAKE3
-        digest over all its bytes is not `weights`, with the detail `digest`; one that
-        modelspec's reader refuses (E-CKPT-001, E-CKPT-002, E-CKPT-004), with that code; and one
-        whose manifest does not match the compiled model, with the first difference in this
-        order: a parameter path the checkpoint lacks or adds (compared in path order), the
-        `dtype` or the `shape` of the first parameter, in path order, that differs, then the
-        `schema_hash`; the detail names the parameter and both values. This is modelspec's own
-        refusal (E-CKPT-003, `Checkpoint::parameters_for`, read at 0.28.0, which compares in
-        this order) and Gatter takes its result, so that a checkpoint is refused by the same
-        rule in both tools. Lifting a trained node back into gates (tabulating it into a `map`,
+        with `--weights <instance>=<file>`, whose digest then replaces `weights` in that run.
+        `<instance>` is the instance's path below the composite, `/` between the levels of rule
+        `nest` (`brain`, `sub/brain`; in a document of the kind `learned`, the kind's name).
+        Once `check` admits the document, and before any other step of the command, every
+        `--weights` is held to the document: an `<instance>` that names no instance of it, or an
+        instance that is not a `learned` node, is a usage error (exit 2) whose message names
+        that `<instance>`, and so is an `<instance>` given twice (decided here: a file given for
+        a node the run never lifts would replace nothing, and a run that then passes over
+        another checkpoint would report one it never read). A file that is missing is
+        `CheckpointMismatch` with the detail `file`; one whose BLAKE3 digest over all its bytes
+        is not `weights`, with the detail `digest`; one that modelspec's reader refuses
+        (E-CKPT-001, E-CKPT-002, E-CKPT-004), with that code; and one whose manifest does not
+        match the compiled model, with the first difference modelspec's
+        `Checkpoint::parameters_for` (E-CKPT-003, read at 0.28.0) finds. It walks the
+        parameters of the compiled model, sorted by path, and those of the checkpoint, in the
+        order the file holds them (modelspec writes them by path), side by side, position by
+        position, and at each position compares the path, then the `dtype`, then the `shape`; a
+        position past the end of the shorter list is a path that differs. So the detail is `parameter` (a path the
+        checkpoint lacks, adds or holds in another place), `dtype` or `shape` for the first
+        position at which one differs, the model's parameters compared in path order before a
+        parameter the checkpoint adds after the last of them, and `schema_hash` only when every
+        position agrees; the detail names the parameter and both values. Gatter takes
+        modelspec's result as it is, so that a checkpoint is refused by the same rule in both
+        tools. Lifting a trained node back into gates (tabulating it into a `map`,
         design § 5.4) is a later story and is not in this rule.
 
     - name: evaluation
@@ -596,8 +622,22 @@ meta:
         checkpoint's bytes: the tensor it returns is the value of the output port, with no
         rounding and no conversion, except that an output tensor with a NaN in it is `absent`
         (decided here: so no port holds a NaN, and every tensor value a document can state or
-        compare is a number; an infinity stays a value). The target signal is not read. The
-        function is pure and has no seed, since a model that uses `dropout` is refused at
+        compare is a number; an infinity stays a value). When the interpreter refuses to
+        evaluate (an `embedding` id outside its table, say) or gives no tensor of the output
+        port's type, the output is not `absent`: the evaluation stops the command, which gives
+        no result and no refusal word and exits with 4, as for an executor error (decided here:
+        such a fault is the host's evaluator failing, not a value of the circuit, and an
+        `absent` would let a scenario that states `absent` pass on a model that cannot run). Its
+        message names the instance's full path `<composite>/<instance>`, where the run was
+        (`scenario <name>, tick <t>` for `run`, `kpi`, a search's scenarios and the recording
+        of `learn`; `level <k>, inputs <the combination>` for `explore` and a search's
+        exploration; in a search also the variant's delta) and modelspec's message. Within a
+        tick the first instance in the order the tick evaluates them is named; a run stops at
+        the first such tick in its own order (the scenarios in declared order, the exploration
+        in the order of rule `explore`), and a search at the first variant in its order whose
+        evaluation stops, so the message does not depend on how a host batches the variants.
+        The kernel returns the fault as a value and the host maps it to the exit code; the
+        kernel does no I/O for it. The target signal is not read. The function is pure and has no seed, since a model that uses `dropout` is refused at
         lifting, so the evaluation is deterministic: its result is a function of the feature
         values and of the checkpoint's bytes. Two tensors are compared by their elements as
         numbers and exactly, `-0` equal to `0`: there is no tolerance in v0.1. The examples
@@ -837,7 +877,14 @@ meta:
         A search admits a circuit with a learned node on the terms of rule `explore`: every
         exploration of a variant evaluates the node (rule `evaluation`), the base circuit's
         learned nodes are lifted before the first variant (rule `lifting`), and a tensor on an
-        exposed input or in the state of a variant is `NonFiniteType`. An `exhaustive` search
+        exposed input or in the state of a variant is `NonFiniteType`. Only a refusal of the
+        base circuit's lifting refuses the whole search. A learned node of another variant that
+        cannot be lifted (`UntrainedNode`, `ModelRefused` or `CheckpointMismatch`, the steps of
+        rule `lifting` after `check` admits the variant) makes that row `stillborn`, its
+        `refusal` that word with the command `search` and the instance's full path (decided
+        here: a kind point that brings a node of other weights is a variant the search cannot
+        evaluate, like one `check` refuses, and the other rows are still worth having). An
+        `exhaustive` search
         first checks the base composite and its points, in point order:
         an unknown instance or port is `UnknownInstance` or `UnknownPort`; a first value that is
         not the base circuit's is `MalformedDocument`; a point that names the same place as an
@@ -899,9 +946,11 @@ meta:
         through steps 1 to 3 of rule `kpi` after the points are checked, and its refusals are
         the search's, before any variant is evaluated. A point names an instance or an instance input of the top
         composite, never one inside a nested composite. A kind point therefore never makes a
-        row stillborn by itself: a row whose delta sets one `kind` point is never `stillborn`,
-        and a row can be `stillborn` only through a `source` point or through several points
-        together (two values that each leave a cycle broken by the other's register). It then
+        row stillborn by itself through `check`: a row whose delta sets one `kind` point is
+        never `stillborn` with a refusal of `check`, and a row can be `stillborn` through
+        `check` only through a `source` point or through several points together (two values
+        that each leave a cycle broken by the other's register); a value that brings a learned
+        node which cannot be lifted makes its row `stillborn` through lifting (above). It then
         multiplies the points' value counts in point order and refuses as `SearchTooLarge` once
         the running product passes `search_limit`, naming in the detail "more than 4,096" and
         the point at which it passed, before any variant is evaluated; within the limit the
@@ -920,8 +969,8 @@ meta:
         circuit. A variant is the base composite with each point set to its value: a `kind`
         point gives the instance that kind and keeps its parameters; a `source` point gives the
         connection into its input that `from`. Its verdict is the first that applies:
-        `stillborn` with the refusal of `check`; `fails-scenarios` with the first failure of the
-        base composite's scenarios under rule `scenario`; `fails-property` with the first
+        `stillborn` with the refusal of `check` or of lifting; `fails-scenarios` with the first
+        failure of the base composite's scenarios under rule `scenario`; `fails-property` with the first
         property of `require`, in its order, that fails in an exploration with the bound of the
         document's `explore`, and that property's trace; `out-of-bounds`, only when the
         composite declares KPIs, with the first KPI in declaration order whose value (rule
@@ -1154,7 +1203,7 @@ meta:
         stillborn, takes no place in the population and is not replaced, and since no draw reads
         a verdict of its own batch, which children are stillborn does not change a draw. The
         population is never empty: the base circuit is never stillborn (rule `search` checks it
-        first) and the pool holds the last population. The result is `seed` (the one used),
+        and lifts it first) and the pool holds the last population. The result is `seed` (the one used),
         `evaluated` (the distinct variants evaluated, stillborn ones and the base among them),
         `stillborn` and `front`: the Pareto front (rule `front`) over every evaluated variant,
         not only the last population, so a variant found once is never lost. The claim of

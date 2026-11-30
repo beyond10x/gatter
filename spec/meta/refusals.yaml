@@ -89,7 +89,7 @@ meta:
     - word: UntrainedNode
       commands: [run, explore, search, kpi]
       rule: "spec/meta/semantics.yaml, rule `lifting`"
-      at: "The instance's full path, `<composite>/<instance>`, of the first `learned` instance in the order of rule `nest` whose `weights` is `none`."
+      at: "The instance's full path, `<composite>/<instance>`, of the first `learned` instance in the order of rule `nest` whose `weights` is `none` and that the run gives no file for with `--weights`."
       summary: "A command that runs scenarios meets a learned node with no weights. `check` admits such a document (a node is declared before it is trained); `run` and `kpi` refuse it before any scenario runs, since the node has no function to evaluate, and nothing is defaulted (rule `evaluation`)."
     - word: ModelRefused
       commands: [run, explore, search, kpi, learn]
@@ -100,7 +100,7 @@ meta:
       commands: [run, explore, search, kpi, learn]
       rule: "design § 5.4; spec/meta/semantics.yaml, rule `lifting`"
       at: "The instance's full path, `<composite>/<instance>`, of the first `learned` instance in the order of rule `nest` whose checkpoint is refused."
-      summary: "The checkpoint is not one the node can take: the file named by `weights` is missing, its BLAKE3 digest is not `weights`, modelspec's reader refuses it (E-CKPT-001, -002, -004), or its manifest does not match the lowered model (E-CKPT-003). The detail says `file`, `digest`, the code of the reader, or for a manifest the first difference in this order: `parameter` (a parameter path the checkpoint lacks or adds, in path order), `dtype`, `shape` (of the first parameter that differs, in path order), then `schema_hash`; it names the parameter and both values."
+      summary: "The checkpoint is not one the node can take: the file named by `weights` is missing, its BLAKE3 digest is not `weights`, modelspec's reader refuses it (E-CKPT-001, -002, -004), or its manifest does not match the lowered model (E-CKPT-003). The detail says `file`, `digest`, the code of the reader, or for a manifest the first difference modelspec finds walking the parameters position by position in path order, at each the path (`parameter`: one the checkpoint lacks, adds or holds in another place), then `dtype`, then `shape`, and `schema_hash` only when every position agrees (rule `lifting`); it names the parameter and both values."
     - word: NoTrainingData
       commands: [learn]
       rule: "spec/meta/semantics.yaml, rules `recording`, `learn`"
