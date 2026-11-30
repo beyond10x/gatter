@@ -1,0 +1,25 @@
+# The instance `g` is an `and`, and the figures of `cost` give a value for `or` only: a derived value
+# is never defaulted, so an instance of a kind with no figure is refused (rule `kpi-compose`, step
+# 2 of rule `kpi`). `check` admits the document; `kpi` refuses it as `InvalidKpi` at the instance.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate whose kind has no figure.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure: g
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {or: 2}}
+refuse:
+  command: kpi
+  word: InvalidKpi
+  at: tiny/g

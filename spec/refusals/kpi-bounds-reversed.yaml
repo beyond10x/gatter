@@ -1,0 +1,24 @@
+# Bounds in the wrong order: `min` 5 above `max` 2 (rule `kpi`). The reader refuses it, for every
+# command, at the `max`.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate, with a KPI whose least value is above its greatest.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure: g
+  kpis:
+    - {name: cost, unit: units, better: lower, min: 5, max: 2, compose: additive, figures: {and: 2}}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.kpis[0].max

@@ -1,0 +1,30 @@
+# A genetic search of 100 individuals over 100 generations evaluates up to 100 x 101 = 10,100
+# variants, over the kernel constant search_limit = 4096 (spec/meta/constants.yaml). The reader
+# refuses it, for every command, at `search.genetic.generations` (rule `genetic`).
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate with one mutation point.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {name: g_kind, point: kind, at: g, values: [and, or]}
+  genetic:
+    population: 100
+    generations: 100
+refuse:
+  command: check
+  word: MalformedDocument
+  at: search.genetic.generations

@@ -456,9 +456,11 @@ meta:
         shape is refused at its own key first), and then entry by entry in declaration order; of
         one entry they run in this order, and the first fault is the refusal of the document, a
         `MalformedDocument` at the path named: (1) a `scenarios` key, at `composites[i].scenarios`;
-        (2) a `properties` key, at `composites[i].properties`; (3) a name that is an atom's;
-        (4) a name equal to an earlier entry's; (5) a name equal to the top composite's; (6) an
-        entry that is not reached; (3) to (6) at `composites[i]`. A key counts by being written:
+        (2) a `properties` key, at `composites[i].properties`; (3) a `kpis` key, at
+        `composites[i].kpis`; (4) a name that is an atom's; (5) a name equal to an earlier
+        entry's; (6) a name equal to the top composite's; (7) an entry that is not reached; (4)
+        to (7) at `composites[i]`. A `structure` key is no fault (rule `kpi-compose`). A key
+        counts by being written:
         `scenarios: []` is refused like a list with scenarios in it, so that a key an entry may
         not have is refused whatever it holds. The top composite reaches an entry when an
         instance of the top composite names it, when a value of a `kind` point of the document's
@@ -594,12 +596,21 @@ meta:
         instance with state, the value holds exactly the base kind's atom instances with state
         at or below `g`, at the same paths, each of the same state type. The first reference
         that does not fit, in this order (opaque instances, then states, then property
-        references in property order, then trace keys), is named in the detail. A value with
+        references in property order, then the references of the `measure` predicates of the
+        KPIs in KPI order, which count as property references, then trace keys), is named in
+        the detail. A value with
         which `check` refuses that circuit (its ports and parameters fit, so only what the
         value holds can make it refuse, such as a cycle through an entry that holds no register
         where the base kind held one) is refused the same way, the detail naming that refusal,
         except where the refusal is `CircuitTooLarge`: that variant refuses the search as
-        `CircuitTooLarge` below. A point names an instance or an instance input of the top
+        `CircuitTooLarge` below. When the document declares KPIs, a value must also be one
+        the KPIs can be derived for: the base circuit with only this point set to the value
+        must give no refusal in step 2 of rule `kpi` (the structures and the figures), else the same `MalformedDocument` at `search.points[i].values[j]`, the detail
+        naming that refusal (decided here: a variant that cannot be derived for would be a row
+        with no value, and a `source` point never changes what rule `kpi` reads, so only a
+        `kind` point is held to this). The base circuit of a document that declares KPIs goes
+        through steps 1 to 3 of rule `kpi` after the points are checked, and its refusals are
+        the search's, before any variant is evaluated. A point names an instance or an instance input of the top
         composite, never one inside a nested composite. A kind point therefore never makes a
         row stillborn by itself: a row whose delta sets one `kind` point is never `stillborn`,
         and a row can be `stillborn` only through a `source` point or through several points
@@ -625,6 +636,229 @@ meta:
         `stillborn` with the refusal of `check`; `fails-scenarios` with the first failure of the
         base composite's scenarios under rule `scenario`; `fails-property` with the first
         property of `require`, in its order, that fails in an exploration with the bound of the
-        document's `explore`, and that property's trace; else `passes`. A row's delta lists the
-        points whose value differs from the base value, in point order. The rows do not depend
-        on how a host batches or orders the evaluation.
+        document's `explore`, and that property's trace; `out-of-bounds`, only when the
+        composite declares KPIs, with the first KPI in declaration order whose value (rule
+        `kpi`: the derived value when the KPI has a rule, else the measured one) is below its
+        `min` or above its `max`, named in `broken`; else `passes`. When the composite declares
+        KPIs, a `passes` and an `out-of-bounds` row also carry `kpis`, the value of every KPI
+        of the variant in declaration order, derived by rule `kpi-compose` over the variant's
+        kinds and measured by rule `kpi-measure` over the variant's own run of the scenarios
+        (decided here: a measured value is read from the trace the variant gives, so it is
+        taken only for a variant whose scenarios pass); the table then ends with `front`, the
+        Pareto front of the rows that `pass` (rule `front`). A document that declares no KPI
+        has no `kpis`, no `broken` and no `front`, and the table is what it was before KPIs.
+        A row's delta lists the points whose value differs from the base value, in point order.
+        The rows do not depend on how a host batches or orders the evaluation.
+
+    - name: kpi
+      text: >-
+        KPIs and `gatter kpi` (design § 7.4, decided here where the design leaves a point open).
+        A composite declares KPIs under `kpis` (shape `kpi-declaration`), part of its contract
+        (design § 3.3); the order of the list is the order of every list of KPIs, every vector
+        and every finding. A KPI has a name, unique in the list (`MalformedDocument` at
+        `composite.kpis[j].name`, j the later of two), a unit, `better` (`lower` or `higher`;
+        missing is `MalformedDocument` at `composite.kpis[i].better`), optional bounds `min` and
+        `max` (a `min` above the `max` is `MalformedDocument` at `composite.kpis[i].max`) and a
+        compose word. Every number is finite, read as an IEEE 754 binary64, and at most
+        `kpi_value_limit` in absolute value (else `MalformedDocument` at its key). The unit
+        `probability` goes with the words `reliability` and `measured`: a KPI of that unit with
+        `additive` or `critical`, and a KPI with `reliability` of another unit, is
+        `MalformedDocument` at `composite.kpis[i].unit` (decided here: a product and a
+        complement are the operations of a probability, and the other words add the figures of
+        a unit, so a composition over mixed units is refused when it is declared, before any
+        value is derived); the figures of a `probability` and its bounds are from 0 to 1, else
+        the same at `composite.kpis[i].figures.<kind>`, `.min` or `.max`. The word `measured`
+        takes a `measure` and no `figures`; every other word takes `figures`; `tolerance` is
+        given exactly when a KPI has a rule and a `measure`: each fault is `MalformedDocument`
+        at `composite.kpis[i].<key>`. A KPI has up to two values, the derived value (rule
+        `kpi-compose`; none for `measured`) and the measured value (rule `kpi-measure`; none
+        without a `measure`), and they are kept side by side. The value of a KPI, where one is
+        wanted (bounds, search, front), is the derived value when it has a rule and the measured
+        one otherwise (decided here: a derived value costs nothing and a measured one a
+        simulation, design § 7.4). `gatter kpi <file>` reads a composite document, which must
+        declare KPIs (else `MalformedDocument` at `composite.kpis`, given first), and gives the
+        first fault of these steps, or prints `kpis` and `findings`: `check` of the composite
+        (rule `check-order`, any of its words); (1) every `measure` is bound like a property's
+        invariant, in KPI order, a reference that names nothing or a value not of its type
+        being `MalformedDocument` at `composite.kpis[i].measure`; (2) the structures and the
+        figures (rule `kpi-compose`); (3) a `share` over scenarios with no tick is `InvalidKpi`
+        at `<composite>`; (4) when a KPI has a `measure`, the scenarios of the top composite
+        run (rule `scenario`), and the first failure ends the command as `gatter run` ends it,
+        exit 3; (5) the values and the findings. `kpis` has one entry per KPI, `name`, `unit`
+        and the values it has, `derived` and `measured`. A finding is a result and not a
+        refusal: the exit code stays 0. `gap`: the KPI has both values and the absolute
+        difference of the derived and the measured value, computed as binary64, is above its
+        `tolerance` (equal is no finding), with `derived`, `measured`, `gap` and `tolerance`.
+        `out-of-bounds`: the value of the KPI is below its `min` or above its `max`, with
+        `value` and the bounds the KPI has. Findings come per KPI in KPI order, `gap` before
+        `out-of-bounds`. A number is printed as a YAML integer when it is integral and below
+        2^53 in absolute value (`5`, and `0` for a negative zero) and otherwise as the shortest
+        decimal that reads back as the same binary64, in plain notation with no exponent
+        (`0.7998046875`); a file's numbers are compared with the printed ones as binary64 after
+        both are read. The exit codes are those of every command: 0 done, 1 refused, 2 usage
+        (`--threads`, `--genetic` and `--seed` are no options of `kpi`), 3 a scenario failed
+        (step 4), 4 `gatter` could not finish (the file could not be read, the output could not
+        be written). `check`, `run` and `explore` read the `kpis` and `structure` keys and
+        refuse their shape faults but derive and measure nothing.
+
+    - name: kpi-compose
+      text: >-
+        How a derived value comes out (design § 7.4: how a KPI composes, as in reliability
+        block diagrams). A `structure` is a term over the instances of one composite: the name
+        of an instance; `series`, operands in sequence; `parallel`, operands side by side that
+        all must finish or succeed (the join of a behaviour-tree `parallel` with k equal to n,
+        the only one v0.1 models); `fallback`, operands tried until one succeeds; or `mux`, one
+        operand chosen by a selector, each branch with an integer `weight` from 1 to 1000. The
+        structure is declared and not read off the wiring (decided here: the same instances
+        wired the same way are a chain or a redundancy by what the author means, and the
+        structure is the author's claim; the gap finding of rule `kpi` is how the claim is
+        checked against the scenarios). The value of a term, with operands of values v1 to vn
+        taken in the order written, every operation in binary64 from left to right, and with
+        weights w1 to wn: for `additive`, series, parallel and fallback are the sum v1 + ... +
+        vn (cost, tokens and gate count add up everywhere, since every node is evaluated at
+        every tick, rule `behaviour-tree`); for `critical`, series is the sum and parallel and
+        fallback are the greatest of v1 to vn (latency: the slowest of the branches that are all
+        evaluated); for `reliability`, series and parallel are the product v1 × ... × vn and
+        fallback is 1 minus the product (1 - v1) × ... × (1 - vn), the independence assumption
+        of the design; for all three, `mux` is the expectation (w1 × v1 + ... + wn × vn) divided
+        by the sum of the weights, the numerator summed left to right and the denominator an
+        exact integer (decided here: the weights are written in the structure, since an
+        oracle's distribution is not in v0.1, rule `oracle`). A list of one operand has the
+        value of its operand exactly. The value of an instance a term names is `figures[kind]`
+        of the KPI for an instance of an atom or an opaque kind, and for an instance of an
+        entry of `composites` the value of that entry's own `structure` under the same KPI
+        (the figures are the KPI's, one table for the whole document). An instance that no term
+        names does not count, and one named twice is refused. The kind of an instance is the
+        kind of the circuit being derived: in a variant, a `kind` point's value. Step 2 of rule
+        `kpi` takes, for each KPI with a rule in KPI order, the structure of the top composite
+        at path `<composite>` and walks it depth first, operands in order, the first fault being
+        the refusal: no `structure` at the path of the composite being walked is `InvalidKpi`
+        there; a name that is no instance of it is `UnknownInstance` at `<path>/<name>`; a name
+        a second time in one structure is `InvalidKpi` at `<path>/<name>`; an instance of an
+        atom or opaque kind with no figure for the KPI is `InvalidKpi` at `<path>/<name>`; an
+        instance of an entry is walked at once, its structure at `<path>/<name>`, so its own
+        instances are at `<path>/<name>/<instance>` (rule `nest`). The value derived is the
+        value of the top composite's structure. A KPI whose word is `measured` has no derived
+        value and its structure is not read.
+
+    - name: kpi-measure
+      text: >-
+        How scenarios yield a measured value (design § 7.4: measured, from simulation or
+        scenarios). A scenario states no KPI value: it is a labelled trace, and a `measure`
+        reads what the circuit does along it, so what a scenario yields is a function of its
+        ticks and of the circuit. The value is taken over every tick of every scenario of the
+        top composite, the scenarios in declared order and the ticks of each in order (decided
+        here: the scenarios are the labelled sample, and a measure that chose among them would
+        give the author a way to pick the flattering ones). The predicate of `count` or `share`
+        is evaluated at each tick as a property's invariant is (rule `explore`): the values at
+        the tick of the exposed ports and of the ports of instances at any depth, and the state
+        of an instance at the start of the tick. `count` is the number of ticks at which it
+        holds; `share` is that number divided by the number of ticks (binary64 division), and
+        a document with no tick in any scenario has none (`InvalidKpi` at `<composite>`, step 3
+        of rule `kpi`). A measured value is taken only on a run in which every scenario passes
+        (rule `scenario`): a trace that is not the one the file states measures nothing. In a
+        search a variant whose scenarios do not pass has the verdict `fails-scenarios` and no
+        KPI values; the measured value of a variant that passes is read from that variant's own
+        run, so a `measure` that reads an instance port or state can differ between variants
+        that all give the same outputs.
+
+    - name: front
+      text: >-
+        The Pareto front (design § 7.4: the result is a front and not one number). The vector
+        of a variant is the value of every KPI in KPI order (rule `kpi`). A vector x dominates a
+        vector y when for every KPI x is not worse than y (`lower`: x at most y, `higher`: x at
+        least y, compared as binary64) and for at least one KPI x is better (strictly). Equal
+        vectors do not dominate each other and both stay (decided here: two variants of equal
+        quality are two designs, and dropping one would make the front depend on which of them
+        a search happened to visit first). The front of a set of variants is those of them with
+        the verdict `passes` that no other of them with the verdict `passes` dominates: a
+        variant with any other verdict, `out-of-bounds` included, is on no front and dominates
+        nothing (decided here: the hard bounds of the design refuse a variant outright). The
+        front is printed in the order of the variants, the order of rule `search`: lexicographic
+        over the points in declared order, the first the most significant, each point's values
+        in their order. Each member gives its `delta` as a row does and its `kpis`, the value of
+        every KPI. With no variant that passes it is `[]`. For a set of variants the front does
+        not depend on the order in which the variants were visited.
+
+    - name: prng
+      text: >-
+        The generator of the genetic search (decided here: one algorithm, stated whole, so that
+        two hosts draw the same numbers from one seed). It is SplitMix64 over unsigned 64-bit
+        integers with wrapping arithmetic. Its state is a `u64` and starts as the seed. One draw:
+        the state becomes state + 0x9E3779B97F4A7C15; z is that state; z becomes (z xor (z >> 30))
+        × 0xBF58476D1CE4E5B9; z becomes (z xor (z >> 27)) × 0x94D049BB133111EB; the draw is z xor
+        (z >> 31). From the seed 0 the first four draws are 0xE220A8397B1DCDAF,
+        0x6E789E6AA1B965F4, 0x06C45D188009454F and 0xF88BB8A8724C81EC. `below(n)`, for n at least
+        1, is uniform below n: with m equal to 2^64 mod n, it takes draws until one is at least
+        m and gives that draw modulo n; `below(1)` takes one draw and gives 0. A chance of p
+        percent is `below(100)` less than p, one draw. Nothing else is random in a search: no
+        clock, no address, no thread.
+
+    - name: genetic
+      text: >-
+        The genetic search (design § 7.4: a genome is a delta, crossover takes the edits of two
+        parents at disjoint mutation points, mutation changes one point, a child that fails the
+        check is stillborn), chosen by `gatter search --genetic [--seed <n>] [--threads <n>]
+        <file>`. `--genetic` selects it, `--seed` replaces the seed of the file with an integer
+        from 0 to 18446744073709551615 and is a usage error (exit 2) without `--genetic` or when
+        not such an integer or given twice; the exit codes are those of `search` (0, 1, 2, 4).
+        The parameters are the document's `search.genetic` and, for each key it does not give,
+        its default: `seed` 0, `population` 16, `generations` 20, `crossover` 80 (percent) and
+        `mutation` 30 (percent); the reader holds them to their ranges and
+        `population` × (`generations` + 1) to `search_limit`, the most evaluations (else
+        `MalformedDocument` at `search.genetic.<key>`, at `search.genetic.generations` for the
+        product). The document must declare KPIs (else `MalformedDocument` at
+        `composite.kpis`). The search first takes the steps of rule `search` that come before
+        its product (the base composite, the points, the values of the kind points, the base
+        circuit's KPI steps) and holds the `require` bound of rule `search`; it does not hold
+        the product to `search_limit` (the space is not enumerated), and a variant it is about
+        to evaluate that passes `flatten_limit`, or whose exploration passes
+        `explore_state_limit`, refuses the whole search as rule `search` says. A genome is one
+        value index per point, in point order, 0 the base value; two variants are the same when
+        their genomes are, and each genome is evaluated at most once (the verdict and KPIs of rule
+        `search`, kept by genome). The variant order is the genomes in lexicographic order.
+        Let N be the smaller of `population` and the number of variants (the product of the
+        points' value counts, counted only up to `population`). Draws are taken in one thread, in
+        the order below, and no draw reads a result of the batch being evaluated, so a host may
+        evaluate a batch on any number of threads, in any order, and give the results back in
+        the batch's order, and the output is byte-identical for every thread count. (1) The
+        initial population: its first genome is the base genome, with no draw; then, until N
+        genomes are drawn, a genome is drawn, one `below` of each point's value count in point
+        order, and dropped when an earlier one is the same, the draw then repeating. These N are
+        evaluated as the first batch in the order drawn; the genomes that are not stillborn, in
+        that order, are the population. (2) Each of `generations` generations makes N children,
+        child 0 to N - 1, each by these draws in this order, with `below` over the population's
+        size where an index is drawn: two indexes, the first parent being the one of the two
+        members of the lower rank, the lower index on equal ranks; two more, the second parent
+        the same way; a chance of `crossover` percent, and if it holds, one `below(2)` for each
+        point in point order, 0 taking that point's value index from the first parent and 1 from
+        the second (so each point comes from exactly one parent: crossover at disjoint mutation
+        points), else the child is the first parent; a chance of `mutation` percent, and if it
+        holds and some point has at least two values, `below` of the number m of such points
+        gives the k-th of them in point order, and `below(count - 1)` gives v, the new value
+        index being v when v is below the child's current index at that point and v + 1 when it
+        is not (so the value always changes); when no point has two values nothing is drawn. The
+        children that are not yet evaluated are evaluated as one batch, in order of first
+        appearance. Then the survivors are chosen, with no draw: the pool is the population
+        followed by the children in birth order; a genome equal to an earlier one of the pool
+        is removed, then every stillborn one; the rest are ranked and stably sorted by rank,
+        and the first N are the next population. The rank of a member is that of non-dominated
+        sorting over the members of the pool that have the verdict `passes` (rule `front`): the
+        members no other dominates have rank 0, those no other dominates once rank 0 is removed
+        have rank 1, and so on; a member with any other verdict has the rank that follows the
+        last of those. The ranks used by (2) are those of the population in the same way. A
+        stillborn child is born and dies: it is evaluated once, counts as evaluated and as
+        stillborn, takes no place in the population and is not replaced, and since no draw reads
+        a verdict of its own batch, which children are stillborn does not change a draw. The
+        population is never empty: the base circuit is never stillborn (rule `search` checks it
+        first) and the pool holds the last population. The result is `seed` (the one used),
+        `evaluated` (the distinct variants evaluated, stillborn ones and the base among them),
+        `stillborn` and `front`: the Pareto front (rule `front`) over every evaluated variant,
+        not only the last population, so a variant found once is never lost. The claim of
+        `spec/examples/kpi.yaml`: its search has 12 variants and its `genetic` has `population`
+        12, so N is 12 and the 12 genomes of the first batch are distinct, that is every
+        variant, whatever the seed; the front over every evaluated variant is then the front of
+        the exhaustive table, `evaluated` is 12 and `stillborn` is 6, and the generations,
+        which draw only genomes already evaluated, add nothing. The claim holds by construction
+        and not by the luck of a seed; the operators (rank, tournament, crossover, mutation,
+        survivors) are held by the kernel's tests on other inputs.

@@ -1,0 +1,25 @@
+# A `reliability` KPI in `ticks`: a product and a complement are the operations of a probability,
+# so the word `reliability` goes with the unit `probability` only, and a composition over another
+# unit is a mix of units (rule `kpi`). The reader refuses it, for every command, at the `unit`.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate, with a reliability KPI in ticks.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure: g
+  kpis:
+    - {name: rate, unit: ticks, better: higher, compose: reliability, figures: {and: 0.5}}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.kpis[0].unit
