@@ -1,10 +1,11 @@
-//! Connections: endpoints (`UnknownInstance`, `UnknownPort`), rule 3 (`UnmergedFanIn`,
-//! `UndrivenInput`) and rule 1 (`TypeMismatch`).
+//! Connections of one composite: endpoints (`UnknownInstance`, `UnknownPort`), rule 3
+//! (`UnmergedFanIn`, `UndrivenInput`) and rule 1 (`TypeMismatch`). Every refusal names its
+//! place below `path`, the full path of the composite (rule `nest`).
 
 use std::collections::BTreeMap;
 
+use crate::check::Member;
 use crate::document::{Composite, Connection, Port};
-use crate::instance::Unit;
 use crate::refusal::{Refusal, RefusalWord};
 use crate::types::Type;
 
@@ -13,8 +14,8 @@ use crate::types::Type;
 pub(crate) enum Source {
     /// An exposed input, by index.
     Input(usize),
-    /// An instance output.
-    Output { unit: usize, port: usize },
+    /// A member's output.
+    Output { member: usize, port: usize },
 }
 
 /// The driven end of a connection.
@@ -22,8 +23,8 @@ pub(crate) enum Source {
 pub(crate) enum Sink {
     /// An exposed output, by index.
     Output(usize),
-    /// An instance input.
-    Input { unit: usize, port: usize },
+    /// A member's input.
+    Input { member: usize, port: usize },
 }
 
 /// A connection with both ends resolved.
@@ -33,16 +34,19 @@ pub(crate) struct Wire {
     pub(crate) to: Sink,
 }
 
-/// The instances by name.
+/// The members by name.
 type Index<'a> = BTreeMap<&'a str, usize>;
 
 /// Resolves every connection: first every instance an endpoint names, then every port.
-pub(crate) fn resolve(composite: &Composite, units: &[Unit]) -> Result<Vec<Wire>, Refusal> {
-    let name = composite.name.as_str();
-    let index: Index<'_> = units
+pub(crate) fn resolve(
+    composite: &Composite,
+    members: &[Member],
+    path: &str,
+) -> Result<Vec<Wire>, Refusal> {
+    let index: Index<'_> = members
         .iter()
         .enumerate()
-        .map(|(position, unit)| (unit.name.as_str(), position))
+        .map(|(position, member)| (member.name.as_str(), position))
         .collect();
     for connection in &composite.connections {
         for endpoint in [&connection.from, &connection.to] {
@@ -51,7 +55,7 @@ pub(crate) fn resolve(composite: &Composite, units: &[Unit]) -> Result<Vec<Wire>
             {
                 return Err(Refusal::new(
                     RefusalWord::UnknownInstance,
-                    format!("{name}/{instance}"),
+                    format!("{path}/{instance}"),
                     format!("the composite has no instance `{instance}`"),
                 ));
             }
@@ -60,41 +64,42 @@ pub(crate) fn resolve(composite: &Composite, units: &[Unit]) -> Result<Vec<Wire>
     composite
         .connections
         .iter()
-        .map(|connection| wire(composite, units, &index, connection))
+        .map(|connection| wire(composite, members, &index, connection, path))
         .collect()
 }
 
 fn wire(
     composite: &Composite,
-    units: &[Unit],
+    members: &[Member],
     index: &Index<'_>,
     connection: &Connection,
+    path: &str,
 ) -> Result<Wire, Refusal> {
-    let port_of = |instance: &str, port: &str, side: fn(&Unit) -> &Vec<Port>| {
-        let unit = *index.get(instance)?;
-        let port = position(side(units.get(unit)?), port)?;
-        Some((unit, port))
+    let port_of = |instance: &str, port: &str, side: fn(&Member) -> &Vec<Port>| {
+        let member = *index.get(instance)?;
+        let port = position(side(members.get(member)?), port)?;
+        Some((member, port))
     };
     let from = match connection.from.split_once('.') {
-        Some((instance, port)) => port_of(instance, port, |unit| &unit.outputs)
-            .map(|(unit, port)| Source::Output { unit, port }),
+        Some((instance, port)) => port_of(instance, port, |member| &member.outputs)
+            .map(|(member, port)| Source::Output { member, port }),
         None => position(&composite.inputs, &connection.from).map(Source::Input),
     }
     .ok_or_else(|| {
         unknown_port(
-            composite,
+            path,
             &connection.from,
             "no exposed input and no instance output",
         )
     })?;
     let to = match connection.to.split_once('.') {
-        Some((instance, port)) => port_of(instance, port, |unit| &unit.inputs)
-            .map(|(unit, port)| Sink::Input { unit, port }),
+        Some((instance, port)) => port_of(instance, port, |member| &member.inputs)
+            .map(|(member, port)| Sink::Input { member, port }),
         None => position(&composite.outputs, &connection.to).map(Sink::Output),
     }
     .ok_or_else(|| {
         unknown_port(
-            composite,
+            path,
             &connection.to,
             "no exposed output and no instance input",
         )
@@ -106,10 +111,10 @@ fn position(ports: &[Port], name: &str) -> Option<usize> {
     ports.iter().position(|port| port.name == name)
 }
 
-fn unknown_port(composite: &Composite, endpoint: &str, what: &str) -> Refusal {
+fn unknown_port(path: &str, endpoint: &str, what: &str) -> Refusal {
     let at = match endpoint.split_once('.') {
-        Some(_) => format!("{}/{endpoint}", composite.name),
-        None => format!("{}.{endpoint}", composite.name),
+        Some(_) => format!("{path}/{endpoint}"),
+        None => format!("{path}.{endpoint}"),
     };
     Refusal::new(
         RefusalWord::UnknownPort,
@@ -118,21 +123,24 @@ fn unknown_port(composite: &Composite, endpoint: &str, what: &str) -> Refusal {
     )
 }
 
-/// The instance path of a sink: `<composite>/<instance>.<port>` or `<composite>.<port>`.
-pub(crate) fn sink_path(composite: &Composite, units: &[Unit], sink: Sink) -> String {
+/// The instance path of a sink: `<path>/<instance>.<port>` or `<path>.<port>`.
+pub(crate) fn sink_path(
+    composite: &Composite,
+    members: &[Member],
+    sink: Sink,
+    path: &str,
+) -> String {
     match sink {
-        Sink::Output(index) => format!(
-            "{}.{}",
-            composite.name,
-            port_name(&composite.outputs, index)
-        ),
-        Sink::Input { unit, port } => {
-            let unit = units.get(unit);
-            let instance = unit.map(|unit| unit.name.as_str()).unwrap_or_default();
-            let port = unit
-                .map(|unit| port_name(&unit.inputs, port))
+        Sink::Output(index) => format!("{path}.{}", port_name(&composite.outputs, index)),
+        Sink::Input { member, port } => {
+            let member = members.get(member);
+            let instance = member
+                .map(|member| member.name.as_str())
                 .unwrap_or_default();
-            format!("{}/{instance}.{port}", composite.name)
+            let port = member
+                .map(|member| port_name(&member.inputs, port))
+                .unwrap_or_default();
+            format!("{path}/{instance}.{port}")
         }
     }
 }
@@ -144,47 +152,39 @@ fn port_name(ports: &[Port], index: usize) -> &str {
         .unwrap_or_default()
 }
 
-/// Every sink in the order of rule `check-order`: instances in declaration order with their
-/// inputs in port order, then the exposed outputs.
-pub(crate) fn sinks(composite: &Composite, units: &[Unit]) -> Vec<Sink> {
-    let inputs = units.iter().enumerate().flat_map(|(unit, instance)| {
-        (0..instance.inputs.len()).map(move |port| Sink::Input { unit, port })
-    });
-    inputs
-        .chain((0..composite.outputs.len()).map(Sink::Output))
-        .collect()
-}
-
-/// Rule 3: the one wire that drives each sink, in the order of `sinks`.
+/// Rule 3: each member input and exposed output driven by exactly one wire, checked in the
+/// order of rule `check-order`: members in declaration order with their inputs in port order,
+/// then the exposed outputs.
 pub(crate) fn drivers(
     composite: &Composite,
-    units: &[Unit],
+    members: &[Member],
     wires: &[Wire],
-) -> Result<Vec<Source>, Refusal> {
-    let sinks = sinks(composite, units);
-    let mut input_base = Vec::with_capacity(units.len());
-    let mut next = 0;
-    for unit in units {
-        input_base.push(next);
-        next += unit.inputs.len();
+    path: &str,
+) -> Result<(), Refusal> {
+    let mut input_base = Vec::with_capacity(members.len());
+    let mut sinks = Vec::new();
+    for (member, instance) in members.iter().enumerate() {
+        input_base.push(sinks.len());
+        sinks.extend((0..instance.inputs.len()).map(|port| Sink::Input { member, port }));
     }
+    let outputs_base = sinks.len();
+    sinks.extend((0..composite.outputs.len()).map(Sink::Output));
     let slot = |sink: Sink| match sink {
-        Sink::Input { unit, port } => input_base.get(unit).map(|base| base + port),
-        Sink::Output(index) => Some(next + index),
+        Sink::Input { member, port } => input_base.get(member).map(|base| base + port),
+        Sink::Output(index) => Some(outputs_base + index),
     };
-    let mut driving: Vec<(usize, Option<Source>)> = vec![(0, None); sinks.len()];
+    let mut driving = vec![0_usize; sinks.len()];
     for wire in wires {
-        if let Some(entry) = slot(wire.to).and_then(|slot| driving.get_mut(slot)) {
-            entry.0 += 1;
-            entry.1.get_or_insert(wire.from);
+        if let Some(count) = slot(wire.to).and_then(|slot| driving.get_mut(slot)) {
+            *count += 1;
         }
     }
     let first = |count: fn(usize) -> bool| {
         sinks
             .iter()
             .zip(&driving)
-            .find(|(_, (drivers, _))| count(*drivers))
-            .map(|(sink, _)| sink_path(composite, units, *sink))
+            .find(|(_, drivers)| count(**drivers))
+            .map(|(sink, _)| sink_path(composite, members, *sink, path))
     };
     if let Some(at) = first(|drivers| drivers > 1) {
         return Err(Refusal::new(
@@ -200,23 +200,25 @@ pub(crate) fn drivers(
             "no connection drives this input",
         ));
     }
-    Ok(driving
-        .into_iter()
-        .filter_map(|(_, source)| source)
-        .collect())
+    Ok(())
 }
 
 /// Rule 1 over every connection in declaration order.
-pub(crate) fn types(composite: &Composite, units: &[Unit], wires: &[Wire]) -> Result<(), Refusal> {
+pub(crate) fn types(
+    composite: &Composite,
+    members: &[Member],
+    wires: &[Wire],
+    path: &str,
+) -> Result<(), Refusal> {
     for wire in wires {
-        let from = source_type(composite, units, wire.from);
-        let to = sink_type(composite, units, wire.to);
+        let from = source_type(composite, members, wire.from);
+        let to = sink_type(composite, members, wire.to);
         if let (Some(from), Some(to)) = (from, to)
             && !from.is_subtype_of(to)
         {
             return Err(Refusal::new(
                 RefusalWord::TypeMismatch,
-                sink_path(composite, units, wire.to),
+                sink_path(composite, members, wire.to, path),
                 format!("{from} is not a subtype of {to}"),
             ));
         }
@@ -224,20 +226,28 @@ pub(crate) fn types(composite: &Composite, units: &[Unit], wires: &[Wire]) -> Re
     Ok(())
 }
 
+/// The type of a connection's driving end.
 pub(crate) fn source_type<'a>(
     composite: &'a Composite,
-    units: &'a [Unit],
+    members: &'a [Member],
     source: Source,
 ) -> Option<&'a Type> {
     match source {
         Source::Input(index) => composite.inputs.get(index).map(|port| &port.ty),
-        Source::Output { unit, port } => units.get(unit)?.outputs.get(port).map(|port| &port.ty),
+        Source::Output { member, port } => {
+            members.get(member)?.outputs.get(port).map(|port| &port.ty)
+        }
     }
 }
 
-fn sink_type<'a>(composite: &'a Composite, units: &'a [Unit], sink: Sink) -> Option<&'a Type> {
+/// The type of a connection's driven end.
+pub(crate) fn sink_type<'a>(
+    composite: &'a Composite,
+    members: &'a [Member],
+    sink: Sink,
+) -> Option<&'a Type> {
     match sink {
         Sink::Output(index) => composite.outputs.get(index).map(|port| &port.ty),
-        Sink::Input { unit, port } => units.get(unit)?.inputs.get(port).map(|port| &port.ty),
+        Sink::Input { member, port } => members.get(member)?.inputs.get(port).map(|port| &port.ty),
     }
 }

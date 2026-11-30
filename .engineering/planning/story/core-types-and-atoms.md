@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:core-types-and-atoms
 kind: story
-status: proposed
+status: active
 title: The remaining types and atoms, and nested composites
 summary: 'Rest of design story 2: types of 3.2, atoms of 3.5, nested composites with instance paths.'
 relations:
@@ -15,9 +15,10 @@ scope:
   path: crates/gatter-explore
 - confidence: inferred
   path: spec
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"review_outcome":1}}}
+- {from: "proposed", to: "active", at: "2026-11-30T02:57:47Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":1}}}
 ---
 # The remaining types and atoms, and nested composites
 

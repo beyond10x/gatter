@@ -13,6 +13,7 @@ mod document;
 mod instance;
 mod name;
 mod node;
+mod path;
 mod predicate;
 mod refusal;
 mod scenario;
@@ -20,21 +21,28 @@ mod state;
 mod step;
 mod types;
 
-pub use catalog::{Behaviour, Catalog, Kind};
-pub use check::{BoundProperty, Circuit, Probe, check, check_with};
-pub use constants::{EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, IMPLICATION_LIMIT, SEARCH_LIMIT};
+pub use catalog::{Behaviour, Catalog, Kind, KindRef};
+pub use check::{
+    BoundProperty, Circuit, PlacedInstance, Probe, Sizes, check, check_counted, check_document,
+    check_with,
+};
+pub use constants::{
+    EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, FLATTEN_LIMIT, IMPLICATION_LIMIT, SEARCH_LIMIT,
+};
 pub use document::{
     AbsentPolicy, Assignment, CheckExpect, CheckSection, ComponentKind, Composite,
     CompositeDocument, CompositeScenario, CompositeTick, Connection, Constant, Contract, Document,
     Edit, ExpectedPropertyFailure, ExpectedRefusal, ExpectedScenarioFailure, ExploreExpect,
     ExploreSection, FORMAT, Field, Instance, KindScenario, KindSignature, KindTick, Meta,
-    MutationPoint, Obligation, ParamRef, Parameter, ParameterSort, PointKind, Port, Ports,
-    Property, PropertyResult, PropertyVerdict, RefusalEntry, Rule, SearchExpect, SearchMode,
-    SearchResultRow, SearchSection, Shape, TypeConstructor, Verdict, Word, WordSet, read,
+    MutationPoint, Obligation, ParamRef, Parameter, ParameterSort, PointKind, Port, PortEach,
+    PortEntry, PortFields, Ports, Property, PropertyResult, PropertyVerdict, RefusalEntry, Rule,
+    SearchExpect, SearchMode, SearchResultRow, SearchSection, Shape, TypeConstructor, Verdict,
+    Word, WordSet, read,
 };
 pub use instance::{StateSpec, Unit};
 pub use name::Name;
 pub use node::Node;
+pub use path::Path;
 pub use predicate::{BoundPredicate, Predicate};
 pub use refusal::{Command, Refusal, RefusalWord};
 pub use scenario::{
@@ -43,4 +51,4 @@ pub use scenario::{
 };
 pub use state::State;
 pub use step::{Evaluation, evaluate, step};
-pub use types::{Literal, Type, TypeExpr, TypeForm, Value};
+pub use types::{Literal, RecordField, Type, TypeExpr, TypeForm, Value};

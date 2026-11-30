@@ -1,0 +1,42 @@
+# The base instance `g` is a `timer` that carries the parameter `t`. The second value of the kind
+# point, `delay`, is an entry of `composites` with the ports of `timer` (start to due, both bool)
+# and no parameters, so the kind values do not differ in ports, only in parameters: the
+# instance's `params` are not valid for `delay`. Rule `search` (spec/meta/semantics.yaml)
+# refuses it up front, at `search.points[0].values[1]`, so that the variant never exists to be
+# stillborn. `delay` is reached by being that value (rule `entries`). With an atom that takes
+# `t` as the value, the search is admitted: spec/examples/kind-point-params.yaml.
+format: gatter/1
+composites:
+  - name: delay
+    summary: Passes start through one tick later.
+    inputs:
+      - {name: start, type: bool}
+    outputs:
+      - {name: due, type: bool}
+    instances:
+      - {name: n, kind: register, params: {t: bool, init: false}}
+    connections:
+      - {from: start, to: n.d}
+      - {from: n.q, to: due}
+
+composite:
+  name: top
+  summary: One timer, which the search may exchange for an entry that takes no parameters.
+  inputs:
+    - {name: start, type: bool}
+  outputs:
+    - {name: due, type: bool}
+  instances:
+    - {name: g, kind: timer, params: {t: {int: [0, 2]}}}
+  connections:
+    - {from: start, to: g.start}
+    - {from: g.due, to: due}
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {name: g_kind, point: kind, at: g, values: [timer, delay]}
+refuse:
+  command: search
+  word: MalformedDocument
+  at: search.points[0].values[1]

@@ -1,7 +1,9 @@
-//! `spec/examples/confirm.yaml`: its exploration gives what the file's `explore.expect` states,
-//! and the shortest failing trace replays through `step` to the property failure.
+//! The examples of `spec/examples/`: each exploration gives what the file's `explore.expect`
+//! states, and the shortest failing trace replays through `step` to the property failure.
 
-use gatter_core::{BoundProperty, Circuit, PropertyVerdict, State, Value, check, evaluate, step};
+use gatter_core::{
+    BoundProperty, Circuit, PropertyVerdict, State, Value, check, check_document, evaluate, step,
+};
 use gatter_explore::explore;
 
 use crate::support::spec_composite;
@@ -27,7 +29,10 @@ fn combinations(circuit: &Circuit) -> Vec<Vec<Value>> {
         .inputs()
         .iter()
         .fold(vec![Vec::new()], |partial, port| {
-            let values = port.ty.values().expect("a finite input");
+            let values = port
+                .ty
+                .values_within(gatter_core::EXPLORE_INPUT_LIMIT)
+                .expect("a finite input");
             partial
                 .iter()
                 .flat_map(|prefix| {
@@ -163,4 +168,39 @@ fn states_and_trace_ticks_name_their_keys_in_declaration_order() {
     for tick in ticks {
         assert_eq!(keys(tick), ["req", "ack"]);
     }
+}
+
+/// `spec/examples/nested.yaml`: the exploration of composites nested two levels gives what the
+/// file states, its states keyed by path in the order of rule `nest`, and the failing trace of
+/// `never_full` replays through `step` to the failure.
+#[test]
+fn exploring_nested_gives_what_the_file_states() {
+    let document = spec_composite("examples/nested.yaml");
+    let section = document.explore.clone().expect("nested.yaml explores");
+    let expected = section
+        .expect
+        .expect("nested.yaml states what explore gives");
+    let circuit = check_document(&document).unwrap_or_else(|refusal| panic!("{refusal}"));
+    let exploration =
+        explore(&circuit, section.bound).unwrap_or_else(|refusal| panic!("{refusal}"));
+    let expect = exploration.expect();
+    assert_eq!(expect, expected);
+    for state in &expect.states {
+        let keys: Vec<&str> = state.iter().map(|(path, _)| path.as_str()).collect();
+        assert_eq!(keys, ["t/e/last", "t/c"]);
+    }
+    let never_full = property(&circuit, "never_full");
+    let trace = exploration
+        .properties()
+        .iter()
+        .find(|outcome| outcome.name == "never_full")
+        .and_then(|outcome| outcome.failure.clone())
+        .expect("never_full fails");
+    let (last, prefix) = trace.split_last().expect("a trace has a tick");
+    let mut state = circuit.initial_state();
+    for inputs in prefix {
+        assert!(never_full.holds(&evaluate(&circuit, &state, inputs), &state));
+        state = step(&circuit, &state, inputs).1;
+    }
+    assert!(!never_full.holds(&evaluate(&circuit, &state, last), &state));
 }

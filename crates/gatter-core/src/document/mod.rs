@@ -4,6 +4,7 @@ mod assignment;
 mod composite;
 mod kind;
 mod meta;
+mod nesting;
 mod sections;
 mod validate;
 
@@ -14,7 +15,7 @@ pub use assignment::Assignment;
 pub use composite::{Composite, CompositeScenario, CompositeTick, Connection, Instance, Property};
 pub use kind::{
     AbsentPolicy, ComponentKind, Contract, KindScenario, KindSignature, KindTick, ParamRef,
-    Parameter, ParameterSort, Port, Ports,
+    Parameter, ParameterSort, Port, PortEach, PortEntry, PortFields, Ports,
 };
 pub use meta::{Constant, Field, Meta, RefusalEntry, Rule, Shape, TypeConstructor, Word, WordSet};
 pub use sections::{
@@ -46,8 +47,11 @@ pub enum Document {
 /// command must give.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CompositeDocument {
-    /// The composite.
+    /// The top composite: the one `check`, `run`, `explore` and `search` are given.
     pub composite: Composite,
+    /// The composites the top composite nests, each a kind that the top composite and every
+    /// later entry may instantiate by its name (rule `nest`).
+    pub composites: Vec<Composite>,
     /// What `check` gives.
     pub check: Option<CheckSection>,
     /// The exploration and what it gives.
@@ -66,6 +70,8 @@ struct RawDocument {
     kind: Option<ComponentKind>,
     #[serde(default)]
     composite: Option<Composite>,
+    #[serde(default)]
+    composites: Option<Vec<Composite>>,
     #[serde(default)]
     meta: Option<Meta>,
     #[serde(default)]
@@ -86,7 +92,7 @@ pub fn read(text: &str) -> Result<Document, Refusal> {
     check_format(&tree)?;
     let raw: RawDocument = parse(text)?;
     let document = assemble(raw)?;
-    validate::document(&document)?;
+    validate::document(&document, &tree)?;
     Ok(document)
 }
 
@@ -129,6 +135,7 @@ fn assemble(raw: RawDocument) -> Result<Document, Refusal> {
         format,
         kind,
         composite,
+        composites,
         meta,
         check,
         explore,
@@ -156,6 +163,7 @@ fn assemble(raw: RawDocument) -> Result<Document, Refusal> {
     if let Some(composite) = composite {
         return Ok(Document::Composite(Box::new(CompositeDocument {
             composite,
+            composites: composites.unwrap_or_default(),
             check,
             explore,
             search,
@@ -163,6 +171,7 @@ fn assemble(raw: RawDocument) -> Result<Document, Refusal> {
         })));
     }
     let sections = [
+        ("composites", composites.is_some()),
         ("check", check.is_some()),
         ("explore", explore.is_some()),
         ("search", search.is_some()),

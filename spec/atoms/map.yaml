@@ -1,0 +1,83 @@
+format: gatter/1
+kind:
+  name: map
+  summary: "A total function given as a table: one row per present value of a finite input type; a row may give absent; strict in absent."
+  parameters:
+    - {name: from, sort: type, one_of: [bool, tri, int, enum, bits, record, option]}
+    - {name: to, sort: type}
+    - {name: table, sort: table}
+  inputs:
+    - {name: a, type: {param: from}}
+  outputs:
+    - {name: z, type: {param: to}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: strict
+  scenarios:
+    - name: int-to-enum
+      summary: Every row of a table from an int to an enum, two values sharing one.
+      params:
+        from: {int: [0, 3]}
+        to: {enum: [zero, few, many]}
+        table:
+          - {in: 0, out: zero}
+          - {in: 1, out: few}
+          - {in: 2, out: few}
+          - {in: 3, out: many}
+      ticks:
+        - {in: {a: 0}, out: {z: zero}}
+        - {in: {a: 1}, out: {z: few}}
+        - {in: {a: 2}, out: {z: few}}
+        - {in: {a: 3}, out: {z: many}}
+    - name: rows-in-any-order
+      summary: "A table from tri to bool written out of value order; unknown maps to true."
+      params:
+        from: tri
+        to: bool
+        table:
+          - {in: true, out: true}
+          - {in: false, out: false}
+          - {in: unknown, out: true}
+      ticks:
+        - {in: {a: unknown}, out: {z: true}}
+        - {in: {a: false}, out: {z: false}}
+        - {in: {a: true}, out: {z: true}}
+    - name: over-bits
+      summary: "A table from bits<2> to an option of bool, `none` for the two words with differing bits."
+      params:
+        from: {bits: 2}
+        to: {option: bool}
+        table:
+          - {in: "00", out: false}
+          - {in: "01", out: none}
+          - {in: "10", out: none}
+          - {in: "11", out: true}
+      ticks:
+        - {in: {a: "00"}, out: {z: false}}
+        - {in: {a: "01"}, out: {z: none}}
+        - {in: {a: "10"}, out: {z: none}}
+        - {in: {a: "11"}, out: {z: true}}
+    - name: a-row-may-give-absent
+      summary: "A row whose `out` is absent filters that value out of the stream."
+      params:
+        from: bool
+        to: {enum: [kept]}
+        table:
+          - {in: false, out: absent}
+          - {in: true, out: kept}
+      ticks:
+        - {in: {a: true}, out: {z: kept}}
+        - {in: {a: false}, out: {z: absent}}
+    - name: absent-is-strict
+      summary: An absent input makes the output absent; no row is read.
+      params:
+        from: bool
+        to: bool
+        table:
+          - {in: false, out: true}
+          - {in: true, out: false}
+      ticks:
+        - {in: {a: absent}, out: {z: absent}}
+        - {in: {a: false}, out: {z: true}}

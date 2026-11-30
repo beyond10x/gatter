@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:behaviour-tree-atoms
 kind: story
-status: proposed
+status: active
 title: Behaviour-tree atoms compiled to fsm
 summary: 'Design story 3: sequence, fallback, parallel, decorator, condition, action compiled to fsm.'
 relations:
@@ -13,9 +13,10 @@ scope:
   path: crates/gatter-core
 - confidence: inferred
   path: spec
-revision: 5
+revision: 6
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":2}}}
+- {from: "proposed", to: "active", at: "2026-11-30T04:30:45Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"review_outcome":2}}}
 ---
 # Behaviour-tree atoms compiled to `fsm`
 

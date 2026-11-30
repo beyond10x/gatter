@@ -156,8 +156,11 @@ Each atom has its contract and its scenarios in `spec/atoms/` (to be written).
 ### 3.6 Composites
 
 A composite is a set of instances, connections and exposed ports, and it is a component: it has
-ports and a contract (derived, or declared and checked against the derived one). Composites nest
-without limit; a check names the instance path at fault (`router/filter/and#2.in[1]`).
+ports and a contract (derived, or declared and checked against the derived one). Composites nest to
+any depth; a check names the instance path at fault (`router/filter/and#2.in[1]`). The flattened
+circuit has at most 65,536 atom instances: a check counts them per composite without flattening
+and refuses a larger circuit, and a search refuses a variant whose kind choices would pass the
+limit.
 
 ### 3.7 The meta-spec
 

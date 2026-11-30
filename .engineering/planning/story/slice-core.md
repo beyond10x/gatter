@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:slice-core
 kind: story
-status: active
+status: implemented
 title: gatter-core over the slice
 summary: Read gatter/1, check (rule 1, fan-in, loops), step, scenario runner, IO-free boundary test.
 relations:
@@ -16,10 +16,11 @@ scope:
   path: Cargo.toml
 - confidence: inferred
   path: crates/gatter-core
-revision: 5
+revision: 6
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"review_outcome":1}}}
 - {from: "proposed", to: "active", at: "2026-11-30T01:27:48Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":1}}}
+- {from: "active", to: "implemented", at: "2026-11-30T02:57:47Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"test_result":1,"review_outcome":1}}}
 ---
 # `gatter-core` over the slice
 

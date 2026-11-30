@@ -1,0 +1,183 @@
+//! What each atom gives at a tick and the state it takes next (the rules `absent`, `gates`,
+//! `register`, `fsm`, `mux`, `compare`, `map`, `records`, `merge`, `counter` and `timer` of
+//! `spec/meta/semantics.yaml`).
+
+use std::cmp::Ordering;
+
+use crate::document::AbsentPolicy;
+use crate::instance::{Comparison, Fsm, Machine, Op, Transition, Unit};
+use crate::name::Name;
+use crate::types::Value;
+
+static ABSENT: Value = Value::Absent;
+
+/// A unit's outputs at a tick; a unit of latency 1 or more is given no inputs.
+pub(super) fn emit(unit: &Unit, state: &Value, inputs: &[Value]) -> Vec<Value> {
+    let strict_absent = unit.absent == AbsentPolicy::Strict && inputs.contains(&Value::Absent);
+    if strict_absent {
+        return vec![Value::Absent; unit.outputs.len()];
+    }
+    let input = |index: usize| inputs.get(index).unwrap_or(&ABSENT);
+    match &unit.machine {
+        Machine::And => vec![kleene_and(input(0), input(1))],
+        Machine::Or => vec![kleene_or(input(0), input(1))],
+        Machine::Not => vec![kleene_not(input(0))],
+        Machine::Xor => vec![kleene_xor(input(0), input(1))],
+        Machine::Mux(variants) => vec![select(variants, inputs)],
+        Machine::Compare(comparison) => vec![compare(comparison, input(0), input(1))],
+        Machine::Map(table) => vec![table.get(input(0)).cloned().unwrap_or(Value::Absent)],
+        Machine::Pack(fields) => vec![Value::Record(
+            fields.iter().cloned().zip(inputs.iter().cloned()).collect(),
+        )],
+        Machine::Unpack(fields) => fields
+            .iter()
+            .map(|field| field_of(input(0), field))
+            .collect(),
+        Machine::Merge => vec![
+            inputs
+                .iter()
+                .find(|value| **value != Value::Absent)
+                .cloned()
+                .unwrap_or(Value::Absent),
+        ],
+        Machine::Register => vec![state.clone()],
+        Machine::Counter { .. } => vec![state.clone()],
+        Machine::Timer { .. } => vec![Value::from(*state == Value::Int(1))],
+        Machine::Fsm(fsm) => match fire(fsm, state, inputs) {
+            Some(transition) => transition.out.clone(),
+            None => vec![Value::Absent; unit.outputs.len()],
+        },
+    }
+}
+
+/// A unit's state after a tick.
+pub(super) fn advance(unit: &Unit, state: &Value, inputs: &[Value]) -> Value {
+    let input = |index: usize| inputs.get(index).unwrap_or(&ABSENT);
+    match &unit.machine {
+        Machine::Register => input(0).clone(),
+        Machine::Counter { lo, hi } => match state {
+            _ if input(1).is_true() => Value::Int(*lo),
+            Value::Int(count) if input(0).is_true() => {
+                Value::Int(if count >= hi { *lo } else { count + 1 })
+            }
+            _ => state.clone(),
+        },
+        Machine::Timer { n } => match state {
+            _ if input(0).is_true() => Value::Int(*n),
+            Value::Int(count) if *count > 0 => Value::Int(count - 1),
+            _ => Value::Int(0),
+        },
+        Machine::Fsm(fsm) => fire(fsm, state, inputs)
+            .and_then(|transition| fsm.states.get(transition.to))
+            .map_or_else(|| state.clone(), |to| Value::Variant(to.clone())),
+        _ => state.clone(),
+    }
+}
+
+/// The first enabled transition from the current state, in declared order.
+fn fire<'a>(fsm: &'a Fsm, state: &Value, inputs: &[Value]) -> Option<&'a Transition> {
+    let Value::Variant(current) = state else {
+        return None;
+    };
+    let current = fsm.states.iter().position(|name| name == current)?;
+    let read = |index: &usize| inputs.get(*index).unwrap_or(&ABSENT);
+    fsm.transitions.iter().find(|transition| {
+        transition.from == current
+            && transition
+                .when
+                .as_ref()
+                .is_none_or(|guard| guard.holds(&read))
+    })
+}
+
+/// A `mux`: the input of the variant `sel` names, `absent` when `sel` is absent.
+fn select(variants: &[Name], inputs: &[Value]) -> Value {
+    let Some(Value::Variant(selected)) = inputs.first() else {
+        return Value::Absent;
+    };
+    variants
+        .iter()
+        .position(|variant| variant == selected)
+        .and_then(|position| inputs.get(position + 1))
+        .cloned()
+        .unwrap_or(Value::Absent)
+}
+
+/// A `compare`: ints by value, enum variants by declared order, the first the least.
+fn compare(comparison: &Comparison, a: &Value, b: &Value) -> Value {
+    let rank = |value: &Value| match value {
+        Value::Variant(name) => comparison
+            .order
+            .iter()
+            .position(|variant| variant == name)
+            .and_then(|position| i64::try_from(position).ok()),
+        Value::Int(value) => Some(*value),
+        _ => None,
+    };
+    let (Some(a), Some(b)) = (rank(a), rank(b)) else {
+        return Value::Absent;
+    };
+    let ordering = a.cmp(&b);
+    Value::from(match comparison.op {
+        Op::Eq => ordering == Ordering::Equal,
+        Op::Ne => ordering != Ordering::Equal,
+        Op::Lt => ordering == Ordering::Less,
+        Op::Le => ordering != Ordering::Greater,
+        Op::Gt => ordering == Ordering::Greater,
+        Op::Ge => ordering != Ordering::Less,
+    })
+}
+
+/// The value of `field` in a record; `absent` for anything else.
+fn field_of(record: &Value, field: &Name) -> Value {
+    match record {
+        Value::Record(entries) => entries
+            .iter()
+            .find(|(name, _)| name == field)
+            .map_or(Value::Absent, |(_, value)| value.clone()),
+        _ => Value::Absent,
+    }
+}
+
+/// A value of `bool` or `tri` as Kleene's truth value; `None` for any other value.
+fn truth(value: &Value) -> Option<Value> {
+    match value {
+        Value::False | Value::True | Value::Unknown => Some(value.clone()),
+        _ => None,
+    }
+}
+
+fn kleene_and(a: &Value, b: &Value) -> Value {
+    match (truth(a), truth(b)) {
+        (Some(Value::False), Some(_)) | (Some(_), Some(Value::False)) => Value::False,
+        (Some(Value::True), Some(Value::True)) => Value::True,
+        (Some(_), Some(_)) => Value::Unknown,
+        _ => Value::Absent,
+    }
+}
+
+fn kleene_or(a: &Value, b: &Value) -> Value {
+    match (truth(a), truth(b)) {
+        (Some(Value::True), Some(_)) | (Some(_), Some(Value::True)) => Value::True,
+        (Some(Value::False), Some(Value::False)) => Value::False,
+        (Some(_), Some(_)) => Value::Unknown,
+        _ => Value::Absent,
+    }
+}
+
+fn kleene_not(a: &Value) -> Value {
+    match truth(a) {
+        Some(Value::False) => Value::True,
+        Some(Value::True) => Value::False,
+        Some(_) => Value::Unknown,
+        None => Value::Absent,
+    }
+}
+
+fn kleene_xor(a: &Value, b: &Value) -> Value {
+    match (truth(a), truth(b)) {
+        (Some(Value::Unknown), Some(_)) | (Some(_), Some(Value::Unknown)) => Value::Unknown,
+        (Some(a), Some(b)) => Value::from(a != b),
+        _ => Value::Absent,
+    }
+}

@@ -1,0 +1,36 @@
+format: gatter/1
+kind:
+  name: unpack
+  summary: "Splits a record into one output per field; strict in absent."
+  parameters:
+    - {name: t, sort: type, one_of: [record]}
+  inputs:
+    - {name: a, type: {param: t}}
+  outputs:
+    - {fields: t}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: strict
+  scenarios:
+    - name: unpacks-fields
+      summary: Each output is its field of the record.
+      params:
+        t: {record: [{name: active, type: bool}, {name: level, type: {int: [0, 3]}}]}
+      ticks:
+        - {in: {a: {active: true, level: 3}}, out: {active: true, level: 3}}
+        - {in: {a: {level: 1, active: false}}, out: {active: false, level: 1}}
+    - name: option-field
+      summary: "An option field gives `none` or its held value."
+      params:
+        t: {record: [{name: id, type: {enum: [a, b]}}, {name: note, type: {option: bool}}]}
+      ticks:
+        - {in: {a: {id: b, note: none}}, out: {id: b, note: none}}
+        - {in: {a: {id: a, note: false}}, out: {id: a, note: false}}
+    - name: absent-is-strict
+      summary: An absent record makes every output absent.
+      params:
+        t: {record: [{name: active, type: bool}, {name: level, type: {int: [0, 3]}}]}
+      ticks:
+        - {in: {a: absent}, out: {active: absent, level: absent}}

@@ -33,11 +33,13 @@ pub enum RefusalWord {
     ExplorationTooLarge,
     /// A search's product is over the search limit.
     SearchTooLarge,
+    /// The flattened circuit has more atom instances than the flatten limit.
+    CircuitTooLarge,
 }
 
 impl RefusalWord {
     /// Every word, in the order of `spec/meta/refusals.yaml`.
-    pub const ALL: [RefusalWord; 13] = [
+    pub const ALL: [RefusalWord; 14] = [
         RefusalWord::UnsupportedFormat,
         RefusalWord::MalformedDocument,
         RefusalWord::UnknownKind,
@@ -51,6 +53,7 @@ impl RefusalWord {
         RefusalWord::NonFiniteType,
         RefusalWord::ExplorationTooLarge,
         RefusalWord::SearchTooLarge,
+        RefusalWord::CircuitTooLarge,
     ];
 
     /// The word as documents spell it.
@@ -69,6 +72,7 @@ impl RefusalWord {
             RefusalWord::NonFiniteType => "NonFiniteType",
             RefusalWord::ExplorationTooLarge => "ExplorationTooLarge",
             RefusalWord::SearchTooLarge => "SearchTooLarge",
+            RefusalWord::CircuitTooLarge => "CircuitTooLarge",
         }
     }
 }
