@@ -183,3 +183,83 @@ fn checking_a_wide_fold_of_inputs_is_linear() {
     assert!(admitted);
     assert_linear((200, small), (400, large));
 }
+
+/// `k` + 1 entries: `d0` holds one inverter, each `d<i>` two instances of `d<i-1>` in a row,
+/// and the top holds one `d<k>`. The document grows by one entry per level; the circuit it
+/// flattens to holds 2^k inverters in a row.
+fn doubling(k: usize) -> String {
+    let mut text = String::from(
+        "format: gatter/1\ncomposites:\n  - name: d0\n    summary: One inverter.\n    \
+         inputs: [{name: x, type: bool}]\n    outputs: [{name: y, type: bool}]\n    \
+         instances: [{name: n, kind: not, params: {t: bool}}]\n    \
+         connections: [{from: x, to: n.a}, {from: n.z, to: y}]\n",
+    );
+    for level in 1..=k {
+        let below = level - 1;
+        text += &format!(
+            "  - name: d{level}\n    summary: Two of the level below.\n    \
+             inputs: [{{name: x, type: bool}}]\n    outputs: [{{name: y, type: bool}}]\n    \
+             instances: [{{name: a, kind: d{below}}}, {{name: b, kind: d{below}}}]\n    \
+             connections: [{{from: x, to: a.x}}, {{from: a.y, to: b.x}}, {{from: b.y, to: y}}]\n"
+        );
+    }
+    text += &format!(
+        "composite:\n  name: top\n  summary: The top level.\n  \
+         inputs: [{{name: x, type: bool}}]\n  outputs: [{{name: y, type: bool}}]\n  \
+         instances: [{{name: g, kind: d{k}}}]\n  \
+         connections: [{{from: x, to: g.x}}, {{from: g.y, to: y}}]\n"
+    );
+    text
+}
+
+/// The steps `check` takes over `doubling(k)` and the circuit it admits.
+fn doubling_check(k: usize) -> (u64, gatter_core::Circuit) {
+    let Ok(gatter_core::Document::Composite(document)) = read(&doubling(k)) else {
+        panic!("the doubling document of k = {k} is read");
+    };
+    let catalog = Catalog::atoms().with_composites(&document.composites);
+    let (result, steps) = check_counted(&catalog, &document.composite);
+    (steps, result.unwrap_or_else(|refusal| panic!("{refusal}")))
+}
+
+/// The flattened size is 2^k for a document of k + 1 entries: `check` places every atom, and a
+/// tick of `step` (so every tick of `run` and of `explore`) evaluates every one of them. Each
+/// level added doubles the work of `check`.
+#[test]
+fn a_document_that_doubles_per_level_flattens_to_two_to_the_k_atoms() {
+    let mut previous = 0;
+    for k in [6_usize, 7, 8, 9, 10] {
+        let (steps, circuit) = doubling_check(k);
+        assert_eq!(circuit.units().len(), 1 << k, "k = {k}");
+        let deepest = format!("g/{}n", "b/".repeat(k));
+        assert_eq!(
+            circuit.units().last().map(|unit| unit.path.as_str()),
+            Some(deepest.as_str())
+        );
+        let (outputs, _) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+        assert_eq!(outputs, [Value::True], "2^{k} inverters in a row pass x");
+        if previous > 0 {
+            assert!(
+                steps * 10 > previous * 18,
+                "k = {k}: {steps} steps, k - 1: {previous}; each level about doubles the work"
+            );
+        }
+        previous = steps;
+    }
+}
+
+/// `check_counted` states that the work of `check` grows linearly with the document. The
+/// document of k = 12 is under twice the text of k = 6; its work is about 2^6 times as much,
+/// since `check` flattens the circuit to 2^k atoms and the spec sets no bound on that size.
+/// At k = 30 (a document of 31 entries) `check` would place 2^30 atoms.
+#[test]
+fn checking_a_document_that_doubles_per_level_is_linear_in_the_document() {
+    assert!(doubling(12).len() < 2 * doubling(6).len());
+    let (small, _) = doubling_check(6);
+    let (large, _) = doubling_check(12);
+    assert!(
+        large <= 2 * small,
+        "{small} steps for k = 6 (64 atoms), {large} steps for k = 12 (4,096 atoms): \
+         the work is not linear in the document"
+    );
+}
