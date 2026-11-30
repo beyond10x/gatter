@@ -8,14 +8,48 @@ structural variants. Humans start at [`README.md`](README.md); the design is
 
 ## State
 
-Design only (2026-11-26). No code, no ESS specification, no planning store. Public repository.
+Design decided for v0.1 (Q1, Q4, Q5 in design § 9.1); planning store adopted 2026-11-30. The
+build order is one vertical slice through every layer first, then each layer widened (design
+§ 10.1, `epic:kernel-v0-1`). Public repository.
 
 ## Map
 
 | path | what |
 |---|---|
 | `docs/design/gatter-v0.1.md` | the design: model, oracles, learned nodes, consumers, search |
-| `Taskfile.yml` | `task check`: the checks that exist for a design-only repository |
+| `.engineering/planning/` | the AEP planning store; change it only through `aep plan artifact` |
+| `spec/` | spec first: the ESS domain `gatter.kernel` (`domains/`, pinned by `ess-inputs.yaml`), the `gatter/1` meta-spec (`meta/`), the atoms (`atoms/`), the slice example with its expected results (`examples/confirm.yaml`) and the documents each command must refuse (`refusals/`); `task spec` checks the ESS part |
+| `Taskfile.yml` | `task check`: the gate; `task budget-proof`, `task slow` |
+| `Cargo.toml`, `Cargo.lock` | the Cargo workspace: every crate under `crates/` |
+| `rust-toolchain.toml` | the one pinned rustc; the local gate and CI both read it |
+| `crates/gatter-xtask` | repository tasks, a tool crate that does IO (not a kernel crate): the test step, the CI path classifier, the budget proof |
+| `.config/nextest.toml` | nextest profiles `default` and `ci`: a test is killed at 60 s; JUnit report for the ten slowest tests |
+| `.github/workflows/check.yml` | CI job `check`: passes a planning-only change without build or test, else runs `task check` with `NEXTEST_PROFILE=ci` |
+| `.github/workflows/shared-gates.yml` | the organization's shared source gates |
+
+## Gate
+
+- `slot task check`: file and no-Python checks, `task spec` (in `spec/`, so the pin in
+  `spec/ess-inputs.yaml` picks ess 0.99.22 with no override; CI installs that release), `cargo fmt --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, then the test step.
+- The test step is `gatter-xtask test` (`task test`): it builds the test binaries
+  (`cargo nextest run --workspace --no-run`, bounded only by the build pool), then runs them with
+  `cargo nextest run --workspace` under a deadline of 120 s (`--deadline <secs>` lowers it, never
+  raises it), then prints the ten slowest tests from nextest's JUnit report. The profile is `NEXTEST_PROFILE`, else `default`; CI sets `ci`.
+  Run `NEXTEST_PROFILE=ci slot task check` to run what CI runs.
+- Every nextest profile kills a test at 60 s; a test in `gatter-xtask` fails when a profile of
+  `.config/nextest.toml` or the profile `check.yml` names does not.
+- `task budget-proof` (over 60 s, not in `check`) shows a test past 60 s killed and the step
+  failing on its deadline. `task slow` is the lane for full regenerations; it is empty.
+- CI's path list is `gatter-xtask classify-paths`: `.engineering/**` and `*.md` outside `crates/`
+  are planning or prose; any other path, or no path, runs the full gate.
+
+## Planning
+
+- Work is planned in the AEP store (`aep plan artifact list`). A story moves only through
+  `aep plan artifact move`; body files for `--from` go in `.engineering/drafts/` (git-ignored).
+- A batch of stories is built on one branch per story, merged into one integration branch, held to
+  one `task check`, and opened as one pull request.
 
 ## Owns
 
@@ -35,7 +69,8 @@ Design only (2026-11-26). No code, no ESS specification, no planning store. Publ
 
 - **IO-free kernel.** A kernel crate that gains a dependency or a `std` module that can do IO is a
   defect. The boundary test (design § 8) holds it once code exists.
-- **Spec first.** Gatter's nouns get an ESS domain in `spec/` before code (design § 10, story 1).
+- **Spec first.** Every noun gets its ESS entity in `spec/`, and every behaviour its `gatter/1`
+  document with the outcome it must produce, before the code that implements it (design § 10.1).
 - **No Python** in anything committed.
 - Builds and tests go through [`slot`](https://github.com/beyond10x/slot). The test step ends
   within 2 minutes and no test runs over 60 s. Exploration and search tests use small bounded

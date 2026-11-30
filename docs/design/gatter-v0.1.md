@@ -1,6 +1,6 @@
 # Gatter v0.1: an IO-free kernel for composed behaviour
 
-Status: draft, 2026-11-26. Nothing is built. A path outside this repository starts with the name
+Status: draft, 2026-11-26; Q1, Q4 and Q5 decided and the build order set 2026-11-30 (9.1, 10.1). A path outside this repository starts with the name
 of a repository of the beyond10x organization (`canon/…` is `github.com/beyond10x/canon`).
 
 ## 0. Origin
@@ -84,8 +84,12 @@ SCADE): at each tick every input has a value (or `absent`), the combinational pa
 topological order, then every sequential element takes its next state. A run is a sequence of
 ticks. Every circuit is deterministic given its inputs, its oracle answers and its seed.
 
-- Rule T1: a cycle in the connection graph must pass through a sequential element (a register or
-  a state machine). A combinational loop is refused at check time, as in hardware.
+- Rule T1: a cycle in the connection graph must pass through an element of latency 1 or more,
+  whose outputs at a tick do not read its inputs at that tick (a register). A combinational loop
+  is refused at check time, as in hardware. A Mealy `fsm` reads its inputs in the tick it emits
+  its outputs, so its latency is 0 and a cycle through it alone is a combinational loop
+  (amended 2026-11-30: the first wording named every state machine as a break, which holds only
+  for a Moore machine).
 - Rule T2: absence is a value. A port that carries nothing at a tick carries `absent`; a stream is
   the sequence of present values. Event streams and sampled signals share one model.
 - Asynchrony lives in the host: a host maps its events (an inference envelope, an HTTP request, a
@@ -504,17 +508,47 @@ Rust, as every kernel of the beyond10x repositories. No Python in anything commi
 
 Decided 2026-11-26 by the owner: the name `gatter`, a public repository.
 
-- Q1 Document format: YAML like ESS and canon, or a small text language like `.mspec`.
-- Q2 Which moves first: an existing ESS simulator consuming Gatter's search, or Gatter taking
-  over that simulator's search code (6.4).
-- Q3 Whether ESS entity guards may be Gatter composites (6.2), and whether canon claims and Gatter
-  combinational composites share one predicate crate (6.3).
-- Q4 How far contract implication is decided (3.4, rule 2) before it becomes an obligation for
-  conformance.
-- Q5 End-to-end training across gates (soft gates, straight-through estimators) or per-node
-  training only (5.3).
+Decided 2026-11-30 as the default inside this repository (9.1): Q1, Q4, Q5. Open, because each
+changes another repository: Q2, Q3.
 
-## 10. First stories (proposed, not filed)
+- Q1 Document format: YAML like ESS and canon, or a small text language like `.mspec`.
+  **Decided: YAML.**
+- Q2 Which moves first: an existing ESS simulator consuming Gatter's search, or Gatter taking
+  over that simulator's search code (6.4). Open.
+- Q3 Whether ESS entity guards may be Gatter composites (6.2), and whether canon claims and Gatter
+  combinational composites share one predicate crate (6.3). Open.
+- Q4 How far contract implication is decided (3.4, rule 2) before it becomes an obligation for
+  conformance. **Decided: by enumeration over finite domains up to 65,536 assignments.**
+- Q5 End-to-end training across gates (soft gates, straight-through estimators) or per-node
+  training only (5.3). **Decided: per-node training only in v0.1.**
+
+### 9.1 The decisions
+
+**Q1: YAML.** A Gatter document is YAML whose first key is `format: gatter/1`; a reader refuses
+any other value. Reasons: ESS and canon, the two specification formats Gatter sits beside, are
+YAML; a YAML document maps onto typed Rust structures with no grammar of Gatter's own to write,
+test and keep stable; the meta-spec (3.7) is written in the same format as the circuits it
+describes, so one reader serves both. A text language stays possible as a front end that writes
+the same documents; it is not part of v0.1.
+
+**Q4: enumeration over finite domains, then an obligation.** Rule 2 of 3.4 is decided when every
+port that the guarantee and the assumption mention has a finite type (`bool`, `tri`, `enum`,
+`int<lo..hi>`, `bits<n>`, and `record` and `option` of those), counting each tick of a bounded
+history window as its own ports, and the product of their domain sizes is at most 65,536. The
+kernel then evaluates both predicates on every assignment: the connection is admitted when no
+assignment satisfies the guarantee and violates the assumption, and refused with the first such
+assignment otherwise. In every other case (a `text`, `bytes`, `list`, `schema` or `tensor` port,
+or a larger product) the connection is admitted with an *obligation*: a named record on the
+composite that `check` reports and that only a passing conformance scenario discharges. There is
+no SMT solver in v0.1. The limit is a constant of the kernel, not an option, so two hosts decide
+the same connections the same way.
+
+**Q5: per-node training only.** v0.1 trains each `learned` node on its own recorded target (5.3).
+No gradient crosses a gate. End-to-end training needs a differentiable stand-in for discrete atoms
+(soft gates, straight-through estimators) and modelspec's `bool` and `select` (5.7); it is a
+design of its own after v0.1.
+
+## 10. First stories (filed in `.engineering/planning/`)
 
 1. ESS domain for Gatter's nouns; meta-spec of the atom kinds; scenarios for `and`, `or`, `not`,
    `register`, `fsm`.
@@ -529,3 +563,32 @@ Decided 2026-11-26 by the owner: the name `gatter`, a public repository.
    `llm_node` as opaque kinds.
 8. KPI declarations and composition rules (7.4); derived and measured values side by side on one
    composite; a genetic search over sparse deltas.
+
+### 10.1 Order: one vertical slice first
+
+The owner, 2026-11-30: "for gatter a vertical slice would be nice, and of course spec-first
+everything". The stories above are not built one layer at a time. One small composite goes through
+every layer end to end first; each layer is widened behind it.
+
+The slice:
+
+- **spec**: the ESS domain of every noun the slice uses; the meta-spec of the atom kinds (3.7);
+  `and`, `or`, `not`, `register` and `fsm` with their contracts and scenarios; one example
+  composite of a few gates, a register and an `fsm`, with its scenarios, one invariant property,
+  its mutation points and the expected results of check, exploration and search; and documents
+  that `check` must refuse, each naming the refusal it expects.
+- **`gatter-core`**: reading a `gatter/1` document; the types `bool`, `tri` and `enum`;
+  compatibility rule 1; the fan-in refusal (rule 3); the combinational-loop check (T1); `step`;
+  the scenario runner; the IO-free boundary test (8).
+- **`gatter-explore`**: exhaustive exploration of the example; the invariant; the shortest
+  failing trace.
+- **`gatter-variant`**: mutation points over an atom's kind and over a connection; sparse deltas;
+  the `exhaustive` search; the stillborn record.
+- **`gatter-cli`**: `gatter check`, `run`, `explore` and `search` over the example file.
+
+Spec first: every noun and every behaviour of the slice is in `spec/`, with the outcome it must
+produce, before the code that implements it. The slice is done when the four commands run over the
+example file and print what `spec/` says they print, within the test budget.
+
+Behind the slice, in order: the remaining types and atoms of 3.2 and 3.5 with nested composites
+(rest of story 2), behaviour trees (story 3), then stories 6, 7 and 8.

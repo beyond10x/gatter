@@ -1,0 +1,20 @@
+# Two outputs on one input without a `merge` atom (rule 3).
+format: gatter/1
+composite:
+  name: twice
+  summary: Two exposed inputs wired into the one input of a `not`.
+  inputs:
+    - {name: left, type: bool}
+    - {name: right, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: n, kind: not, params: {t: bool}}
+  connections:
+    - {from: left, to: n.a}
+    - {from: right, to: n.a}
+    - {from: n.z, to: y}
+refuse:
+  command: check
+  word: UnmergedFanIn
+  at: twice/n.a

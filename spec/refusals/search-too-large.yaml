@@ -1,0 +1,75 @@
+# A chain of 13 `and` gates with a kind point on each: 2^13 = 8192 variants, over the kernel
+# constant search_limit = 4096 (spec/meta/constants.yaml). The circuit itself is admitted by
+# `check`; the search is refused before any variant is evaluated.
+format: gatter/1
+composite:
+  name: wide
+  summary: Thirteen gates in a chain, each of which may be and or or.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g00, kind: and, params: {t: bool}}
+    - {name: g01, kind: and, params: {t: bool}}
+    - {name: g02, kind: and, params: {t: bool}}
+    - {name: g03, kind: and, params: {t: bool}}
+    - {name: g04, kind: and, params: {t: bool}}
+    - {name: g05, kind: and, params: {t: bool}}
+    - {name: g06, kind: and, params: {t: bool}}
+    - {name: g07, kind: and, params: {t: bool}}
+    - {name: g08, kind: and, params: {t: bool}}
+    - {name: g09, kind: and, params: {t: bool}}
+    - {name: g10, kind: and, params: {t: bool}}
+    - {name: g11, kind: and, params: {t: bool}}
+    - {name: g12, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g00.a}
+    - {from: y, to: g00.b}
+    - {from: g00.z, to: g01.a}
+    - {from: y, to: g01.b}
+    - {from: g01.z, to: g02.a}
+    - {from: y, to: g02.b}
+    - {from: g02.z, to: g03.a}
+    - {from: y, to: g03.b}
+    - {from: g03.z, to: g04.a}
+    - {from: y, to: g04.b}
+    - {from: g04.z, to: g05.a}
+    - {from: y, to: g05.b}
+    - {from: g05.z, to: g06.a}
+    - {from: y, to: g06.b}
+    - {from: g06.z, to: g07.a}
+    - {from: y, to: g07.b}
+    - {from: g07.z, to: g08.a}
+    - {from: y, to: g08.b}
+    - {from: g08.z, to: g09.a}
+    - {from: y, to: g09.b}
+    - {from: g09.z, to: g10.a}
+    - {from: y, to: g10.b}
+    - {from: g10.z, to: g11.a}
+    - {from: y, to: g11.b}
+    - {from: g11.z, to: g12.a}
+    - {from: y, to: g12.b}
+    - {from: g12.z, to: z}
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {name: k00, point: kind, at: g00, values: [and, or]}
+    - {name: k01, point: kind, at: g01, values: [and, or]}
+    - {name: k02, point: kind, at: g02, values: [and, or]}
+    - {name: k03, point: kind, at: g03, values: [and, or]}
+    - {name: k04, point: kind, at: g04, values: [and, or]}
+    - {name: k05, point: kind, at: g05, values: [and, or]}
+    - {name: k06, point: kind, at: g06, values: [and, or]}
+    - {name: k07, point: kind, at: g07, values: [and, or]}
+    - {name: k08, point: kind, at: g08, values: [and, or]}
+    - {name: k09, point: kind, at: g09, values: [and, or]}
+    - {name: k10, point: kind, at: g10, values: [and, or]}
+    - {name: k11, point: kind, at: g11, values: [and, or]}
+    - {name: k12, point: kind, at: g12, values: [and, or]}
+refuse:
+  command: search
+  word: SearchTooLarge
+  at: wide

@@ -1,0 +1,39 @@
+format: gatter/1
+kind:
+  name: register
+  summary: "A one-tick delay: `q` is the value `d` had one tick before, `init` at tick 0; absent is stored like any value."
+  parameters:
+    - {name: t, sort: type}
+    - {name: init, sort: value, of: t}
+  inputs:
+    - {name: d, type: {param: t}}
+  outputs:
+    - {name: q, type: {param: t}}
+  contract:
+    latency: 1
+    state: {param: t}
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: delays-by-one-tick
+      summary: q is d of the tick before, init at tick 0.
+      params: {t: bool, init: false}
+      ticks:
+        - {in: {d: true}, out: {q: false}, next: true}
+        - {in: {d: false}, out: {q: true}, next: false}
+        - {in: {d: false}, out: {q: false}, next: false}
+        - {in: {d: true}, out: {q: false}, next: true}
+    - name: starts-at-declared-init
+      summary: Over an enum, from an init that is not the first variant.
+      params: {t: {enum: [low, mid, high]}, init: high}
+      ticks:
+        - {in: {d: low}, out: {q: high}, next: low}
+        - {in: {d: mid}, out: {q: low}, next: mid}
+    - name: stores-absent
+      summary: Over tri, absent goes in and comes out one tick later.
+      params: {t: tri, init: unknown}
+      ticks:
+        - {in: {d: absent}, out: {q: unknown}, next: absent}
+        - {in: {d: true}, out: {q: absent}, next: true}
+        - {in: {d: false}, out: {q: true}, next: false}

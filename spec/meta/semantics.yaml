@@ -1,0 +1,149 @@
+format: gatter/1
+meta:
+  name: semantics
+  summary: >-
+    How the slice reads, checks, steps, runs, explores and searches. Where the design leaves a
+    point open, the rule below decides it for the slice; each such rule says so.
+  rules:
+    - name: read
+      text: >-
+        A document is read whole before anything else. Its first key is `format` with the value
+        `gatter/1`, else `UnsupportedFormat`. Every other key and value must fit
+        `spec/meta/documents.yaml`, else `MalformedDocument`. A kind name in an instance is
+        resolved against the kinds the kernel knows: in the slice the five atoms of
+        `spec/atoms/`.
+
+    - name: tick
+      text: >-
+        One tick of a composite (design § 3.1) is a pure function of the states at its start and
+        the values of the exposed inputs. Every instance of latency 0 computes its outputs from
+        the values on its inputs at this tick, in an order where every driver comes first (rule
+        `loop` makes one exist). A `register`'s output is its state at the start of the tick. An
+        exposed output carries the value of its driver. Then every instance with state takes its
+        next state. Scenarios, exploration and search all use this one function.
+
+    - name: absent
+      text: >-
+        Rule T2, decided per atom for the slice: `and`, `or` and `not` are `strict`: when any
+        input is `absent`, the output is `absent`, also where the other input alone would decide
+        it (`and` of `false` and `absent` is `absent`). `register` and `fsm` take `absent` as a
+        `value`: a register stores it and gives it back a tick later; an fsm guard reads it like
+        any value, so `{eq: [go, true]}` is false when `go` is absent. An fsm output is `absent`
+        when no transition is enabled. The initial value of a register may be `absent`.
+        Exploration enumerates only the present values of each input.
+
+    - name: gates
+      text: >-
+        `and`, `or` and `not` over `bool` are the Boolean functions; over `tri` they are
+        Kleene's strong three-valued functions: `and` is false when an input is false, true when
+        both are true, else unknown; `or` is true when an input is true, false when both are
+        false, else unknown; `not` swaps true and false and keeps unknown. The atom files list
+        every input row.
+
+    - name: register
+      text: >-
+        A `register` has one input `d`, one output `q` and state of its type `t`, initially
+        `init`. At a tick `q` is the state at the start of the tick and the next state is the
+        value on `d`. Its latency is 1.
+
+    - name: fsm
+      text: >-
+        An `fsm` is a Mealy machine (design § 3.5). Its parameters give its input and output
+        ports, its states, its initial state and its transitions. At a tick the enabled
+        transitions are those whose `from` is the current state and whose `when` holds over the
+        input values (no `when` always holds); the first enabled one in declared order is taken:
+        its `out` gives every output's value and its `to` the next state. With no enabled
+        transition the state stays and every output is `absent`. A Moore machine is an fsm
+        whose `out` values depend only on `from`. Its latency is 0: every output depends on
+        every input within the tick.
+
+    - name: rule-1
+      text: >-
+        A connection is admitted by rule 1 when the type of its `from` is a subtype of the type
+        of its `to`, as `spec/meta/types.yaml` states per constructor: inclusion of value sets,
+        so `bool` into `tri` is admitted and `tri` into `bool` is not; else `TypeMismatch` at
+        the `to`.
+
+    - name: rule-2
+      text: >-
+        Rule 2 is not decided in the slice. A connection into an instance input that the
+        instance's kind assumes something of is admitted with an obligation naming that input
+        (design § 3.4: never admitted silently). No atom of the slice assumes anything, so the
+        slice's documents have no obligation.
+
+    - name: rule-3
+      text: >-
+        Every instance input and every exposed output is driven by exactly one connection: two
+        or more are `UnmergedFanIn`, none is `UndrivenInput`, each at that input or output. An
+        output or exposed input may drive any number of inputs, or none.
+
+    - name: loop
+      text: >-
+        Rule T1, read through `latency` for the slice. The dependency graph has an edge from
+        each connection's `from` to its `to`, and inside every instance of latency 0 an edge
+        from each of its inputs to each of its outputs; latency 1 or more adds no edge. A cycle
+        in this graph is `CombinationalLoop`. It names the first instance in declaration order
+        that lies on a cycle, at its first input in declared port order that lies on a cycle
+        through that instance. An `fsm` has latency 0 because its outputs read its inputs
+        within the tick, so a cycle through gates and an fsm and no register is a loop. The
+        design's T1 counts a state machine as a sequential element that breaks a cycle; that
+        holds for a Moore machine and not for a Mealy one, and is an open question to the
+        owner.
+
+    - name: check-order
+      text: >-
+        `check` gives the first refusal in this order of words: `UnknownKind`,
+        `InvalidParameter`, `UnknownInstance`, `UnknownPort`, `UnmergedFanIn`, `UndrivenInput`,
+        `TypeMismatch`, `CombinationalLoop`. Within one word: instances in declaration order,
+        then connections in declaration order; for `UnmergedFanIn` and `UndrivenInput`,
+        instances in declaration order with their inputs in port order, then the exposed outputs
+        in order. A composite with no refusal is admitted with its obligations.
+
+    - name: scenario
+      text: >-
+        A scenario starts from the initial state and runs its ticks in order through rule
+        `tick`. At each tick the outputs are compared in the declared order of the outputs, then
+        `next`, if given, in the declaration order of the instances. The first difference ends
+        the run and is reported as the scenario's name, the tick (from 0), the port (an output's
+        name, or `<instance>.state`), the expected and the actual value. `run` runs the
+        scenarios in declared order; a kind scenario runs one instance of the kind with its
+        ports exposed under their own names and its state compared as `next`.
+
+    - name: explore
+      text: >-
+        Exhaustive exploration of a composite whose every port and state type is finite (else
+        `NonFiniteType` at the first port of another type, in this order: exposed inputs,
+        exposed outputs, then each instance in declaration order with its inputs, its outputs
+        and its state, which is named `<composite>/<instance>.state`). A state maps every
+        instance with state, in declaration order, to its value. The input combinations of a
+        tick are every exposed input over the present values of its type in the order of
+        `spec/meta/types.yaml`, ordered lexicographically with the first declared input the most
+        significant (for two bool inputs: false false, false true, true false, true true).
+        Level 0 is the initial state. From each state of level k, in the order the states were
+        first reached, and with each input combination in order, one tick is taken; every
+        property is evaluated on that tick: its exposed and instance ports at the tick and each
+        instance's state at the start of the tick. A next state not reached before joins level
+        k + 1, and its trace is its parent's trace plus this tick's inputs. Ticks are taken from
+        levels 0 to bound - 1. `reachable` counts every state reached, the initial one included;
+        `complete` is true when no state is first reached at level `bound`. A property `fails`
+        at its first failing tick in this order, with that tick's trace, which is a shortest
+        one; otherwise it `holds` (within the bound when `complete` is false).
+
+    - name: search
+      text: >-
+        An `exhaustive` search first checks the base composite and its points: an unknown
+        instance or port is `UnknownInstance` or `UnknownPort`, a first value that is not the
+        base circuit's is `MalformedDocument`. It then states the product of the points' value
+        counts and refuses it as `SearchTooLarge` when it is over `search_limit`, before any
+        variant is evaluated. The variants are every combination of values, ordered
+        lexicographically over the points in declared order with the first point the most
+        significant and each point's values in their order; the first variant is the base
+        circuit. A variant is the base composite with each point set to its value: a `kind`
+        point gives the instance that kind and keeps its parameters; a `source` point gives the
+        connection into its input that `from`. Its verdict is the first that applies:
+        `stillborn` with the refusal of `check`; `fails-scenarios` with the first failure of the
+        base composite's scenarios under rule `scenario`; `fails-property` with the first
+        property of `require`, in its order, that fails in an exploration with the bound of the
+        document's `explore`, and that property's trace; else `passes`. A row's delta lists the
+        points whose value differs from the base value, in point order. The rows do not depend
+        on how a host batches or orders the evaluation.

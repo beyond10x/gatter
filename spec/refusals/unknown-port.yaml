@@ -1,0 +1,20 @@
+# `not` has one input, `a`; `n.b` is not there. Every real input is driven once, so nothing
+# else is refused.
+format: gatter/1
+composite:
+  name: typo
+  summary: A connection into a port the kind does not have.
+  inputs:
+    - {name: x, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: n, kind: not, params: {t: bool}}
+  connections:
+    - {from: x, to: n.a}
+    - {from: x, to: n.b}
+    - {from: n.z, to: y}
+refuse:
+  command: check
+  word: UnknownPort
+  at: typo/n.b
