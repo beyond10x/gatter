@@ -14,6 +14,7 @@ use crate::document::{
     Composite, CompositeDocument, FindingKind, KpiBetter, KpiCompose, KpiDeclaration, KpiExpect,
     KpiFinding, KpiReading, Measure, malformed,
 };
+use crate::learned::{Lifter, NoCheckpoints, Untrained, lift};
 use crate::name::Name;
 use crate::number::Number;
 use crate::refusal::Refusal;
@@ -219,6 +220,15 @@ fn within(value: f64, probability: bool) -> Result<f64, String> {
 /// scenarios run and the first failure ends it as [`RunError::Failed`]; (5) the values and
 /// the findings. A finding is a result, not a refusal.
 pub fn kpi_document(document: &CompositeDocument) -> Result<KpiExpect, RunError> {
+    kpi_document_with(document, &NoCheckpoints)
+}
+
+/// [`kpi_document`], every learned node lifted through `lifter` after the steps of rule `kpi`
+/// that read no scenario and before the first scenario runs (rule `lifting`).
+pub fn kpi_document_with(
+    document: &CompositeDocument,
+    lifter: &dyn Lifter,
+) -> Result<KpiExpect, RunError> {
     let composite = &document.composite;
     if composite.kpis.is_empty() {
         return Err(RunError::Refused(malformed(
@@ -234,6 +244,7 @@ pub fn kpi_document(document: &CompositeDocument) -> Result<KpiExpect, RunError>
     let measures = bind_measures(&circuit, &kpis).map_err(RunError::Refused)?;
     let derived = derive_kpis(&catalog, composite, &kpis).map_err(RunError::Refused)?;
     require_ticks(&circuit, &kpis).map_err(RunError::Refused)?;
+    let circuit = lift(circuit, lifter, Untrained::Refuse).map_err(RunError::Refused)?;
     let measured = if measures.iter().any(Option::is_some) {
         measure_kpis(&circuit, &measures).map_err(RunError::Failed)?
     } else {

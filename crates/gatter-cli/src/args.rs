@@ -1,4 +1,6 @@
-//! The command line: `gatter <command> <file> [--threads <n>] [--genetic] [--seed <n>]`.
+//! The command line: `gatter <command> <file> [--threads <n>] [--genetic] [--seed <n>]
+//! [--weights <instance>=<file>]...`, and `gatter learn <file> --modelspec <path> --out <directory>
+//! [--backend cpu|vulkan]`.
 
 use std::ffi::OsString;
 use std::num::NonZeroUsize;
@@ -29,6 +31,23 @@ pub struct Invocation {
     pub genetic: bool,
     /// `search --genetic` only: the seed that replaces the file's.
     pub seed: Option<u64>,
+    /// `run`, `explore`, `search` and `kpi` only: per learned instance, by its path below the
+    /// composite, the checkpoint file that replaces the one its `weights` names (rule `lifting`).
+    pub weights: Vec<(String, PathBuf)>,
+    /// `learn` only: the modelspec command line, the directory written, and the backend.
+    pub learn: Option<Learn>,
+}
+
+/// What `learn` is given besides its file (rule `learn`).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Learn {
+    /// The `modelspec` executable.
+    pub modelspec: PathBuf,
+    /// The directory the lowering, the recording and the checkpoint of each node are written
+    /// to.
+    pub out: PathBuf,
+    /// The backend of `modelspec train`: `cpu` or `vulkan`.
+    pub backend: String,
 }
 
 /// Parses the arguments after the program name; an `Err` is the usage error, for people.
@@ -42,12 +61,17 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Parsed, String>
         Some("explore") => Command::Explore,
         Some("search") => Command::Search,
         Some("kpi") => Command::Kpi,
+        Some("learn") => Command::Learn,
         _ => return Err(format!("unknown command {first:?}")),
     };
     let mut file = None;
     let mut threads = None;
     let mut genetic = false;
     let mut seed = None;
+    let mut weights: Vec<(String, PathBuf)> = Vec::new();
+    let mut modelspec = None;
+    let mut out = None;
+    let mut backend = None;
     let mut options_end = false;
     while let Some(arg) = args.next() {
         let text = arg.to_str().filter(|_| !options_end);
@@ -69,6 +93,25 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Parsed, String>
                 let value = option_value("--seed", inline, &mut args)?;
                 set_seed(&mut seed, &value)?;
             }
+            (Some("--weights"), inline) => {
+                let value = option_value("--weights", inline, &mut args)?;
+                add_weights(&mut weights, &value)?;
+            }
+            (Some("--modelspec"), inline) => {
+                let value = option_value("--modelspec", inline, &mut args)?;
+                set_once(&mut modelspec, "--modelspec", PathBuf::from(value))?;
+            }
+            (Some("--out"), inline) => {
+                let value = option_value("--out", inline, &mut args)?;
+                set_once(&mut out, "--out", PathBuf::from(value))?;
+            }
+            (Some("--backend"), inline) => {
+                let value = option_value("--backend", inline, &mut args)?;
+                if !matches!(value.as_str(), "cpu" | "vulkan") {
+                    return Err(format!("--backend is cpu or vulkan, not {value:?}"));
+                }
+                set_once(&mut backend, "--backend", value)?;
+            }
             (Some(option), _) if option.starts_with('-') && option != "-" => {
                 return Err(format!("unknown option {:?}", text.unwrap_or(option)));
             }
@@ -86,12 +129,31 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Parsed, String>
     if seed.is_some() && !genetic {
         return Err("--seed is an option of `search --genetic` only".to_owned());
     }
+    if !weights.is_empty() && matches!(command, Command::Check | Command::Learn) {
+        return Err(
+            "--weights is an option of `run`, `explore`, `search` and `kpi` only".to_owned(),
+        );
+    }
+    let learn = if command == Command::Learn {
+        Some(Learn {
+            modelspec: modelspec.ok_or("`learn` needs --modelspec <path>")?,
+            out: out.ok_or("`learn` needs --out <directory>")?,
+            backend: backend.unwrap_or_else(|| "cpu".to_owned()),
+        })
+    } else {
+        if modelspec.is_some() || out.is_some() || backend.is_some() {
+            return Err("--modelspec, --out and --backend are options of `learn` only".to_owned());
+        }
+        None
+    };
     Ok(Parsed::Invocation(Invocation {
         command,
         file,
         threads,
         genetic,
         seed,
+        weights,
+        learn,
     }))
 }
 
@@ -131,6 +193,28 @@ fn set_threads(threads: &mut Option<NonZeroUsize>, value: &str) -> Result<(), St
         .parse::<NonZeroUsize>()
         .map_err(|_| format!("--threads takes a positive integer, not {value:?}"))?;
     *threads = Some(count);
+    Ok(())
+}
+
+/// `--weights <instance>=<file>`: the instance's path below the composite and the file, an
+/// instance named once.
+fn add_weights(weights: &mut Vec<(String, PathBuf)>, value: &str) -> Result<(), String> {
+    let (instance, file) = value
+        .split_once('=')
+        .filter(|(instance, file)| !instance.is_empty() && !file.is_empty())
+        .ok_or_else(|| format!("--weights takes <instance>=<file>, not {value:?}"))?;
+    if weights.iter().any(|(known, _)| known == instance) {
+        return Err(format!("--weights names the instance {instance:?} twice"));
+    }
+    weights.push((instance.to_owned(), PathBuf::from(file)));
+    Ok(())
+}
+
+fn set_once<T>(slot: &mut Option<T>, option: &str, value: T) -> Result<(), String> {
+    if slot.is_some() {
+        return Err(format!("{option} is given twice"));
+    }
+    *slot = Some(value);
     Ok(())
 }
 

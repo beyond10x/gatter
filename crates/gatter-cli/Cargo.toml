@@ -15,7 +15,9 @@ test = false
 [dependencies]
 gatter-core = { path = "../gatter-core" }
 gatter-explore = { path = "../gatter-explore" }
+gatter-modelspec = { path = "../gatter-modelspec" }
 gatter-variant = { path = "../gatter-variant" }
+modelspec-runtime.workspace = true
 serde = { version = "1.0.228", features = ["derive"] }
 serde-saphyr = { version = "1.3.0", default-features = false, features = ["serialize"] }
 

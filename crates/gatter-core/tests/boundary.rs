@@ -13,7 +13,20 @@ use std::process::Command;
 use serde_json::Value as Json;
 
 /// The kernel crates. A new kernel crate (`gatter-explore`, `gatter-variant`) is one more line.
-const KERNEL_CRATES: &[&str] = &["gatter-core", "gatter-explore", "gatter-variant"];
+const KERNEL_CRATES: &[&str] = &[
+    "gatter-core",
+    "gatter-explore",
+    "gatter-variant",
+    "gatter-modelspec",
+];
+
+/// The forbidden crates a kernel crate links that it cannot drop, each list exact, with the
+/// reason. `gatter-modelspec` links modelspec 0.28.0, whose `modelspec-core` depends on `uuid`
+/// with its `v4` feature (a random device id), which links `getrandom` and through it `libc`.
+/// No gatter source calls it: the boundary holds in the sources and features of the crate, and
+/// the exception ends when modelspec puts `v4` behind a feature.
+const LINKED_BY_A_PINNED_DEPENDENCY: &[(&str, &[&str])] =
+    &[("gatter-modelspec", &["getrandom", "libc"])];
 
 /// Crates that do IO, read a clock or a randomness source, or start threads.
 const FORBIDDEN: &[&str] = &[
@@ -434,9 +447,14 @@ fn kernel_closures_reach_nothing_forbidden() {
             closure.iter().any(|linked| !declared.contains(linked)),
             "{name}'s closure holds only what it declares, so this case does not show the walk goes deeper"
         );
+        let pinned: Vec<String> = LINKED_BY_A_PINNED_DEPENDENCY
+            .iter()
+            .filter(|(crate_name, _)| crate_name == name)
+            .flat_map(|(_, linked)| linked.iter().map(|linked| (*linked).to_owned()))
+            .collect();
         assert_eq!(
             offenders(&closure, FORBIDDEN),
-            Vec::<String>::new(),
+            pinned,
             "{name} links {closure:?}"
         );
     }

@@ -8,6 +8,7 @@ mod kpis;
 mod meta;
 mod nesting;
 mod sections;
+mod targets;
 mod validate;
 
 use serde::Deserialize;
@@ -174,7 +175,7 @@ fn no_null(tree: &Node) -> Result<(), Refusal> {
                 };
                 (value, at)
             })),
-            Node::Bool(_) | Node::Int(_) | Node::Str(_) => {}
+            Node::Bool(_) | Node::Int(_) | Node::Float(_) | Node::Str(_) => {}
         }
     }
     Ok(())

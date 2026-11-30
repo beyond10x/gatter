@@ -3,6 +3,7 @@
 mod adversary;
 mod example;
 mod kpi;
+mod learned;
 mod refusals;
 mod support;
 mod threads;

@@ -6,9 +6,9 @@
 use std::cmp::Ordering;
 
 use crate::document::AbsentPolicy;
-use crate::instance::{Comparison, Fsm, Machine, Op, Transition, Unit};
+use crate::instance::{Comparison, Form, Fsm, Machine, Op, Transition, Unit};
 use crate::name::Name;
-use crate::types::Value;
+use crate::types::{Tensor, Value};
 
 static ABSENT: Value = Value::Absent;
 
@@ -60,7 +60,63 @@ pub(super) fn emit(unit: &Unit, state: &Value, inputs: &[Value]) -> Vec<Value> {
                 .cloned()
                 .unwrap_or_else(|| vec![Value::Absent; unit.outputs.len()])
         }
+        Machine::Encode(variants, form) => vec![encode(variants, *form, input(0))],
+        Machine::Decode(variants, form) => vec![decode(variants, *form, input(0))],
+        Machine::Learned(learned) => vec![learned.emit(inputs)],
     }
+}
+
+/// Rule `encode`: the variant at index i as the one-hot row with 1.0 at column i, or as `[i]`;
+/// a value that is no variant is `absent`.
+fn encode(variants: &[Name], form: Form, value: &Value) -> Value {
+    let Value::Variant(name) = value else {
+        return Value::Absent;
+    };
+    let Some(index) = variants.iter().position(|variant| variant == name) else {
+        return Value::Absent;
+    };
+    let width = u32::try_from(variants.len()).unwrap_or(u32::MAX);
+    let tensor = match form {
+        Form::Row => {
+            let row: Vec<f32> = (0..variants.len())
+                .map(|column| if column == index { 1.0 } else { 0.0 })
+                .collect();
+            Tensor::f32(vec![1, width], &row)
+        }
+        Form::Index => i32::try_from(index)
+            .ok()
+            .and_then(|index| Tensor::i32(vec![1], vec![index])),
+    };
+    tensor.map_or(Value::Absent, Value::Tensor)
+}
+
+/// Rule `decode`: the variant at the index of the greatest element of the row, the lowest
+/// index among equal ones, or at the index an `i32` tensor holds; `absent` for an index
+/// outside the variants. A row never holds a NaN (a tensor value has none).
+fn decode(variants: &[Name], form: Form, value: &Value) -> Value {
+    let Value::Tensor(tensor) = value else {
+        return Value::Absent;
+    };
+    let index = match form {
+        Form::Row => {
+            let row = tensor.f32_elements();
+            let mut best: Option<(usize, f32)> = None;
+            for (index, element) in row.iter().enumerate() {
+                if best.is_none_or(|(_, greatest)| *element > greatest) {
+                    best = Some((index, *element));
+                }
+            }
+            best.map(|(index, _)| index)
+        }
+        Form::Index => tensor
+            .i32_elements()
+            .first()
+            .and_then(|index| usize::try_from(*index).ok()),
+    };
+    index
+        .and_then(|index| variants.get(index))
+        .cloned()
+        .map_or(Value::Absent, Value::Variant)
 }
 
 /// A unit's state after a tick.

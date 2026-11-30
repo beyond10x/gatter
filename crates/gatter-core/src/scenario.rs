@@ -6,9 +6,10 @@ use serde::Serialize;
 use crate::catalog::{Behaviour, Catalog, Kind};
 use crate::check::{Circuit, bind_values, check_sections, check_with};
 use crate::document::{
-    ComponentKind, Composite, Connection, Document, Instance, KindScenario, malformed,
+    ComponentKind, Composite, Connection, Document, Instance, KindScenario, Port, malformed,
 };
 use crate::instance::{self, Unit};
+use crate::learned::{Lifter, NoCheckpoints, Untrained, lift};
 use crate::name::Name;
 use crate::refusal::{Refusal, RefusalWord};
 use crate::state::State;
@@ -139,8 +140,19 @@ pub enum RunError {
 }
 
 /// Runs a document's scenarios: a composite's after `check`, or a kind's, each on one instance
-/// of the kernel's kind of that name. Gives the number of scenarios run.
+/// of the kernel's kind of that name. Gives the number of scenarios run. A learned node is
+/// lifted with no checkpoint ([`NoCheckpoints`]); a host that reads them calls [`run_with`].
 pub fn run(document: &Document, catalog: &Catalog) -> Result<usize, RunError> {
+    run_with(document, catalog, &NoCheckpoints)
+}
+
+/// [`run`], every learned node lifted through `lifter` before the first scenario runs (rule
+/// `scenario`, rule `lifting`).
+pub fn run_with(
+    document: &Document,
+    catalog: &Catalog,
+    lifter: &dyn Lifter,
+) -> Result<usize, RunError> {
     let circuits = match document {
         Document::Composite(document) => {
             let catalog = catalog.clone().with_composites(&document.composites);
@@ -152,6 +164,11 @@ pub fn run(document: &Document, catalog: &Catalog) -> Result<usize, RunError> {
         Document::Kind(kind) => kind_circuits(kind, catalog).map_err(RunError::Refused)?,
         Document::Meta(_) => Vec::new(),
     };
+    let circuits = circuits
+        .into_iter()
+        .map(|circuit| lift(circuit, lifter, Untrained::Refuse))
+        .collect::<Result<Vec<Circuit>, Refusal>>()
+        .map_err(RunError::Refused)?;
     let mut count = 0;
     for circuit in &circuits {
         run_scenarios(circuit).map_err(RunError::Failed)?;
@@ -221,10 +238,19 @@ fn single_instance(
         .outputs
         .iter()
         .map(|port| wire(format!("{instance}.{}", port.name), port.name.to_string()));
+    // A learned node's target is a bare name in a scenario of its kind: one more exposed input
+    // of the output's type, which nothing reads but the recording (rule `learned`).
+    let target = unit.learned().and_then(|node| {
+        let name = Name::new(node.training.target.as_str()).ok()?;
+        Some(Port {
+            name,
+            ty: node.output.ty.clone(),
+        })
+    });
     Composite {
         name: kind.name.clone(),
         summary: kind.summary.clone(),
-        inputs: unit.inputs.clone(),
+        inputs: unit.inputs.iter().cloned().chain(target).collect(),
         outputs: unit.outputs.clone(),
         instances: vec![Instance {
             name: kind.name.clone(),

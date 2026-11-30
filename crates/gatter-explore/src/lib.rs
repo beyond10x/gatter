@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 use gatter_core::{
     Assignment, Circuit, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, ExploreExpect, Name,
-    PropertyResult, PropertyVerdict, Refusal, RefusalWord, State, TraceKey, Value, evaluate,
+    PropertyResult, PropertyVerdict, Refusal, RefusalWord, State, TraceKey, Type, Value, evaluate,
 };
 
 /// The values of each tick, from the initial state: every exposed input's in declared order,
@@ -213,30 +213,42 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
 /// Every port and state of `circuit` is of a finite type; else `NonFiniteType` at the first
 /// that is not, in the order of rule `explore`: exposed inputs, exposed outputs, then each
 /// instance at every depth in the order of rule `nest` with its inputs, its outputs and, for an
-/// atom with state, its state, each named by its full instance path.
+/// atom with state, its state, each named by its full instance path. A tensor is refused only
+/// on an exposed input and in a state: elsewhere it is not enumerated (rule `explore`).
 pub fn require_finite(circuit: &Circuit) -> Result<(), Refusal> {
     let composite = circuit.name();
-    let exposed = circuit
+    // Rule `explore`: a tensor is not enumerated where it is not an exposed input or a state,
+    // so there only a type that is not finite for another reason is refused.
+    let strict: fn(&Type) -> bool = Type::is_finite;
+    let wired: fn(&Type) -> bool = Type::is_finite_but_tensors;
+    let inputs = circuit
         .inputs()
         .iter()
-        .chain(circuit.outputs())
-        .map(|port| (&port.ty, format!("{composite}.{}", port.name)));
+        .map(|port| (&port.ty, format!("{composite}.{}", port.name), strict));
+    let outputs = circuit
+        .outputs()
+        .iter()
+        .map(|port| (&port.ty, format!("{composite}.{}", port.name), wired));
+    let exposed = inputs.chain(outputs);
     let inside = circuit.instances().iter().flat_map(|instance| {
         let path = &instance.path;
         let ports = instance
             .inputs
             .iter()
             .chain(&instance.outputs)
-            .map(move |port| (&port.ty, format!("{composite}/{path}.{}", port.name)));
+            .map(move |port| {
+                let at = format!("{composite}/{path}.{}", port.name);
+                (&port.ty, at, wired)
+            });
         let state = instance
             .unit
             .and_then(|unit| circuit.units().get(unit))
             .and_then(|unit| unit.state.as_ref())
-            .map(move |state| (&state.ty, format!("{composite}/{path}.state")));
+            .map(move |state| (&state.ty, format!("{composite}/{path}.state"), strict));
         ports.chain(state)
     });
-    match exposed.chain(inside).find(|(ty, _)| !ty.is_finite()) {
-        Some((ty, at)) => Err(Refusal::new(
+    match exposed.chain(inside).find(|(ty, _, finite)| !finite(ty)) {
+        Some((ty, at, _)) => Err(Refusal::new(
             RefusalWord::NonFiniteType,
             at,
             format!("exhaustive exploration needs a finite type, not {ty}"),

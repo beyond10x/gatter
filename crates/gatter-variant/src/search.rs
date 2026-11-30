@@ -6,10 +6,10 @@ use std::fmt;
 
 use gatter_core::{
     Catalog, Circuit, Command, Composite, CompositeDocument, Edit, ExpectedPropertyFailure,
-    ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Kpi, KpiBetter, KpiValues, Name,
-    Number, Refusal, RefusalWord, SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes,
-    Verdict, bind_measures, check_sections, check_with, declared_kpis, derive_kpis, measure_kpis,
-    require_ticks, run_scenarios,
+    ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Kpi, KpiBetter, KpiValues, Lifter,
+    Name, NoCheckpoints, Number, Refusal, RefusalWord, SEARCH_LIMIT, SearchExpect, SearchMode,
+    SearchResultRow, Sizes, Untrained, Verdict, bind_measures, check_sections, check_with,
+    declared_kpis, derive_kpis, lift, measure_kpis, require_ticks, run_scenarios,
 };
 use gatter_explore::{explore, require_input_limit};
 
@@ -376,17 +376,35 @@ impl Search {
     /// `passes`. A `passes` and an `out-of-bounds` row carry the value of every KPI, derived
     /// over the variant's kinds and measured over its own run of the scenarios (rule
     /// `search`). A pure function of the search and the variant, so a host may call it from
-    /// any thread.
+    /// any thread. A learned node is lifted with no checkpoint ([`NoCheckpoints`]).
     pub fn evaluate(&self, variant: &Variant) -> VariantResult {
+        self.evaluate_with(variant, &NoCheckpoints)
+    }
+
+    /// [`Search::evaluate`], every learned node of the variant lifted through `lifter` after
+    /// `check` admits it (rule `lifting`); a refusal of lifting refuses the search.
+    pub fn evaluate_with(&self, variant: &Variant, lifter: &(dyn Lifter + Sync)) -> VariantResult {
         VariantResult {
             index: variant.index,
             row: self
                 .apply(variant)
-                .and_then(|composite| self.row(variant.delta.clone(), &composite)),
+                .and_then(|composite| self.row(variant.delta.clone(), &composite, lifter)),
         }
     }
 
-    fn row(&self, delta: Vec<Edit>, composite: &Composite) -> Result<SearchResultRow, Refusal> {
+    /// Lifts the learned nodes of the base circuit through `lifter` (rule `search`: before the
+    /// first variant), so that a node the host cannot lift refuses the search before any row.
+    pub fn lift_base(&self, lifter: &(dyn Lifter + Sync)) -> Result<(), Refusal> {
+        let circuit = check_with(&self.catalog, &self.base)?;
+        lift(circuit, lifter, Untrained::Refuse).map(|_| ())
+    }
+
+    fn row(
+        &self,
+        delta: Vec<Edit>,
+        composite: &Composite,
+        lifter: &(dyn Lifter + Sync),
+    ) -> Result<SearchResultRow, Refusal> {
         let row = SearchResultRow {
             delta,
             verdict: Verdict::Passes,
@@ -410,6 +428,7 @@ impl Search {
                 });
             }
         };
+        let circuit = lift(circuit, lifter, Untrained::Refuse)?;
         let measures = bind_measures(&circuit, &self.kpis)?;
         let measured = if self.kpis.is_empty() {
             run_scenarios(&circuit).map(|()| Vec::new())
@@ -509,7 +528,18 @@ impl Search {
     /// search, the first in enumeration order; a variant the executor gave no result, or two,
     /// for is [`SearchError::Executor`].
     pub fn run(&self, executor: &dyn Executor) -> Result<SearchExpect, SearchError> {
-        let rows = self.batch(self.variants(), executor)?;
+        self.run_with(executor, &NoCheckpoints)
+    }
+
+    /// [`Search::run`], the learned nodes of the base circuit lifted through `lifter` before
+    /// the first variant and those of every variant before it is evaluated (rule `search`).
+    pub fn run_with(
+        &self,
+        executor: &dyn Executor,
+        lifter: &(dyn Lifter + Sync),
+    ) -> Result<SearchExpect, SearchError> {
+        self.lift_base(lifter).map_err(SearchError::Refused)?;
+        let rows = self.batch(self.variants(), executor, lifter)?;
         let front = self
             .has_kpis()
             .then(|| front(&self.directions(), rows.iter()));
@@ -528,9 +558,10 @@ impl Search {
         &self,
         batch: Vec<Variant>,
         executor: &dyn Executor,
+        lifter: &(dyn Lifter + Sync),
     ) -> Result<Vec<SearchResultRow>, SearchError> {
         let count = batch.len();
-        let evaluate = |variant: &Variant| self.evaluate(variant);
+        let evaluate = |variant: &Variant| self.evaluate_with(variant, lifter);
         let results = executor.execute(batch, &evaluate);
         let mut rows: Vec<Option<Result<SearchResultRow, Refusal>>> = vec![None; count];
         let mut given = vec![0_usize; count];

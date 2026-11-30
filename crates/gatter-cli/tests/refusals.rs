@@ -15,18 +15,38 @@ fn command_word(command: Command) -> &'static str {
         Command::Explore => "explore",
         Command::Search => "search",
         Command::Kpi => "kpi",
+        Command::Learn => "learn",
+    }
+}
+
+/// What a command needs besides its file: `learn` a modelspec and a directory; the documents of
+/// `spec/refusals/` are refused before modelspec runs, so none is there.
+fn command_args(command: Command) -> Vec<String> {
+    match command {
+        Command::Learn => {
+            let out = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("learn-refusals");
+            vec![
+                "--modelspec".to_owned(),
+                "no-modelspec-here".to_owned(),
+                "--out".to_owned(),
+                out.display().to_string(),
+            ]
+        }
+        _ => Vec::new(),
     }
 }
 
 #[test]
 fn every_refusal_document_is_refused_by_its_command() {
     let files = spec_files("refusals");
-    assert_eq!(files.len(), 60, "{files:?}");
+    assert_eq!(files.len(), 68, "{files:?}");
     for file in &files {
         let expected = spec_refusal(file);
         let command = command_word(expected.command);
+        let args = command_args(expected.command);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let printed: Refused =
-            gatter_on(command, file, &[]).failed(REFUSED, &format!("gatter {command} {file}"));
+            gatter_on(command, file, &args).failed(REFUSED, &format!("gatter {command} {file}"));
         assert_eq!(printed.refused, expected, "spec/{file}");
         assert!(!printed.detail.is_empty(), "spec/{file}: no detail");
     }

@@ -1,7 +1,7 @@
 //! Reading a literal as a value of a type (`spec/meta/documents.yaml`, shape `value`), and a
 //! value that crosses a connection read as a value of the `to` type (rule `rule-1`).
 
-use crate::types::{Literal, Type, Value};
+use crate::types::{Dtype, Literal, Tensor, TensorType, Type, Value};
 
 const ABSENT: &str = "absent";
 
@@ -69,6 +69,7 @@ impl Type {
                     .collect::<Result<_, String>>()
                     .map(Value::List)
             }
+            (Type::Tensor(tensor), Literal::List(_)) => read_tensor(tensor, literal),
             (Type::Text | Type::Bytes, _) => Err(format!(
                 "a {self} value other than `absent` has no spelling in v0.1"
             )),
@@ -92,6 +93,7 @@ impl Type {
                 width == own && (*width >= 64 || *word < (1_u64 << *width))
             }
             (Type::Option(_), Value::None) => true,
+            (Type::Tensor(ty), Value::Tensor(tensor)) => tensor.ty() == *ty,
             (Type::Option(held), _) => held.admits_present(value),
             (Type::Record(fields), Value::Record(entries)) => {
                 fields.len() == entries.len()
@@ -156,4 +158,88 @@ fn bits(width: u8, word: &str) -> Option<Value> {
     u64::from_str_radix(word, 2)
         .ok()
         .map(|word| Value::Bits { width, word })
+}
+
+/// A tensor value (`spec/meta/types.yaml`, type `tensor`): a sequence nested once per
+/// dimension, each of that dimension's length, the innermost holding plain numbers. An `f32`
+/// element is a YAML integer or decimal that is finite as the nearest `f32`; an `i32` element
+/// a YAML integer of 32 bits. A quoted number, a boolean, `.nan` and `.inf` are no element.
+fn read_tensor(ty: &TensorType, literal: &Literal) -> Result<Value, String> {
+    let mut f32s = Vec::new();
+    let mut i32s = Vec::new();
+    flatten(ty, &ty.dims, literal, &mut f32s, &mut i32s)?;
+    let tensor = match ty.dtype {
+        Dtype::F32 => Tensor::f32(ty.dims.clone(), &f32s),
+        Dtype::I32 => Tensor::i32(ty.dims.clone(), i32s),
+    };
+    tensor
+        .map(Value::Tensor)
+        .ok_or_else(|| format!("`{literal}` is no value of {}", Type::Tensor(ty.clone())))
+}
+
+/// Appends the elements of `literal`, a value of the dimensions `dims` of `ty`, in row-major
+/// order.
+fn flatten(
+    ty: &TensorType,
+    dims: &[u32],
+    literal: &Literal,
+    f32s: &mut Vec<f32>,
+    i32s: &mut Vec<i32>,
+) -> Result<(), String> {
+    let whole = || Type::Tensor(ty.clone());
+    let Some((dim, inner)) = dims.split_first() else {
+        return element(ty.dtype, literal, f32s, i32s)
+            .map_err(|detail| format!("{detail}, as an element of {}", whole()));
+    };
+    let Literal::List(items) = literal else {
+        return Err(format!(
+            "`{literal}` is no value of {}: a sequence of {dim} is expected there",
+            whole()
+        ));
+    };
+    if usize::try_from(*dim).ok() != Some(items.len()) {
+        return Err(format!(
+            "`{literal}` is no value of {}: a sequence of {dim}, not of {}",
+            whole(),
+            items.len()
+        ));
+    }
+    items
+        .iter()
+        .try_for_each(|item| flatten(ty, inner, item, f32s, i32s))
+}
+
+fn element(
+    dtype: Dtype,
+    literal: &Literal,
+    f32s: &mut Vec<f32>,
+    i32s: &mut Vec<i32>,
+) -> Result<(), String> {
+    match (dtype, literal) {
+        (Dtype::F32, Literal::Int(value)) => {
+            // Rounds to the nearest binary32, as the type's values state.
+            let narrow = *value as f32;
+            if !narrow.is_finite() {
+                return Err(format!("`{value}` is not finite as an f32"));
+            }
+            f32s.push(narrow);
+            Ok(())
+        }
+        (Dtype::F32, Literal::Float(value)) => {
+            // Rounds to the nearest binary32, as the type's values state.
+            let narrow = value.get() as f32;
+            if !narrow.is_finite() {
+                return Err(format!("`{value}` is not finite as an f32"));
+            }
+            f32s.push(narrow);
+            Ok(())
+        }
+        (Dtype::I32, Literal::Int(value)) => {
+            let value =
+                i32::try_from(*value).map_err(|_| format!("`{value}` does not fit an i32"))?;
+            i32s.push(value);
+            Ok(())
+        }
+        _ => Err(format!("`{literal}` is no {dtype} number")),
+    }
 }

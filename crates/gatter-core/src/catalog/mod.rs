@@ -53,6 +53,13 @@ pub enum Behaviour {
     Condition,
     /// Behaviour tree leaf for work the host does; compiled to an `fsm` (rule `action`).
     Action,
+    /// An enum value as a one-hot row or an index (rule `encode`).
+    Encode,
+    /// A tensor as an enum value: the argmax of a row, or an index (rule `decode`).
+    Decode,
+    /// A modelspec model with trained weights (rule `learned`), evaluated by the brain a host
+    /// lifts (rule `evaluation`).
+    Learned,
     /// A kind declared by its contract only (rule `opaque`): no evaluation rule; its outputs at
     /// a tick are those of the outcome its answer names (rule `oracle`).
     Opaque,
@@ -85,7 +92,7 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// The twenty atoms and the two opaque kinds of `spec/atoms/`, and no composite.
+    /// The twenty-three atoms and the two opaque kinds of `spec/atoms/`, and no composite.
     pub fn atoms() -> Self {
         Self {
             kinds: atoms::all(),
