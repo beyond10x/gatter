@@ -3,8 +3,8 @@
 
 use crate::catalog::{Behaviour, Kind};
 use crate::document::{
-    AbsentPolicy, Contract, KindSignature, ParamRef, Parameter, ParameterSort, Port, PortEach,
-    PortEntry, PortFields, Ports,
+    AbsentPolicy, Contract, KindSignature, OnlyFor, ParamRef, Parameter, ParameterSort, Port,
+    PortEach, PortEntry, PortFields, Ports,
 };
 use crate::name::Name;
 use crate::types::{Type, TypeExpr, TypeForm};
@@ -26,6 +26,12 @@ pub(super) fn all() -> Vec<Kind> {
         counter(),
         timer(),
         fsm(),
+        walk("sequence", Behaviour::Sequence),
+        walk("fallback", Behaviour::Fallback),
+        parallel(),
+        decorator(),
+        condition(),
+        action(),
     ]
 }
 
@@ -51,6 +57,9 @@ fn type_parameter(parameter: &'static str, one_of: Option<&[TypeForm]>) -> Param
         one_of: one_of.map(<[TypeForm]>::to_vec),
         of: None,
         words: None,
+        min: None,
+        max: None,
+        only_for: None,
     }
 }
 
@@ -61,6 +70,9 @@ fn parameter(parameter: &'static str, sort: ParameterSort, of: Option<&'static s
         one_of: None,
         of: of.map(name),
         words: None,
+        min: None,
+        max: None,
+        only_for: None,
     }
 }
 
@@ -280,4 +292,125 @@ fn fsm() -> Kind {
         },
         behaviour: Behaviour::Fsm,
     }
+}
+
+/// The status of a behaviour-tree node (rule `status`): a plain enum, in this order.
+fn status() -> Type {
+    Type::Enum(STATUS.into_iter().map(name).collect())
+}
+
+/// The variants of the status, in order.
+pub(crate) const STATUS: [&str; 3] = ["success", "failure", "running"];
+
+fn status_port(port: &'static str) -> PortEntry {
+    self::port(port, TypeExpr::Type(status()))
+}
+
+fn bool_port(port: &'static str) -> PortEntry {
+    self::port(port, TypeExpr::Type(Type::Bool))
+}
+
+/// A parameter of sort `count` from `min` to `max`.
+fn count(parameter: &'static str, min: i64, max: i64) -> Parameter {
+    Parameter {
+        min: Some(min),
+        max: Some(max),
+        ..self::parameter(parameter, ParameterSort::Count, None)
+    }
+}
+
+/// The parameter `children`: 1 to 8 names, one input of a status each.
+fn children() -> (Parameter, PortEntry) {
+    let children = Parameter {
+        min: Some(1),
+        max: Some(8),
+        ..parameter("children", ParameterSort::Names, None)
+    };
+    let inputs = PortEntry::Each(PortEach {
+        each: name("children"),
+        ty: TypeExpr::Type(status()),
+    });
+    (children, inputs)
+}
+
+/// A behaviour-tree node: latency 0, `absent` as a value, the one output `status`.
+fn node(
+    node: &'static str,
+    behaviour: Behaviour,
+    parameters: Vec<Parameter>,
+    inputs: Vec<PortEntry>,
+    state: Option<TypeExpr>,
+) -> Kind {
+    kind(
+        node,
+        behaviour,
+        parameters,
+        inputs,
+        vec![status_port("status")],
+        contract(0, state),
+        AbsentPolicy::Value,
+    )
+}
+
+/// `sequence` and `fallback`: the same parameter and ports.
+fn walk(walk: &'static str, behaviour: Behaviour) -> Kind {
+    let (children, inputs) = children();
+    node(walk, behaviour, vec![children], vec![inputs], None)
+}
+
+fn parallel() -> Kind {
+    let (children, inputs) = children();
+    node(
+        "parallel",
+        Behaviour::Parallel,
+        vec![children, count("k", 1, 8)],
+        vec![inputs],
+        None,
+    )
+}
+
+fn decorator() -> Kind {
+    let mode = Parameter {
+        words: Some(
+            ["invert", "retry", "timeout"]
+                .into_iter()
+                .map(name)
+                .collect(),
+        ),
+        ..parameter("mode", ParameterSort::Word, None)
+    };
+    let n = Parameter {
+        only_for: Some(OnlyFor {
+            param: name("mode"),
+            words: vec![name("retry"), name("timeout")],
+        }),
+        ..count("n", 1, 1024)
+    };
+    node(
+        "decorator",
+        Behaviour::Decorator,
+        vec![mode, n],
+        vec![status_port("child")],
+        Some(TypeExpr::Type(Type::Int { lo: 0, hi: 1024 })),
+    )
+}
+
+fn condition() -> Kind {
+    node(
+        "condition",
+        Behaviour::Condition,
+        Vec::new(),
+        vec![bool_port("holds")],
+        None,
+    )
+}
+
+fn action() -> Kind {
+    node(
+        "action",
+        Behaviour::Action,
+        Vec::new(),
+        vec![bool_port("done"), bool_port("failed")],
+        None,
+    )
 }

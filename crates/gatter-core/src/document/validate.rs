@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::document::kind::{ComponentKind, ParameterSort, PortEntry, Ports};
+use crate::document::kind::{ComponentKind, OnlyFor, Parameter, ParameterSort, PortEntry, Ports};
 use crate::document::{Composite, CompositeDocument, Document, malformed, nesting};
 use crate::name::Name;
 use crate::node::Node;
@@ -50,6 +50,12 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
                 "a parameter of sort `word`, and only one, lists its `words`",
             ));
         }
+        bounds(parameter, index)?;
+        if let Some(only_for) = &parameter.only_for {
+            decided_by(kind, parameter, only_for).map_err(|detail| {
+                malformed(format!("kind.parameters[{index}].only_for"), detail)
+            })?;
+        }
     }
     unique(
         kind.scenarios
@@ -74,6 +80,75 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// `min` and `max` of a parameter: both required on sort `count`, `min` at most `max`; on sort
+/// `names` each optional, `max` at least `min` (default 1); on every other sort refused.
+fn bounds(parameter: &Parameter, index: usize) -> Result<(), Refusal> {
+    let at = |key: &str| format!("kind.parameters[{index}].{key}");
+    match parameter.sort {
+        ParameterSort::Count => {
+            let Some(min) = parameter.min else {
+                return Err(malformed(at("min"), "a `count` states its `min`"));
+            };
+            let Some(max) = parameter.max else {
+                return Err(malformed(at("max"), "a `count` states its `max`"));
+            };
+            if max < min {
+                return Err(malformed(at("max"), "`max` is at least `min`"));
+            }
+        }
+        ParameterSort::Names => {
+            if let Some(max) = parameter.max
+                && max < parameter.min.unwrap_or(1)
+            {
+                return Err(malformed(
+                    at("max"),
+                    "`max` is at least `min`, by default 1",
+                ));
+            }
+        }
+        _ => {
+            let only = "only a parameter of sort `count` or `names` states it";
+            if parameter.min.is_some() {
+                return Err(malformed(at("min"), only));
+            }
+            if parameter.max.is_some() {
+                return Err(malformed(at("max"), only));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `only_for` names another parameter of the kind, of sort `word`, and at least one of its
+/// words, each one of them.
+fn decided_by(
+    kind: &ComponentKind,
+    parameter: &Parameter,
+    only_for: &OnlyFor,
+) -> Result<(), String> {
+    let decider = kind
+        .parameters
+        .iter()
+        .find(|other| other.name == only_for.param && other.name != parameter.name)
+        .ok_or_else(|| format!("`{}` is no other parameter of the kind", only_for.param))?;
+    let words = match (&decider.sort, &decider.words) {
+        (ParameterSort::Word, Some(words)) => words,
+        _ => {
+            return Err(format!(
+                "`{}` is no parameter of sort `word`",
+                only_for.param
+            ));
+        }
+    };
+    if only_for.words.is_empty() {
+        return Err("`only_for` names at least one word".to_owned());
+    }
+    match only_for.words.iter().find(|word| !words.contains(word)) {
+        Some(word) => Err(format!("`{word}` is no word of `{}`", only_for.param)),
+        None => Ok(()),
+    }
 }
 
 fn composite_document(document: &CompositeDocument, tree: &Node) -> Result<(), Refusal> {

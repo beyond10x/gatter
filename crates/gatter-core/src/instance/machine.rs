@@ -7,6 +7,7 @@ use crate::catalog::Behaviour;
 use crate::document::Port;
 use crate::instance::fsm::Fsm;
 use crate::instance::params::{self, Held, Resolved};
+use crate::instance::tree;
 use crate::name::Name;
 use crate::types::{Type, Value};
 
@@ -35,6 +36,9 @@ pub(crate) enum Machine {
         n: i64,
     },
     Fsm(Fsm),
+    /// A behaviour-tree atom compiled to an fsm (rule `behaviour-tree`), its states numbered:
+    /// the state `i`, an `int`, is the fsm's `s<i>`; an atom without state is always in `s0`.
+    Compiled(Fsm),
 }
 
 /// A `compare`: its operator, and for an enum the variants in declared order.
@@ -131,10 +135,24 @@ pub(super) fn build(
             })
             .unwrap_or_default(),
         }),
+        Behaviour::Sequence => Machine::Compiled(tree::sequence(inputs.len())?),
+        Behaviour::Fallback => Machine::Compiled(tree::fallback(inputs.len())?),
+        Behaviour::Parallel => Machine::Compiled(tree::parallel(
+            inputs.len(),
+            count(held, "k").ok_or_else(|| "a parallel states its `k`".to_owned())?,
+        )?),
+        Behaviour::Decorator => match held.get("mode") {
+            Some(Held::Word(mode)) => {
+                Machine::Compiled(tree::decorator(mode.as_str(), count(held, "n"))?)
+            }
+            _ => return Err("a decorator states its `mode`".to_owned()),
+        },
+        Behaviour::Condition => Machine::Compiled(tree::condition()?),
+        Behaviour::Action => Machine::Compiled(tree::action()?),
     };
     let initial = match &machine {
         Machine::Counter { lo, .. } => Value::Int(*lo),
-        Machine::Timer { .. } => Value::Int(0),
+        Machine::Timer { .. } | Machine::Compiled(_) => Value::Int(0),
         _ => params::find(held, |value| match value {
             Held::Value(value) => Some(value.clone()),
             Held::State(state) => Some(Value::Variant(state.clone())),
@@ -143,6 +161,14 @@ pub(super) fn build(
         .unwrap_or(Value::Absent),
     };
     Ok((machine, initial))
+}
+
+/// The value of the parameter `name` of sort `count`.
+fn count(held: &Resolved, name: &str) -> Option<i64> {
+    match held.get(name) {
+        Some(Held::Count(value)) => Some(*value),
+        _ => None,
+    }
 }
 
 /// The fields of a record type, in field order; none for another type.

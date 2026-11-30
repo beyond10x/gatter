@@ -50,7 +50,8 @@ fn meta_documents() {
             S::Transitions,
             S::Word,
             S::Names,
-            S::Table
+            S::Table,
+            S::Count
         ])
     );
     assert_eq!(
@@ -158,6 +159,14 @@ fn meta_semantics() {
             "merge",
             "counter",
             "timer",
+            "status",
+            "behaviour-tree",
+            "sequence",
+            "fallback",
+            "parallel",
+            "decorator",
+            "condition",
+            "action",
             "rule-1",
             "rule-2",
             "rule-3",

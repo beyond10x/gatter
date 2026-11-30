@@ -3,6 +3,8 @@
 
 mod atoms;
 
+pub(crate) use atoms::STATUS;
+
 use crate::document::{Composite, KindSignature, Ports};
 
 /// How the kernel evaluates a kind.
@@ -36,6 +38,21 @@ pub enum Behaviour {
     Timer,
     /// A Mealy machine over the parameters `states`, `initial` and `transitions`.
     Fsm,
+    /// Behaviour tree: the status of the first child that is not `success`; compiled to an
+    /// `fsm` (rule `sequence`).
+    Sequence,
+    /// Behaviour tree: the status of the first child that is not `failure`; compiled to an
+    /// `fsm` (rule `fallback`).
+    Fallback,
+    /// Behaviour tree, k of n children; compiled to an `fsm` (rule `parallel`).
+    Parallel,
+    /// Behaviour tree, one child: `invert`, `retry` n or `timeout` n; compiled to an `fsm`
+    /// whose state is a counter (rule `decorator`).
+    Decorator,
+    /// Behaviour tree leaf: a bool as a status; compiled to an `fsm` (rule `condition`).
+    Condition,
+    /// Behaviour tree leaf for work the host does; compiled to an `fsm` (rule `action`).
+    Action,
 }
 
 /// An atom kind the kernel can check and step: its signature and its behaviour.
@@ -65,7 +82,7 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// The fourteen atoms of `spec/atoms/` and no composite.
+    /// The twenty atoms of `spec/atoms/` and no composite.
     pub fn atoms() -> Self {
         Self {
             kinds: atoms::all(),

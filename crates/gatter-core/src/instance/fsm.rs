@@ -7,20 +7,55 @@ use crate::node::{Fields, Node};
 use crate::predicate::{BoundPredicate, Predicate};
 use crate::types::{Literal, Value};
 
-/// A resolved Mealy machine.
+/// A resolved Mealy machine: the table of an `fsm`, or the one a behaviour-tree atom compiles
+/// to (rule `behaviour-tree`).
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Fsm {
+pub struct Fsm {
     pub(crate) states: Vec<Name>,
     pub(crate) transitions: Vec<Transition>,
 }
 
+impl Fsm {
+    /// The states, in declared order.
+    pub fn states(&self) -> &[Name] {
+        &self.states
+    }
+
+    /// The transitions, in priority order.
+    pub fn transitions(&self) -> &[Transition] {
+        &self.transitions
+    }
+}
+
 /// One transition, its guard reading inputs by index.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Transition {
+pub struct Transition {
     pub(crate) from: usize,
     pub(crate) when: Option<BoundPredicate<usize>>,
     pub(crate) to: usize,
     pub(crate) out: Vec<Value>,
+}
+
+impl Transition {
+    /// The state it leaves, by index among the states.
+    pub fn from(&self) -> usize {
+        self.from
+    }
+
+    /// Its guard over the inputs by index; `None` is always enabled.
+    pub fn when(&self) -> Option<&BoundPredicate<usize>> {
+        self.when.as_ref()
+    }
+
+    /// The state it enters, by index among the states.
+    pub fn to(&self) -> usize {
+        self.to
+    }
+
+    /// One value per output, in port order.
+    pub fn out(&self) -> &[Value] {
+        &self.out
+    }
 }
 
 /// Reads a list of transitions over `states`, guards over `inputs`, outputs naming every one

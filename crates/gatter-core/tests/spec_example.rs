@@ -145,6 +145,35 @@ fn examples_kind_point_entry() {
     assert_eq!(circuit.scenarios().len(), 1);
 }
 
+/// One behaviour tree of every behaviour-tree atom, each child a wire: `check` admits it with
+/// no obligation, the three decorators hold the state, and every scenario passes through
+/// `step` on the fsm each node compiles to.
+#[test]
+fn examples_behaviour_tree() {
+    let circuit = admitted_with_its_scenarios("examples/behaviour-tree.yaml");
+    let stateful: Vec<&str> = circuit.stateful().map(|unit| unit.path.as_str()).collect();
+    assert_eq!(stateful, ["tries", "walk", "flip"]);
+    assert!(
+        circuit.units().iter().all(|unit| unit.latency == 0),
+        "every behaviour-tree node has latency 0"
+    );
+    let names: Vec<&str> = circuit
+        .scenarios()
+        .iter()
+        .map(|scenario| scenario.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "walks-in-through-an-open-door",
+            "quorum-of-sensors",
+            "door-repairs-with-retry",
+            "retry-then-success",
+            "blocked-walk-fails"
+        ]
+    );
+}
+
 /// The base circuit of a kind point whose values take the base's parameters.
 #[test]
 fn examples_kind_point_params() {
