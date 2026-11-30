@@ -569,24 +569,38 @@ meta:
         so that the base instance's `params` are valid for it and are held to the same ranges
         (decided here: a kind point keeps the instance's parameters; names and sorts alone are
         not enough, since a value with another `max` or `only_for` would admit or refuse the
-        same `params` differently). A value must also have the oracle signature of the base
-        kind, else the same `MalformedDocument`: the oracle signature of a kind is the list of
-        the instances of an opaque kind that an instance of it holds, by their paths below that
-        instance in the order of rule `nest`, each with the outcome names of its kind in their
-        declared order. An opaque kind holds itself, at the instance's own path; an atom that
-        is not opaque holds none; an entry of `composites` holds those of its instances at any
-        depth. So an opaque kind is exchanged only for an opaque kind with the same outcome
-        names in the same order, a kind that holds no opaque instance only for another that
-        holds none, and an entry that holds opaque instances only for a kind that holds them at
-        the same paths below the instance, each with the same outcome names in the same order;
-        a value that brings an opaque instance, drops one, moves one to another path or holds
-        one with other outcome names is refused (decided here: the `oracle` keys of the base
-        circuit's scenarios name opaque instances by path and their answers name outcomes, the
-        answers of a trace too, and a variant is run against them). So a base instance that carries parameters is refused with a
-        value that takes none or other ones (an atom with `t` and an entry of `composites`, which
-        takes none), and a base instance without parameters with a value that takes some. A point
-        names an instance or an instance input of the top composite, never one inside a nested
-        composite. A kind point therefore never makes a row stillborn. It then
+        same `params` differently). So a base instance that carries parameters is refused with
+        a value that takes none or other ones (an atom with `t` and an entry of `composites`,
+        which takes none), and a base instance without parameters with a value that takes some.
+        A value must also resolve the references of the base document, else the same
+        `MalformedDocument` (decided here: the base document's keys and references are what
+        every variant is run against, so a value they do not fit would make a row stillborn for
+        the point alone). The references are the paths at or below the point's instance `g`
+        (`g`, `g/<instance>`, at any depth) that the base document names: the keys of the
+        `oracle` and `next` maps of its scenarios' ticks, the references of its properties
+        (`g/r.state`, `g/e.rise`, `g.state`) and the keys `<path>.oracle` of the traces it
+        states. Each is read in the circuit of the base composite and in the circuit of the
+        base composite with only this point set to the value, and must name the same thing
+        with the same type in both: an `oracle` key or trace key an instance of an opaque kind
+        whose answer has the same outcome names in the same order; a `next` key an atom
+        instance with state of the same state type; a property reference a port or state of
+        the same type. Where the base document names every such instance, the value holds no
+        other: since an answer is never defaulted, the opaque instances at or below `g` are
+        always referenced, so the value holds exactly the base kind's, at the same paths, each
+        with the same outcome names in the same order (an opaque kind is exchanged only for an
+        opaque kind with the same outcomes, a kind that holds no opaque instance only for
+        another that holds none, and a value that brings, drops or moves an opaque instance is
+        refused); and once a tick of the scenarios writes `next`, which names every atom
+        instance with state, the value holds exactly the base kind's atom instances with state
+        at or below `g`, at the same paths, each of the same state type. The first reference
+        that does not fit, in this order (opaque instances, then states, then property
+        references in property order, then trace keys), is named in the detail. A value with
+        which `check` refuses that circuit (its ports and parameters fit, so only what the
+        value holds can make it refuse, such as a cycle through an entry that holds no register
+        where the base kind held one) is not held to the references, and its rows are
+        `stillborn` with that refusal. A point names an instance or an instance input of the top composite,
+        never one inside a nested composite. A kind point therefore never makes a row stillborn
+        by its references. It then
         multiplies the points' value counts in point order and refuses as `SearchTooLarge` once
         the running product passes `search_limit`, naming in the detail "more than 4,096" and
         the point at which it passed, before any variant is evaluated; within the limit the

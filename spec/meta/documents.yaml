@@ -270,7 +270,7 @@ meta:
         - {name: name, of: name, required: true, summary: "Unique in the search."}
         - {name: point, of: word<point>, required: true, summary: "`kind` or `source`."}
         - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`) of the top composite; a point never reaches into a nested composite; no two points of one search name the same place (rule `search`)."}
-        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports, the same parameters and the same opaque instances (its oracle signature) as the base instance's kind, or endpoints of outputs (`source`); the first is the base circuit's. A name that is an entry of `composites` reaches that entry (rule `entries`). Other values are refused up front (rule `search`)."}
+        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports and the same parameters as the base instance's kind that resolves the references the document makes below the instance (rule `search`), or endpoints of outputs (`source`); the first is the base circuit's. A name that is an entry of `composites` reaches that entry (rule `entries`). Other values are refused up front (rule `search`)."}
 
     - name: search-expect
       summary: The result of `search`.
