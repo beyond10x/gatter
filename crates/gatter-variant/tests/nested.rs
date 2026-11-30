@@ -144,23 +144,64 @@ fn a_next_naming_an_atom_without_state_is_malformed() {
     }
 }
 
-/// The reach rule of `composites` (`spec/meta/documents.yaml`) counts instances only: an
-/// entry that only a `kind` point gives is refused by the reader, although rule `search`
-/// names an entry of `composites` as a kind a point may give. A search can offer only an
-/// entry the base already instantiates somewhere.
+/// Rule `entries`: a value of a `kind` point reaches the entry it names, so a search may offer
+/// an entry that no instance of the base names, and its variant is evaluated like any other.
 #[test]
-fn a_kind_point_alone_does_not_reach_an_entry() {
+fn a_kind_point_alone_reaches_an_entry() {
     let text = document("[pass, flip]")
         .replace("next: {g/a: absent, c: 1}", "next: {c: 1}")
         .replace("    - {name: h, kind: flip}\n", "")
         .replace("    - {from: x, to: h.x}\n", "");
     assert!(!text.contains("kind: flip"));
-    match gatter_core::read(&text) {
-        Err(refusal) => assert_eq!(
-            (refusal.word, refusal.at.as_str()),
-            (RefusalWord::MalformedDocument, "composites[1]"),
-            "{refusal}"
-        ),
-        Ok(_) => panic!("read"),
+    let table = search(&composite_document(&text), &Sequential).expect("the search runs");
+    let verdicts: Vec<Verdict> = table.rows.iter().map(|row| row.verdict).collect();
+    assert_eq!(verdicts, [Verdict::Passes, Verdict::FailsScenarios]);
+}
+
+/// `delay`, an entry, has the ports of `timer` (`start` to `due`, both bool) and no
+/// parameters; the top holds `g` of kind `base`, whose parameters are `params`.
+fn timer_point(base: &str, params: &str, values: &str) -> String {
+    format!(
+        "format: gatter/1
+composites:
+  - name: delay
+    summary: Passes start through.
+    inputs: [{{name: start, type: bool}}]
+    outputs: [{{name: due, type: bool}}]
+    instances: [{{name: n, kind: register, params: {{t: bool, init: false}}}}]
+    connections: [{{from: start, to: n.d}}, {{from: n.q, to: due}}]
+composite:
+  name: top
+  summary: One delay or timer.
+  inputs: [{{name: start, type: bool}}]
+  outputs: [{{name: due, type: bool}}]
+  instances: [{{name: g, kind: {base}{params}}}]
+  connections: [{{from: start, to: g.start}}, {{from: g.due, to: due}}]
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {{name: k, point: kind, at: g, values: {values}}}
+"
+    )
+}
+
+/// Rule `search`: a kind value keeps the base instance's parameters. `delay` and `timer` have
+/// the same ports, so only their parameters tell them apart: a base without parameters
+/// refuses a value that takes some, and a base with parameters a value that takes none.
+#[test]
+fn a_kind_value_with_other_parameters_is_malformed() {
+    for text in [
+        timer_point("delay", "", "[delay, timer]"),
+        timer_point("timer", ", params: {t: {int: [0, 2]}}", "[timer, delay]"),
+    ] {
+        match search(&composite_document(&text), &Sequential) {
+            Err(SearchError::Refused(refusal)) => assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (RefusalWord::MalformedDocument, "search.points[0].values[1]"),
+                "{refusal}"
+            ),
+            other => panic!("not refused: {other:?}\n{text}"),
+        }
     }
 }

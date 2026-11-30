@@ -15,3 +15,7 @@ pub const EXPLORE_STATE_LIMIT: u64 = 65536;
 /// The most assignments over which rule 2 is decided by enumeration; the slice records every
 /// assumption as an obligation and does not use it.
 pub const IMPLICATION_LIMIT: u64 = 65536;
+
+/// The most atom instances a flattened circuit has, at every depth of nesting; a larger one is
+/// `CircuitTooLarge`, found by counting per composite without flattening (rule `flatten`).
+pub const FLATTEN_LIMIT: u64 = 65536;

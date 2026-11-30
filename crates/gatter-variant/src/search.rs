@@ -4,9 +4,9 @@ use std::fmt;
 
 use gatter_core::{
     Assignment, Catalog, Circuit, Command, Composite, CompositeDocument, Edit,
-    ExpectedPropertyFailure, ExpectedRefusal, ExpectedScenarioFailure, Name, Path, Refusal,
-    RefusalWord, SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Value, Verdict,
-    check_with, run_scenarios,
+    ExpectedPropertyFailure, ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Name, Path,
+    Refusal, RefusalWord, SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes, Value,
+    Verdict, check_with, run_scenarios,
 };
 use gatter_explore::{explore, require_input_limit};
 
@@ -70,9 +70,11 @@ impl Search {
     /// every property `require` names is the composite's, and `explore` gives the bound when
     /// `require` names one; the product of the points' value counts, multiplied in point order,
     /// does not pass [`SEARCH_LIMIT`] (else `SearchTooLarge` at the composite, naming the point
-    /// at which it passed); when `require` names a property, the base circuit is finite (else
-    /// `NonFiniteType`) and its input combinations are within `explore_input_limit` (else
-    /// `ExplorationTooLarge`). Nothing here applies or evaluates a variant.
+    /// at which it passed); no variant passes `flatten_limit` (else `CircuitTooLarge` at the
+    /// composite, naming the delta of the first that does); when `require` names a property,
+    /// the base circuit is finite (else `NonFiniteType`) and its input combinations are within
+    /// `explore_input_limit` (else `ExplorationTooLarge`). Nothing here applies or evaluates a
+    /// variant.
     pub fn new(document: &CompositeDocument) -> Result<Self, Refusal> {
         let section = document
             .search
@@ -120,17 +122,19 @@ impl Search {
                 ));
             }
         }
-        if !section.require.is_empty() {
-            require_input_limit(&circuit)?;
-        }
-        Ok(Self {
+        let search = Self {
             catalog,
             base: base.clone(),
             points,
             require: section.require.clone(),
             bound,
             product,
-        })
+        };
+        search.sized()?;
+        if !section.require.is_empty() {
+            require_input_limit(&circuit)?;
+        }
+        Ok(search)
     }
 
     /// The number of variants, the base circuit included; at most [`SEARCH_LIMIT`].
@@ -146,7 +150,8 @@ impl Search {
         (0..count).map(|index| self.variant(index)).collect()
     }
 
-    fn variant(&self, index: usize) -> Variant {
+    /// Per point, the index of its value in the variant at `index`.
+    fn choices(&self, index: usize) -> Vec<usize> {
         let mut rest = index;
         let mut choices = vec![0; self.points.len()];
         for (choice, point) in choices.iter_mut().zip(&self.points).rev() {
@@ -154,6 +159,62 @@ impl Search {
             *choice = rest % count;
             rest /= count;
         }
+        choices
+    }
+
+    /// Holds every variant to `flatten_limit` without building it (rule `search`): the size
+    /// of the base circuit (rule `flatten`) with, per `kind` point, the size of the instance's
+    /// kind replaced by the size of the chosen value. The first variant in enumeration order
+    /// that passes the limit refuses the search as `CircuitTooLarge` at the top composite,
+    /// naming its delta.
+    fn sized(&self) -> Result<(), Refusal> {
+        let sizes = Sizes::of(&self.catalog, &self.base)?;
+        let kind_of = |name: &str| sizes.kind(&self.catalog, name);
+        let mut fixed = sizes.top();
+        let mut varied: Vec<Option<Vec<u64>>> = Vec::with_capacity(self.points.len());
+        for point in &self.points {
+            match point.target {
+                Target::Kind(instance) => {
+                    let base_kind = self
+                        .base
+                        .instances
+                        .get(instance)
+                        .map_or(0, |instance| kind_of(instance.kind.as_str()));
+                    fixed = fixed.saturating_sub(base_kind);
+                    varied.push(Some(
+                        point.values.iter().map(|value| kind_of(value)).collect(),
+                    ));
+                }
+                Target::Source(_) => varied.push(None),
+            }
+        }
+        let count = usize::try_from(self.product).unwrap_or(usize::MAX);
+        for index in 0..count {
+            let choices = self.choices(index);
+            let size = varied
+                .iter()
+                .zip(&choices)
+                .filter_map(|(sizes, choice)| sizes.as_ref()?.get(*choice).copied())
+                .fold(fixed, u64::saturating_add);
+            if size > FLATTEN_LIMIT {
+                let variant = self.variant(index);
+                return Err(Refusal::new(
+                    RefusalWord::CircuitTooLarge,
+                    self.base.name.as_str(),
+                    format!(
+                        "the variant with delta [{}] flattens to more than {} atom instances \
+                         (flatten_limit)",
+                        spelled(&variant.delta),
+                        grouped(FLATTEN_LIMIT)
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn variant(&self, index: usize) -> Variant {
+        let choices = self.choices(index);
         let delta = self
             .points
             .iter()

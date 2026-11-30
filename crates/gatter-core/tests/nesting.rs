@@ -80,14 +80,83 @@ fn an_entry_with_scenarios_or_properties_is_malformed() {
             "    connections: [{from: x, to: n.a}, {from: n.z, to: y}]\n    scenarios: [{name: s, ticks: []}]\n",
         )
     });
-    assert_eq!(read_refusal(&scenarios), malformed("composites[0]"));
+    assert_eq!(
+        read_refusal(&scenarios),
+        malformed("composites[0].scenarios")
+    );
     let properties = document(|text| {
         text.replace(
             "    connections: [{from: x, to: i.x}, {from: i.y, to: y}]\n",
             "    connections: [{from: x, to: i.x}, {from: i.y, to: y}]\n    properties: [{name: p, summary: S., invariant: {all: []}}]\n",
         )
     });
-    assert_eq!(read_refusal(&properties), malformed("composites[1]"));
+    assert_eq!(
+        read_refusal(&properties),
+        malformed("composites[1].properties")
+    );
+}
+
+/// Rule `entries`: a key counts by being written, so an empty list is refused like a full one.
+#[test]
+fn an_entry_with_an_empty_scenarios_or_properties_key_is_malformed() {
+    for key in ["scenarios", "properties"] {
+        let empty = document(|text| {
+            text.replace(
+                "    connections: [{from: x, to: i.x}, {from: i.y, to: y}]\n",
+                &format!(
+                    "    connections: [{{from: x, to: i.x}}, {{from: i.y, to: y}}]\n    {key}: []\n"
+                ),
+            )
+        });
+        assert_eq!(
+            read_refusal(&empty),
+            malformed(&format!("composites[1].{key}"))
+        );
+    }
+}
+
+/// Rule `entries`: of one entry, `scenarios`, then `properties`, then its name, then whether
+/// it is reached; entries in declaration order, so a fault of the first entry wins.
+#[test]
+fn the_faults_of_an_entry_are_found_in_a_fixed_order() {
+    let all = document(|text| {
+        text.replace("  - name: inner\n", "  - name: register\n")
+            .replace("{name: i, kind: inner}", "{name: i, kind: not, params: {t: bool}}")
+            .replace(
+                "    connections: [{from: x, to: n.a}, {from: n.z, to: y}]\n",
+                "    connections: [{from: x, to: n.a}, {from: n.z, to: y}]\n    properties: []\n    scenarios: []\n",
+            )
+    });
+    assert_eq!(read_refusal(&all), malformed("composites[0].scenarios"));
+    let no_scenarios = all.replace("    scenarios: []\n", "");
+    assert_eq!(
+        read_refusal(&no_scenarios),
+        malformed("composites[0].properties")
+    );
+    let no_keys = no_scenarios.replace("    properties: []\n", "");
+    assert_eq!(read_refusal(&no_keys), malformed("composites[0]"));
+}
+
+/// Rule `entries`: a value of a `kind` point of the search reaches the entry it names, and
+/// the entries that entry instantiates.
+#[test]
+fn a_kind_point_value_reaches_an_entry_and_what_it_holds() {
+    let only_by_point = document(|text| {
+        text.replace(
+            "    - {name: o, kind: outer}\n",
+            "    - {name: o, kind: not, params: {t: bool}}\n",
+        )
+        .replace(
+            "{from: x, to: o.x}, {from: o.y, to: g.a}",
+            "{from: x, to: o.a}, {from: o.z, to: g.a}",
+        )
+    });
+    assert_eq!(read_refusal(&only_by_point), malformed("composites[0]"));
+    let searched = format!(
+        "{only_by_point}search:\n  mode: exhaustive\n  require: []\n  points:\n    \
+         - {{name: k, point: kind, at: o, values: [not, outer]}}\n"
+    );
+    assert!(read(&searched).is_ok(), "{:?}", read(&searched));
 }
 
 #[test]
@@ -378,5 +447,77 @@ fn a_nested_state_that_differs_is_named_by_its_path() {
             Value::False,
             Value::True
         )
+    );
+}
+
+/// Rule `loop`: `split` has one input and two outputs, `p` its input negated within the tick and
+/// `q` its input a tick later; `join` has two inputs and one output, `z` the conjunction of `a`
+/// a tick later and `b` within the tick. The top closes `feedback` (an output of the entry)
+/// into `into` (an input of it) through an `or`.
+fn pairs_ring(entry: &str, feedback: &str, into: &str) -> String {
+    let body = if entry == "split" {
+        "  - name: split
+    summary: S.
+    inputs: [{name: x, type: bool}]
+    outputs: [{name: p, type: bool}, {name: q, type: bool}]
+    instances: [{name: n, kind: not, params: {t: bool}}, {name: r, kind: register, params: {t: bool, init: false}}]
+    connections: [{from: x, to: n.a}, {from: x, to: r.d}, {from: n.z, to: p}, {from: r.q, to: q}]
+"
+    } else {
+        "  - name: join
+    summary: S.
+    inputs: [{name: a, type: bool}, {name: b, type: bool}]
+    outputs: [{name: z, type: bool}]
+    instances: [{name: r, kind: register, params: {t: bool, init: false}}, {name: g, kind: and, params: {t: bool}}]
+    connections: [{from: a, to: r.d}, {from: r.q, to: g.a}, {from: b, to: g.b}, {from: g.z, to: z}]
+"
+    };
+    format!(
+        "format: gatter/1
+composites:
+{body}composite:
+  name: top
+  summary: S.
+  inputs: [{{name: go, type: bool}}, {{name: more, type: bool}}]
+  outputs: [{{name: out, type: bool}}]
+  instances: [{{name: e, kind: {entry}}}, {{name: o, kind: or, params: {{t: bool}}}}]
+  connections: [{{from: go, to: o.a}}, {{from: e.{feedback}, to: o.b}}, {{from: o.z, to: e.{into}}}, {{from: e.{feedback}, to: out}}]
+"
+    )
+}
+
+/// The pairs of an entry with more outputs than inputs and of one with more inputs than
+/// outputs: a cycle through a pair is a loop, a cycle through a register is not.
+#[test]
+fn the_pairs_of_an_entry_decide_a_loop_through_it_whichever_side_is_wider() {
+    let unused = |text: String, port: &str| {
+        text.replace(
+            "outputs: [{name: out, type: bool}]",
+            "outputs: [{name: out, type: bool}, {name: spare, type: bool}]",
+        )
+        .replace(
+            "{from: o.z, to: e.",
+            &format!("{{from: e.{port}, to: spare}}, {{from: o.z, to: e."),
+        )
+    };
+    let split_q = unused(pairs_ring("split", "q", "x"), "p");
+    check_document(&parsed(&split_q)).expect("q is x a tick later");
+    let split_p = unused(pairs_ring("split", "p", "x"), "q");
+    assert_eq!(
+        check_refusal(&split_p),
+        (RefusalWord::CombinationalLoop, "top/e.x".to_owned())
+    );
+    let more = |text: String, port: &str| {
+        text.replace(
+            "{from: go, to: o.a}",
+            &format!("{{from: go, to: o.a}}, {{from: more, to: e.{port}}}"),
+        )
+    };
+    let join_a = more(pairs_ring("join", "z", "a"), "b");
+    check_document(&parsed(&join_a)).expect("z reads a a tick later");
+    let join_b = more(pairs_ring("join", "z", "b"), "a");
+    assert_eq!(
+        check_refusal(&join_b),
+        (RefusalWord::CombinationalLoop, "top/e.b".to_owned())
     );
 }

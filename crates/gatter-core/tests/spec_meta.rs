@@ -2,9 +2,9 @@
 //! declares agrees with the kernel's words, types and constants.
 
 use gatter_core::{
-    AbsentPolicy, Command, Document, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, IMPLICATION_LIMIT,
-    Meta, Name, ParameterSort, PointKind, PropertyVerdict, RecordField, RefusalWord, SEARCH_LIMIT,
-    SearchMode, Type, TypeForm, Verdict,
+    AbsentPolicy, Command, Document, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, FLATTEN_LIMIT,
+    IMPLICATION_LIMIT, Meta, Name, ParameterSort, PointKind, PropertyVerdict, RecordField,
+    RefusalWord, SEARCH_LIMIT, SearchMode, Type, TypeForm, Verdict,
 };
 use serde::Serialize;
 
@@ -163,6 +163,8 @@ fn meta_semantics() {
             "rule-3",
             "loop",
             "nest",
+            "entries",
+            "flatten",
             "check-order",
             "scenario",
             "explore",
@@ -197,6 +199,7 @@ fn meta_constants() {
     assert_eq!(value("search_limit"), Some(SEARCH_LIMIT));
     assert_eq!(value("explore_input_limit"), Some(EXPLORE_INPUT_LIMIT));
     assert_eq!(value("explore_state_limit"), Some(EXPLORE_STATE_LIMIT));
+    assert_eq!(value("flatten_limit"), Some(FLATTEN_LIMIT));
     assert_eq!(value("implication_limit"), Some(IMPLICATION_LIMIT));
-    assert_eq!(constants.constants.len(), 4);
+    assert_eq!(constants.constants.len(), 5);
 }

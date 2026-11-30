@@ -1,6 +1,7 @@
 //! Rule T1 through `latency` (rule `loop`): the dependency graph of one composite, its cycles,
 //! and the pairs of exposed ports it connects within a tick, which an instance of it carries
-//! into the graph of the composite that holds it. Every pass is linear in the ports and wires,
+//! into the graph of the composite that holds it. Every pass is linear in the ports and wires
+//! (the pairs: times the words of one set over the smaller side of the exposed ports),
 //! and counts its steps into a [`Steps`] so a test can hold that bound without a clock.
 
 use crate::check::wiring::{Sink, Source, Wire};
@@ -106,8 +107,10 @@ impl PortGraph {
     }
 
     /// For every port, whether it lies on a cycle: in a strongly connected component of more
-    /// than one node, or with an edge to itself. Tarjan's algorithm without recursion.
-    fn cyclic(&self, steps: &mut Steps) -> Vec<bool> {
+    /// than one node, or with an edge to itself; and every node in the order its component
+    /// closed, so a node comes after every node it reaches outside its component. Tarjan's
+    /// algorithm without recursion.
+    fn cyclic(&self, steps: &mut Steps) -> (Vec<bool>, Vec<usize>) {
         let count = self.successors.len();
         let mut tarjan = Tarjan::new(count);
         for root in 0..count {
@@ -140,38 +143,112 @@ impl PortGraph {
                 }
             }
         }
-        tarjan.cyclic
+        (tarjan.cyclic, tarjan.finished)
+    }
+
+    fn successors_of(&self, node: usize) -> &[usize] {
+        self.successors.get(node).map_or(&[][..], Vec::as_slice)
     }
 
     /// Per exposed input, the exposed outputs it reaches: the pairs an instance of this
-    /// composite connects within a tick (rule `loop`).
-    pub(crate) fn pairs(&self, steps: &mut Steps) -> Vec<Vec<usize>> {
-        let outputs = self.exposed_inputs..self.exposed_inputs + self.exposed_outputs;
-        (0..self.exposed_inputs)
-            .map(|input| {
-                let mut seen = vec![false; self.successors.len()];
-                if let Some(flag) = seen.get_mut(input) {
-                    *flag = true;
+    /// composite connects within a tick (rule `loop`). One pass over the edges in dependency
+    /// order: `finished` holds every node after every node it reaches, as [`find_loop`] gives
+    /// it for a graph without a cycle. Each node carries a set over the smaller side: the
+    /// exposed outputs it reaches, taken from its successors in `finished` order, or the exposed
+    /// inputs that reach it, handed to its successors in the reverse order. The work is the
+    /// edges times the words of one set.
+    pub(crate) fn pairs(&self, finished: &[usize], steps: &mut Steps) -> Vec<Vec<usize>> {
+        let (inputs, outputs) = (self.exposed_inputs, self.exposed_outputs);
+        let mut pairs = vec![Vec::new(); inputs];
+        if inputs == 0 || outputs == 0 {
+            return pairs;
+        }
+        let nodes = self.successors.len();
+        if outputs <= inputs {
+            let mut reaches = Bits::new(nodes, outputs);
+            for output in 0..outputs {
+                reaches.insert(inputs + output, output);
+            }
+            for &node in finished {
+                for &next in self.successors_of(node) {
+                    steps.add(reaches.union(node, next));
                 }
-                let mut stack = vec![input];
-                let mut reached = Vec::new();
-                while let Some(node) = stack.pop() {
-                    steps.add(1);
-                    if outputs.contains(&node) {
-                        reached.push(node - self.exposed_inputs);
-                    }
-                    for &next in self.successors.get(node).map_or(&[][..], Vec::as_slice) {
-                        steps.add(1);
-                        if let Some(flag) = seen.get_mut(next)
-                            && !*flag
-                        {
-                            *flag = true;
-                            stack.push(next);
-                        }
+            }
+            for (input, reached) in pairs.iter_mut().enumerate() {
+                steps.add(reaches.words);
+                *reached = reaches.members(input);
+            }
+        } else {
+            let mut reached_by = Bits::new(nodes, inputs);
+            for input in 0..inputs {
+                reached_by.insert(input, input);
+            }
+            for &node in finished.iter().rev() {
+                for &next in self.successors_of(node) {
+                    steps.add(reached_by.union(next, node));
+                }
+            }
+            for output in 0..outputs {
+                steps.add(reached_by.words);
+                for input in reached_by.members(inputs + output) {
+                    if let Some(reached) = pairs.get_mut(input) {
+                        reached.push(output);
                     }
                 }
-                reached.sort_unstable();
-                reached
+            }
+        }
+        pairs
+    }
+}
+
+/// One set of `width` members per node, held in `words` 64-bit words.
+struct Bits {
+    words: usize,
+    data: Vec<u64>,
+}
+
+impl Bits {
+    fn new(nodes: usize, width: usize) -> Self {
+        let words = width.div_ceil(64);
+        Self {
+            words,
+            data: vec![0; nodes * words],
+        }
+    }
+
+    fn insert(&mut self, node: usize, member: usize) {
+        if let Some(word) = self.data.get_mut(node * self.words + member / 64) {
+            *word |= 1_u64 << (member % 64);
+        }
+    }
+
+    /// Adds the members of `from` to `to`; gives the words it touched.
+    fn union(&mut self, to: usize, from: usize) -> usize {
+        for word in 0..self.words {
+            let value = self
+                .data
+                .get(from * self.words + word)
+                .copied()
+                .unwrap_or(0);
+            if let Some(slot) = self.data.get_mut(to * self.words + word) {
+                *slot |= value;
+            }
+        }
+        self.words
+    }
+
+    /// The members of `node`, ascending.
+    fn members(&self, node: usize) -> Vec<usize> {
+        let start = node * self.words;
+        self.data
+            .get(start..start + self.words)
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+            .flat_map(|(index, &word)| {
+                (0..64)
+                    .filter(move |bit| (word >> bit) & 1 == 1)
+                    .map(move |bit| index * 64 + bit)
             })
             .collect()
     }
@@ -189,6 +266,9 @@ struct Tarjan {
     stack: Vec<usize>,
     work: Vec<(usize, usize)>,
     counter: usize,
+    /// Every node in the order its component closed: a node after every node it reaches
+    /// outside its component.
+    finished: Vec<usize>,
 }
 
 impl Tarjan {
@@ -201,6 +281,7 @@ impl Tarjan {
             stack: Vec::new(),
             work: Vec::new(),
             counter: 0,
+            finished: Vec::with_capacity(count),
         }
     }
 
@@ -251,6 +332,7 @@ impl Tarjan {
                 *flag = false;
             }
             members.push(member);
+            self.finished.push(member);
             if member == node {
                 break;
             }
@@ -264,14 +346,16 @@ impl Tarjan {
 }
 
 /// `CombinationalLoop` at the first member in declaration order on a cycle, at its first input
-/// in port order on a cycle through it, named below `path`.
+/// in port order on a cycle through it, named below `path`. Without one, every cycle of the
+/// graph would pass a member input, so the graph has none, and gives every node in an order
+/// where it comes after every node it reaches.
 pub(crate) fn find_loop(
     graph: &PortGraph,
     members: &[Member],
     path: &str,
     steps: &mut Steps,
-) -> Result<(), Refusal> {
-    let cyclic = graph.cyclic(steps);
+) -> Result<Vec<usize>, Refusal> {
+    let (cyclic, finished) = graph.cyclic(steps);
     for (index, member) in members.iter().enumerate() {
         let Some(base) = graph.input_base.get(index) else {
             continue;
@@ -290,5 +374,5 @@ pub(crate) fn find_loop(
             ));
         }
     }
-    Ok(())
+    Ok(finished)
 }

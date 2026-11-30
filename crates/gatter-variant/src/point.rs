@@ -2,7 +2,8 @@
 //! against the base composite, or the refusal of the first that does not fit it.
 
 use gatter_core::{
-    Catalog, Circuit, Composite, MutationPoint, Name, PointKind, Refusal, RefusalWord,
+    Catalog, Circuit, Composite, KindRef, MutationPoint, Name, ParameterSort, PointKind, Refusal,
+    RefusalWord,
 };
 
 /// What a point changes in the base composite.
@@ -32,7 +33,8 @@ pub(crate) fn malformed(at: impl Into<String>, detail: impl Into<String>) -> Ref
 /// shape that does not fit its form, an instance the composite does not have
 /// (`UnknownInstance`), a port that is no input of its instance (`UnknownPort`), a first value
 /// that is not the base circuit's, the place of an earlier point, a kind value that is not a
-/// kind with the ports of the base instance's kind (each `MalformedDocument`).
+/// kind with the ports of the base instance's kind or does not take its parameters (each
+/// `MalformedDocument`).
 pub(crate) fn resolve(
     catalog: &Catalog,
     composite: &Composite,
@@ -171,7 +173,8 @@ fn based(
 }
 
 /// Every value of a kind point is a kind of `catalog` with the same input and output ports as
-/// the base instance's kind (design § 7.2).
+/// the base instance's kind (design § 7.2), and with parameters of the same names and sorts,
+/// so that the base instance's parameters are valid for it (rule `search`).
 fn kinds(
     catalog: &Catalog,
     composite: &Composite,
@@ -185,14 +188,42 @@ fn kinds(
         .map(|instance| instance.kind.as_str())
         .unwrap_or_default();
     let base = catalog.declared_ports(base_kind);
+    let base_parameters = parameters(catalog, base_kind);
     for (value, name) in point.values.iter().enumerate() {
+        let at = format!("search.points[{index}].values[{value}]");
         let fits = base.is_some() && catalog.declared_ports(name) == base;
         if !fits {
             return Err(malformed(
-                format!("search.points[{index}].values[{value}]"),
+                at,
                 format!("`{name}` is no kind with the ports of `{base_kind}`"),
+            ));
+        }
+        if parameters(catalog, name) != base_parameters {
+            return Err(malformed(
+                at,
+                format!(
+                    "`{name}` does not take the parameters of `{base_kind}`, so the instance's \
+                     parameters are not valid for it"
+                ),
             ));
         }
     }
     Ok(())
+}
+
+/// The names and sorts of the parameters of the kind named `name`, sorted by name: an atom's
+/// declared ones, none for a composite; `None` for an unknown name.
+fn parameters(catalog: &Catalog, name: &str) -> Option<Vec<(Name, ParameterSort)>> {
+    let mut parameters: Vec<(Name, ParameterSort)> =
+        match catalog.lookup(name, catalog.composites().len())? {
+            KindRef::Atom(kind) => kind
+                .signature
+                .parameters
+                .iter()
+                .map(|parameter| (parameter.name.clone(), parameter.sort))
+                .collect(),
+            KindRef::Composite(..) => Vec::new(),
+        };
+    parameters.sort_by(|left, right| left.0.cmp(&right.0));
+    Some(parameters)
 }

@@ -7,12 +7,15 @@ use std::collections::BTreeSet;
 use crate::document::kind::{ComponentKind, ParameterSort, PortEntry, Ports};
 use crate::document::{Composite, CompositeDocument, Document, malformed, nesting};
 use crate::name::Name;
+use crate::node::Node;
 use crate::refusal::Refusal;
 
-pub(super) fn document(document: &Document) -> Result<(), Refusal> {
+/// The checks of `document`, read from `tree`, the same text read without its meaning: rule
+/// `entries` counts a key of an entry by its being written.
+pub(super) fn document(document: &Document, tree: &Node) -> Result<(), Refusal> {
     match document {
         Document::Kind(kind) => kind_document(kind),
-        Document::Composite(composite) => composite_document(composite),
+        Document::Composite(composite) => composite_document(composite, tree),
         Document::Meta(_) => Ok(()),
     }
 }
@@ -73,12 +76,12 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn composite_document(document: &CompositeDocument) -> Result<(), Refusal> {
+fn composite_document(document: &CompositeDocument, tree: &Node) -> Result<(), Refusal> {
     composite_shape(&document.composite, "composite")?;
     for (index, entry) in document.composites.iter().enumerate() {
         composite_shape(entry, &format!("composites[{index}]"))?;
     }
-    nesting::entries(document)?;
+    nesting::entries(document, tree)?;
     if let Some(search) = &document.search {
         unique(
             search

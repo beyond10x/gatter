@@ -92,7 +92,7 @@ pub fn read(text: &str) -> Result<Document, Refusal> {
     check_format(&tree)?;
     let raw: RawDocument = parse(text)?;
     let document = assemble(raw)?;
-    validate::document(&document)?;
+    validate::document(&document, &tree)?;
     Ok(document)
 }
 

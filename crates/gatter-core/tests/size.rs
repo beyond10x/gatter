@@ -175,13 +175,70 @@ fn folded(count: usize) -> String {
 /// and gates, at most twice the steps. The per-input search of the pairs an instance of the
 /// composite would connect (rule `loop`) walks the rest of the chain from every input, so
 /// the work grows with the square of the inputs.
+///
+/// `folded(n)` has n - 1 gates, so twice the gates is `folded(201)` against `folded(401)`:
+/// with n inputs the work of a linear `check` is a·(n - 1) + b, which is a·n + b - a in the
+/// inputs, and twice n then gives a little more than twice the steps although no term grows
+/// faster than the gates.
 #[test]
 fn checking_a_wide_fold_of_inputs_is_linear() {
-    let (small, admitted) = steps(&folded(200));
+    let (small, admitted) = steps(&folded(201));
     assert!(admitted);
-    let (large, admitted) = steps(&folded(400));
+    let (large, admitted) = steps(&folded(401));
     assert!(admitted);
     assert_linear((200, small), (400, large));
+}
+
+/// The fold of `folded(count)` as an entry, `fold`, which the top instantiates once with every
+/// input wired through: the pairs an instance of `fold` connects (rule `loop`) are computed for
+/// it, once.
+fn folded_entry(count: usize) -> String {
+    let entry = folded(count)
+        .replace("format: gatter/1\ncomposite:\n", "")
+        .replace("  name: c\n", "  - name: fold\n")
+        .lines()
+        .map(|line| {
+            if line.starts_with("  - name: fold") {
+                line.to_owned()
+            } else {
+                format!("  {line}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut text = format!("format: gatter/1\ncomposites:\n{entry}\n");
+    text += "composite:\n  name: top\n  summary: One fold.\n  inputs:\n";
+    for index in 0..count {
+        text += &format!("    - {{name: x{index}, type: bool}}\n");
+    }
+    text += "  outputs: [{name: y, type: bool}]\n  instances: [{name: f, kind: fold}]\n";
+    text += "  connections:\n";
+    for index in 0..count {
+        text += &format!("    - {{from: x{index}, to: f.x{index}}}\n");
+    }
+    text += "    - {from: f.y, to: y}\n";
+    text
+}
+
+/// The steps `check` takes over `folded_entry(count)`.
+fn entry_steps(count: usize) -> u64 {
+    let Ok(gatter_core::Document::Composite(document)) = read(&folded_entry(count)) else {
+        panic!("the fold of {count} inputs as an entry is read");
+    };
+    let catalog = Catalog::atoms().with_composites(&document.composites);
+    let (result, steps) = check_counted(&catalog, &document.composite);
+    result.unwrap_or_else(|refusal| panic!("{refusal}"));
+    steps
+}
+
+/// Rule `loop`: the pairs of an entry are found in one pass over its graph, so checking a
+/// wide fold held as an entry is linear in its size: its gates and the top's connections into
+/// the instance, one per input, so two per gate.
+#[test]
+fn checking_a_wide_fold_held_as_an_entry_is_linear() {
+    let small = entry_steps(201);
+    let large = entry_steps(401);
+    assert_linear((400, small), (800, large));
 }
 
 /// `k` + 1 entries: `d0` holds one inverter, each `d<i>` two instances of `d<i-1>` in a row,
@@ -248,18 +305,59 @@ fn a_document_that_doubles_per_level_flattens_to_two_to_the_k_atoms() {
     }
 }
 
-/// `check_counted` states that the work of `check` grows linearly with the document. The
-/// document of k = 12 is under twice the text of k = 6; its work is about 2^6 times as much,
-/// since `check` flattens the circuit to 2^k atoms and the spec sets no bound on that size.
-/// At k = 30 (a document of 31 entries) `check` would place 2^30 atoms.
+/// The steps `check` takes over `doubling(k)` and its refusal.
+fn doubling_refusal(k: usize) -> (u64, gatter_core::Refusal) {
+    let Ok(gatter_core::Document::Composite(document)) = read(&doubling(k)) else {
+        panic!("the doubling document of k = {k} is read");
+    };
+    let catalog = Catalog::atoms().with_composites(&document.composites);
+    let (result, steps) = check_counted(&catalog, &document.composite);
+    match result {
+        Ok(_) => panic!("check admits 2^{k} atoms"),
+        Err(refusal) => (steps, refusal),
+    }
+}
+
+/// The work of `check` over a document that doubles per level, in two parts (rule `flatten`).
+/// (a) Past `flatten_limit` (k >= 17, 2^k > 65,536 atoms) the document is refused as
+/// `CircuitTooLarge` at the first entry that passes it, `d17`, with work linear in the text of
+/// the document: under one step per byte, and twice the text at most twice the steps, up to
+/// k = 68, whose circuit would hold 2^68 atoms. (b) Under the limit the circuit is flattened, so
+/// the work is linear in its atom count: under `STEPS_PER_GATE` per atom, and twice the atoms
+/// at most twice the steps.
 #[test]
 fn checking_a_document_that_doubles_per_level_is_linear_in_the_document() {
-    assert!(doubling(12).len() < 2 * doubling(6).len());
-    let (small, _) = doubling_check(6);
-    let (large, _) = doubling_check(12);
-    assert!(
-        large <= 2 * small,
-        "{small} steps for k = 6 (64 atoms), {large} steps for k = 12 (4,096 atoms): \
-         the work is not linear in the document"
-    );
+    let mut previous: Option<(usize, u64)> = None;
+    for k in [17_usize, 34, 68] {
+        let text = doubling(k).len();
+        let (steps, refusal) = doubling_refusal(k);
+        assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (RefusalWord::CircuitTooLarge, "d17"),
+            "k = {k}: {refusal}"
+        );
+        assert!(
+            steps <= u64::try_from(text).expect("a length"),
+            "k = {k}: {steps} steps for {text} bytes"
+        );
+        if let Some((smaller, work)) = previous {
+            assert!(text >= smaller, "k = {k}: the text grows");
+            assert!(
+                u128::from(steps) * (smaller as u128) <= 2 * u128::from(work) * (text as u128),
+                "{work} steps for {smaller} bytes, {steps} for {text}"
+            );
+        }
+        previous = Some((text, steps));
+    }
+    let mut work = Vec::new();
+    for k in [10_usize, 11, 12] {
+        let (steps, circuit) = doubling_check(k);
+        assert_eq!(circuit.units().len(), 1 << k, "k = {k}");
+        work.push(((1_u64 << k), steps));
+    }
+    for pair in work.windows(2) {
+        if let [small, large] = pair {
+            assert_linear(*small, *large);
+        }
+    }
 }

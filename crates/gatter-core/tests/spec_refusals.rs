@@ -1,10 +1,10 @@
 //! One test per file of `spec/refusals/`: each `check` refusal document is refused by `check`
-//! with the word and instance path it names; the others are admitted by `check`, since another
-//! command refuses them.
+//! with the word and instance path it names, or by the reader at the document key it names; the
+//! others are admitted by `check`, since another command refuses them.
 
-use gatter_core::{Command, ExpectedRefusal, RefusalWord, check_document};
+use gatter_core::{Command, ExpectedRefusal, RefusalWord, check_document, read};
 
-use crate::support::spec_composite;
+use crate::support::{spec_composite, spec_refusal, spec_text};
 
 fn refused_by_check(path: &str, word: RefusalWord, at: &str) {
     let document = spec_composite(path);
@@ -43,6 +43,40 @@ fn admitted_by_check(path: &str, command: Command, word: RefusalWord) {
     if let Err(refusal) = check_document(&document) {
         panic!("check refuses spec/{path}, which only {command:?} refuses: {refusal}");
     }
+}
+
+/// A document the reader refuses (rule `entries`): its `refuse` key, read alone, names `check`
+/// and `MalformedDocument` at `at`, and the reader gives exactly that.
+fn refused_by_reader(path: &str, at: &str) {
+    let expected = spec_refusal(path);
+    assert_eq!(
+        expected,
+        ExpectedRefusal {
+            command: Command::Check,
+            word: RefusalWord::MalformedDocument,
+            at: at.to_owned(),
+        },
+        "spec/{path} names another refusal than this test expects"
+    );
+    match read(&spec_text(path)) {
+        Ok(_) => panic!("the reader admits spec/{path}"),
+        Err(refusal) => assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (expected.word, expected.at.as_str()),
+            "{refusal}"
+        ),
+    }
+}
+
+/// `check` refuses `path` as `CircuitTooLarge` at `at` (rule `flatten`), the detail stating the
+/// limit and not the count.
+fn too_large_for_check(path: &str, at: &str) {
+    refused_by_check(path, RefusalWord::CircuitTooLarge, at);
+    let refusal = check_document(&spec_composite(path)).expect_err("refused");
+    assert!(
+        refusal.detail.contains("more than 65,536") && refusal.detail.contains(at),
+        "{refusal}"
+    );
 }
 
 #[test]
@@ -178,4 +212,50 @@ fn refusals_nested_loop() {
         RefusalWord::CombinationalLoop,
         "ring/p.x",
     );
+}
+
+#[test]
+fn refusals_circuit_too_large() {
+    too_large_for_check("refusals/circuit-too-large.yaml", "d17");
+}
+
+#[test]
+fn refusals_circuit_too_large_by_one() {
+    too_large_for_check("refusals/circuit-too-large-by-one.yaml", "over");
+}
+
+#[test]
+fn refusals_search_circuit_too_large() {
+    admitted_by_check(
+        "refusals/search-circuit-too-large.yaml",
+        Command::Search,
+        RefusalWord::CircuitTooLarge,
+    );
+}
+
+#[test]
+fn refusals_kind_point_params() {
+    admitted_by_check(
+        "refusals/kind-point-params.yaml",
+        Command::Search,
+        RefusalWord::MalformedDocument,
+    );
+}
+
+#[test]
+fn refusals_entry_empty_scenarios() {
+    refused_by_reader(
+        "refusals/entry-empty-scenarios.yaml",
+        "composites[0].scenarios",
+    );
+}
+
+#[test]
+fn refusals_entry_two_faults() {
+    refused_by_reader("refusals/entry-two-faults.yaml", "composites[0].properties");
+}
+
+#[test]
+fn refusals_unreached_entry() {
+    refused_by_reader("refusals/unreached-entry.yaml", "composites[1]");
 }

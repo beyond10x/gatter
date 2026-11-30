@@ -156,3 +156,26 @@ fn a_failing_trace_names_the_inputs_in_declaration_order() {
         .collect();
     assert_eq!(traces, vec![vec!["req", "ack"]; 2]);
 }
+
+/// `spec/<path>`: the search gives the table the file's `search.expect` states.
+fn the_table_the_file_states(path: &str) {
+    let document = spec_composite(path);
+    let expected = document
+        .search
+        .as_ref()
+        .and_then(|search| search.expect.clone())
+        .unwrap_or_else(|| panic!("spec/{path} states its search result"));
+    assert_eq!(search(&document, &Sequential), Ok(expected), "spec/{path}");
+}
+
+/// An entry named only by a value of the kind point is reached, and its variant evaluated.
+#[test]
+fn example_kind_point_entry_gives_the_table_the_file_states() {
+    the_table_the_file_states("examples/kind-point-entry.yaml");
+}
+
+/// Every value takes the base instance's parameters, so every variant is evaluated.
+#[test]
+fn example_kind_point_params_gives_the_table_the_file_states() {
+    the_table_the_file_states("examples/kind-point-params.yaml");
+}

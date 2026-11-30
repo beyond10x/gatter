@@ -108,3 +108,46 @@ fn examples_nested() {
         ["rise_only_with_x", "empty_means_zero", "never_full"]
     );
 }
+
+/// `check` admits `spec/<path>` with the obligations its `check` states, and every scenario
+/// passes through `step`; gives the circuit.
+fn admitted_with_its_scenarios(path: &str) -> gatter_core::Circuit {
+    let document = spec_composite(path);
+    let circuit = check_document(&document)
+        .unwrap_or_else(|refusal| panic!("check refuses spec/{path}: {refusal}"));
+    let expected = document
+        .check
+        .unwrap_or_else(|| panic!("spec/{path} states what check gives"))
+        .expect
+        .obligations;
+    assert_eq!(circuit.obligations(), expected.as_slice(), "spec/{path}");
+    for scenario in circuit.scenarios() {
+        if let Err(failure) = run_scenario(&circuit, scenario) {
+            panic!("spec/{path}: {failure:?}");
+        }
+    }
+    circuit
+}
+
+/// Exactly `flatten_limit` atom instances: admitted (rule `flatten`), and flattened to all of
+/// them.
+#[test]
+fn examples_flatten_at_limit() {
+    let circuit = admitted_with_its_scenarios("examples/flatten-at-limit.yaml");
+    assert_eq!(circuit.units().len(), 65_536);
+}
+
+/// An entry named only by a value of a kind point is reached (rule `entries`), so the reader
+/// admits it, and `check` admits the base circuit with its one scenario.
+#[test]
+fn examples_kind_point_entry() {
+    let circuit = admitted_with_its_scenarios("examples/kind-point-entry.yaml");
+    assert_eq!(circuit.scenarios().len(), 1);
+}
+
+/// The base circuit of a kind point whose values take the base's parameters.
+#[test]
+fn examples_kind_point_params() {
+    let circuit = admitted_with_its_scenarios("examples/kind-point-params.yaml");
+    assert_eq!(circuit.scenarios().len(), 1);
+}

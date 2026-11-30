@@ -4,12 +4,15 @@
 //! Each composite of the catalog is checked once, in catalog order, so an entry is checked
 //! before every composite that may hold an instance of it; its result does not depend on where
 //! it is instantiated, so a refusal inside it is named below the path of the first instance
-//! that reaches it. The admitted top composite is then flattened into one circuit of atoms.
+//! that reaches it. Before any of it, the size of the flattened circuit is counted per
+//! composite (rule `flatten`), so a circuit too large to flatten is refused unbuilt. The
+//! admitted top composite is then flattened into one circuit of atoms.
 
 mod bind;
 mod circuit;
 mod flatten;
 mod graph;
+mod size;
 mod wiring;
 
 use crate::catalog::{Catalog, KindRef};
@@ -23,6 +26,7 @@ pub use bind::{BoundProperty, Probe};
 pub use circuit::{Circuit, PlacedInstance};
 pub(crate) use circuit::{FlatWire, Op};
 use graph::PortGraph;
+pub use size::Sizes;
 use wiring::{Sink, Wire};
 
 /// The work `check` does, counted in graph steps: nodes and edges built and visited. It grows
@@ -64,7 +68,8 @@ pub(crate) struct Checked {
     pub(crate) wires: Vec<Wire>,
     /// The inputs admitted with an obligation, each below the composite's path.
     pub(crate) obligations: Vec<String>,
-    /// Per exposed input, the exposed outputs it reaches within a tick.
+    /// Per exposed input, the exposed outputs it reaches within a tick; empty for the top
+    /// composite, which no instance holds.
     pub(crate) pairs: Vec<Vec<usize>>,
 }
 
@@ -82,11 +87,12 @@ pub fn check_document(document: &CompositeDocument) -> Result<Circuit, Refusal> 
 }
 
 /// Checks `composite` against the kinds of `catalog`, its composites included. Gives the first
-/// refusal in the order `UnknownKind`, `InvalidParameter`, `UnknownInstance`, `UnknownPort`,
-/// `UnmergedFanIn`, `UndrivenInput`, `TypeMismatch`, `CombinationalLoop`, a nested composite
-/// checked whole after the `UnknownKind` of the composite that holds it (rule `check-order`);
-/// then binds the scenarios and properties, refusing a value or reference that does not fit as
-/// `MalformedDocument`.
+/// refusal in the order `CircuitTooLarge` (rule `flatten`, counted over every composite of
+/// `catalog` and then `composite` before anything else), `UnknownKind`, `InvalidParameter`,
+/// `UnknownInstance`, `UnknownPort`, `UnmergedFanIn`, `UndrivenInput`, `TypeMismatch`,
+/// `CombinationalLoop`, a nested composite checked whole after the `UnknownKind` of the
+/// composite that holds it (rule `check-order`); then binds the scenarios and properties,
+/// refusing a value or reference that does not fit as `MalformedDocument`.
 pub fn check_with(catalog: &Catalog, composite: &Composite) -> Result<Circuit, Refusal> {
     check_counted(catalog, composite).0
 }
@@ -109,9 +115,10 @@ fn structure(
     composite: &Composite,
     steps: &mut Steps,
 ) -> Result<Circuit, Refusal> {
+    Sizes::counted(catalog, composite, steps)?;
     let mut entries: Vec<Result<Checked, Refusal>> = Vec::with_capacity(catalog.composites().len());
     for (index, entry) in catalog.composites().iter().enumerate() {
-        let checked = check_composite(catalog, &entries, entry, index, "", steps);
+        let checked = check_composite(catalog, &entries, entry, (index, ""), Pairs::Wanted, steps);
         entries.push(checked);
     }
     let visible = catalog.composites().len();
@@ -119,8 +126,8 @@ fn structure(
         catalog,
         &entries,
         composite,
-        visible,
-        composite.name.as_str(),
+        (visible, composite.name.as_str()),
+        Pairs::Unwanted,
         steps,
     )?;
     Ok(flatten::circuit(
@@ -132,6 +139,15 @@ fn structure(
     ))
 }
 
+/// Whether a checked composite carries the pairs of exposed ports it connects within a tick:
+/// an entry does, since an instance of it carries them into the composite that holds it; the
+/// top composite does not, since nothing holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pairs {
+    Wanted,
+    Unwanted,
+}
+
 /// Checks one composite whose instances may name the atoms and the first `visible`
 /// composites, every refusal named below `path`; `entries` holds the results of those
 /// composites, each named below the empty path.
@@ -139,8 +155,8 @@ fn check_composite(
     catalog: &Catalog,
     entries: &[Result<Checked, Refusal>],
     composite: &Composite,
-    visible: usize,
-    path: &str,
+    (visible, path): (usize, &str),
+    pairs: Pairs,
     steps: &mut Steps,
 ) -> Result<Checked, Refusal> {
     let mut kinds = Vec::with_capacity(composite.instances.len());
@@ -188,8 +204,11 @@ fn check_composite(
         }
     };
     let graph = PortGraph::new(composite, &members, &wires, &pairs_of, steps);
-    graph::find_loop(&graph, &members, path, steps)?;
-    let pairs = graph.pairs(steps);
+    let finished = graph::find_loop(&graph, &members, path, steps)?;
+    let pairs = match pairs {
+        Pairs::Wanted => graph.pairs(&finished, steps),
+        Pairs::Unwanted => Vec::new(),
+    };
     let obligations = obligations(composite, &members, &wires, entries, path);
     Ok(Checked {
         members,
