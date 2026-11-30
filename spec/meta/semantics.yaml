@@ -597,10 +597,13 @@ meta:
         references in property order, then trace keys), is named in the detail. A value with
         which `check` refuses that circuit (its ports and parameters fit, so only what the
         value holds can make it refuse, such as a cycle through an entry that holds no register
-        where the base kind held one) is not held to the references, and its rows are
-        `stillborn` with that refusal. A point names an instance or an instance input of the top composite,
-        never one inside a nested composite. A kind point therefore never makes a row stillborn
-        by its references. It then
+        where the base kind held one) is refused the same way, the detail naming that refusal,
+        except where the refusal is `CircuitTooLarge`: that variant refuses the search as
+        `CircuitTooLarge` below. A point names an instance or an instance input of the top
+        composite, never one inside a nested composite. A kind point therefore never makes a
+        row stillborn by itself: a row whose delta sets one `kind` point is never `stillborn`,
+        and a row can be `stillborn` only through a `source` point or through several points
+        together (two values that each leave a cycle broken by the other's register). It then
         multiplies the points' value counts in point order and refuses as `SearchTooLarge` once
         the running product passes `search_limit`, naming in the detail "more than 4,096" and
         the point at which it passed, before any variant is evaluated; within the limit the
