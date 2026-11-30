@@ -1,6 +1,8 @@
 //! Mutation points (design § 7.2; rule `search` of `spec/meta/semantics.yaml`): each resolved
 //! against the base composite, or the refusal of the first that does not fit it.
 
+use std::collections::BTreeSet;
+
 use gatter_core::{
     Catalog, Circuit, Composite, CompositeDocument, KindRef, Kpi, MutationPoint, Name, Parameter,
     PointKind, Refusal, RefusalWord, derive_kpis,
@@ -34,7 +36,8 @@ pub(crate) fn malformed(at: impl Into<String>, detail: impl Into<String>) -> Ref
 /// `circuit` with the kinds of `catalog`. Each point in declared order is refused at its first fault, in this order: a
 /// shape that does not fit its form, an instance the composite does not have
 /// (`UnknownInstance`), a port that is no input of its instance (`UnknownPort`), a first value
-/// that is not the base circuit's, the place of an earlier point, a kind value that is not a
+/// that is not the base circuit's, the place of an earlier point, a value listed a second time,
+/// a kind value that is not a
 /// kind with the ports of the base instance's kind, does not take its parameters or does not
 /// resolve the references of the base document below the instance, or with which the `kpis` of
 /// the document cannot be derived (each `MalformedDocument`).
@@ -61,6 +64,7 @@ pub(crate) fn resolve(
                 format!("an earlier point already varies `{}`", point.at),
             ));
         }
+        distinct(index, point)?;
         if let Target::Kind(instance) = target {
             kinds(
                 (catalog, &references, kpis),
@@ -182,6 +186,24 @@ fn based(
             ),
         )),
     }
+}
+
+/// No value is listed twice in one point, as written: two equal values would be two variants of
+/// one circuit (rule `search`). Refused at the second occurrence.
+fn distinct(index: usize, point: &MutationPoint) -> Result<(), Refusal> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for (value, name) in point.values.iter().enumerate() {
+        if !seen.insert(name.as_str()) {
+            return Err(malformed(
+                format!("search.points[{index}].values[{value}]"),
+                format!(
+                    "`{name}` is listed a second time in the point `{}`",
+                    point.name
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Every value of a kind point is a kind of `catalog` with the same input and output ports as

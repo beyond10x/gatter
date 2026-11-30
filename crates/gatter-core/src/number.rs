@@ -62,9 +62,12 @@ impl Serialize for Number {
     }
 }
 
+/// Shape `number`: only a plain YAML integer or decimal. The value is read as written, so a
+/// quoted scalar arrives as a string, which [`NumberVisitor`] refuses whatever it spells; a
+/// request for a binary64 would let the reader parse `'2'` as 2.
 impl<'de> Deserialize<'de> for Number {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_f64(NumberVisitor)
+        deserializer.deserialize_any(NumberVisitor)
     }
 }
 
@@ -84,7 +87,7 @@ impl Visitor<'_> for NumberVisitor {
     type Value = Number;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a finite YAML integer or decimal")
+        formatter.write_str("a finite YAML integer or decimal, written plain")
     }
 
     fn visit_i64<E: de::Error>(self, value: i64) -> Result<Number, E> {

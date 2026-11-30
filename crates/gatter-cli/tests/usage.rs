@@ -10,6 +10,28 @@ fn the_exit_codes_are_distinct() {
     assert!(codes.windows(2).all(|pair| pair[0] != pair[1]));
 }
 
+/// Every `--<option>=<value>` takes its value by removing the prefix once: a value that repeats
+/// the option is no value of it (`--threads=--threads=2`, `--seed=--seed=5`).
+#[test]
+fn an_option_value_that_repeats_the_option_is_a_usage_error() {
+    let lines: [&[&str]; 3] = [
+        &["--threads=--threads=2"],
+        &["--genetic", "--threads=--threads=2"],
+        &["--genetic", "--seed=--seed=5"],
+    ];
+    for extra in lines {
+        let run = gatter_on("search", "examples/kpi.yaml", extra);
+        assert_eq!(
+            (run.code, run.stdout.as_str()),
+            (USAGE, ""),
+            "{extra:?}: {}",
+            run.stderr
+        );
+    }
+    let run = gatter_on("search", "examples/kpi.yaml", &["--threads=2"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+}
+
 #[test]
 fn a_command_line_gatter_does_not_understand_is_a_usage_error() {
     let lines: [&[&str]; 7] = [

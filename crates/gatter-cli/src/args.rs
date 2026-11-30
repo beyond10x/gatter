@@ -51,31 +51,26 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Parsed, String>
     let mut options_end = false;
     while let Some(arg) = args.next() {
         let text = arg.to_str().filter(|_| !options_end);
-        match text {
-            Some("-h" | "--help") => return Ok(Parsed::Help),
-            Some("--") => options_end = true,
-            Some("--threads") => {
-                let value = args.next().ok_or("--threads needs a value")?;
-                set_threads(&mut threads, &value.to_string_lossy())?;
+        let (option, inline) = split_option(text);
+        match (option, inline) {
+            (Some("-h" | "--help"), None) => return Ok(Parsed::Help),
+            (Some("--"), None) => options_end = true,
+            (Some("--threads"), inline) => {
+                let value = option_value("--threads", inline, &mut args)?;
+                set_threads(&mut threads, &value)?;
             }
-            Some(text) if text.starts_with("--threads=") => {
-                set_threads(&mut threads, text.trim_start_matches("--threads="))?;
-            }
-            Some("--genetic") => {
+            (Some("--genetic"), None) => {
                 if genetic {
                     return Err("--genetic is given twice".to_owned());
                 }
                 genetic = true;
             }
-            Some("--seed") => {
-                let value = args.next().ok_or("--seed needs a value")?;
-                set_seed(&mut seed, &value.to_string_lossy())?;
+            (Some("--seed"), inline) => {
+                let value = option_value("--seed", inline, &mut args)?;
+                set_seed(&mut seed, &value)?;
             }
-            Some(text) if text.starts_with("--seed=") => {
-                set_seed(&mut seed, text.trim_start_matches("--seed="))?;
-            }
-            Some(text) if text.starts_with('-') && text != "-" => {
-                return Err(format!("unknown option {text:?}"));
+            (Some(option), _) if option.starts_with('-') && option != "-" => {
+                return Err(format!("unknown option {:?}", text.unwrap_or(option)));
             }
             _ if file.is_some() => return Err(format!("one file only; {arg:?} is a second")),
             _ => file = Some(PathBuf::from(arg)),
@@ -98,6 +93,34 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Parsed, String>
         genetic,
         seed,
     }))
+}
+
+/// A long option written `--<name>=<value>` as its name and the value after the first `=`,
+/// taken once: in `--seed=--seed=5` the value is `--seed=5`. Any other argument is itself, with
+/// no value.
+fn split_option(text: Option<&str>) -> (Option<&str>, Option<&str>) {
+    match text {
+        Some(text) if text.starts_with("--") => match text.split_once('=') {
+            Some((option, value)) => (Some(option), Some(value)),
+            None => (Some(text), None),
+        },
+        other => (other, None),
+    }
+}
+
+/// The value of `option`: the one written after its `=`, else the next argument.
+fn option_value(
+    option: &str,
+    inline: Option<&str>,
+    args: &mut impl Iterator<Item = OsString>,
+) -> Result<String, String> {
+    match inline {
+        Some(value) => Ok(value.to_owned()),
+        None => args
+            .next()
+            .map(|value| value.to_string_lossy().into_owned())
+            .ok_or_else(|| format!("{option} needs a value")),
+    }
 }
 
 fn set_threads(threads: &mut Option<NonZeroUsize>, value: &str) -> Result<(), String> {

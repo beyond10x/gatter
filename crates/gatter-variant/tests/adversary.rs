@@ -151,19 +151,20 @@ fn a_delta_value_its_point_does_not_list_is_refused() {
 /// 13 points of 40 values: the product 40^13 = 671088640000000000000 is past `u64`. The search
 /// is refused before any variant, without overflow: the kernel multiplies in point order and
 /// stops once the running product passes the limit (rule `search`, as decided after this case
-/// was written: the detail states "more than 4,096" and the point, 40 * 40 * 40 at `k02`). The
-/// values are `and` and `or` repeated, since a kind value that is not a kind with the ports of
-/// `and` is now refused up front.
+/// was written: the detail states "more than 4,096" and the point, 40 * 40 * 40 at `k02`). Each
+/// point is a `source` point at its gate's input `b`, whose base value is `y`, then 39 other
+/// endpoints: a kind value that is not a kind with the ports of `and` is refused up front, and
+/// so is a value listed twice in one point, while a source value is first read when its
+/// variant is evaluated.
 #[test]
 fn a_product_past_u64_is_refused_and_states_the_true_product() {
     let mut document = spec_composite("refusals/search-too-large.yaml");
     document.refuse = None;
-    let values: Vec<String> = (0..40)
-        .map(|index| if index % 2 == 0 { "and" } else { "or" }.to_owned())
-        .collect();
     if let Some(section) = document.search.as_mut() {
         for point in &mut section.points {
-            point.values.clone_from(&values);
+            point.point = gatter_core::PointKind::Source;
+            point.at = format!("{}.b", point.at);
+            point.values = source_values(40);
         }
     }
     let counting = Counting::default();
@@ -183,27 +184,32 @@ fn a_product_past_u64_is_refused_and_states_the_true_product() {
     }
 }
 
-/// One point of 4,097 values is one over `search_limit`; one of 4,096 is at it. The values
-/// repeat `and` and `or`, the kinds with the ports of `and`.
+/// `count` distinct source values for an input driven by `y`: `y`, the base value, then
+/// `s1.z`, `s2.z` and so on.
+fn source_values(count: usize) -> Vec<String> {
+    std::iter::once("y".to_owned())
+        .chain((1..count).map(|index| format!("s{index}.z")))
+        .collect()
+}
+
+/// One point of 4,097 values is one over `search_limit`; one of 4,096 is at it. The point is a
+/// `source` point at `g00.b` over distinct endpoints (see [`source_values`]).
 #[test]
 fn a_product_of_4097_is_refused_and_4096_is_not() {
     let base = spec_composite("refusals/search-too-large.yaml");
-    let values = |count: usize| -> Vec<String> {
-        (0..count)
-            .map(|index| if index % 2 == 0 { "and" } else { "or" }.to_owned())
-            .collect()
-    };
     let mut over = base.clone();
     over.refuse = None;
     if let Some(section) = over.search.as_mut() {
         section.points.truncate(1);
         if let Some(first) = section.points.first_mut() {
-            first.values = values(4097);
+            first.point = gatter_core::PointKind::Source;
+            first.at = "g00.b".to_owned();
+            first.values = source_values(4097);
         }
     }
     let mut at = over.clone();
     if let Some(first) = at.search.as_mut().and_then(|s| s.points.first_mut()) {
-        first.values = values(4096);
+        first.values = source_values(4096);
     }
     assert_eq!(
         Search::new(&over)
@@ -494,8 +500,13 @@ fn a_kind_point_from_a_decorator_or_a_sequence_to_another_parameter_set_is_malfo
         at(1)
     );
     assert_eq!(
+        bt_refused(&bt_point("d", decorator, "decorator, sequence")),
+        at(1)
+    );
+    assert_eq!(
         bt_refused(&bt_point("d", decorator, "decorator, decorator, sequence")),
-        at(2)
+        at(1),
+        "a value listed twice is refused at its second occurrence, before its kind is read"
     );
     let sequence = "{name: q, kind: sequence, params: {children: [child]}}";
     assert_eq!(

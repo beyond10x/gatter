@@ -175,7 +175,7 @@ fn count_and_share_measure_over_every_tick() {
     let kpis = "    - {name: high, unit: ticks, better: lower, compose: measured, measure: {count: {eq: [h.z, true]}}}
     - {name: out, unit: ratio, better: higher, compose: measured, measure: {share: {eq: [z, true]}}}
 ";
-    let expect = report(&document("", kpis, SCENARIOS));
+    let expect = report(&document("  structure: g\n", kpis, SCENARIOS));
     let measured: Vec<Option<f64>> = expect
         .kpis
         .iter()
@@ -235,7 +235,7 @@ fn a_value_outside_its_bounds_is_a_finding_and_exits_zero() {
 fn a_failing_scenario_ends_kpi_when_a_kpi_is_measured() {
     let failing = SCENARIOS.replace("out: {z: true}", "out: {z: false}");
     let measured = "    - {name: n, unit: ticks, better: lower, compose: measured, measure: {count: {eq: [z, true]}}}\n";
-    let document_text = document("", measured, &failing);
+    let document_text = document("  structure: g\n", measured, &failing);
     let document = parsed(&document_text).expect("admitted");
     assert!(matches!(
         kpi_document(&document),
@@ -296,6 +296,102 @@ composite:
     }
     let fixed = text.replace("[u, v, w]", "[u, v]");
     assert_eq!(derived(&fixed), 7.0);
+    let at_limit = fixed.replace("{and: 2, or: 5}", "{and: 600000000, or: 400000000}");
+    assert_eq!(derived(&at_limit), 1e9);
+    let past = fixed.replace("{and: 2, or: 5}", "{and: 600000000, or: 400000001}");
+    match kpi_document(&parsed(&past).expect("admitted")) {
+        Err(RunError::Refused(refusal)) => {
+            assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (RefusalWord::InvalidKpi, "top/e"),
+                "{refusal}"
+            );
+            assert!(refusal.detail.contains("`cost`"), "{refusal}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The InvalidKpi refusal of `text` under `gatter kpi`: its word and place.
+fn kpi_refusal(text: &str) -> (RefusalWord, String) {
+    match kpi_document(&parsed(text).unwrap_or_else(|refusal| panic!("refused: {refusal}"))) {
+        Err(RunError::Refused(refusal)) => (refusal.word, refusal.at),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Rule `kpi-compose`: `kpi_value_limit` bounds every value of a composition, a running sum
+/// whose end is back within the limit and a `mux` numerator whose expectation is within it
+/// included; the first value past it is `InvalidKpi` at the composite whose structure is
+/// walked. A greatest-of and a probability never pass it.
+#[test]
+fn every_value_of_a_composition_is_held_to_the_value_limit() {
+    let invalid = (RefusalWord::InvalidKpi, "tri".to_owned());
+    let swing = kpi(
+        "additive",
+        "{and: 600000000, or: 600000000, xor: -900000000}",
+    );
+    assert_eq!(
+        kpi_refusal(&document(
+            "  structure:\n    series: [g, h, m]\n",
+            &swing,
+            ""
+        )),
+        invalid,
+        "6e8 + 6e8 passes the limit before -9e8 brings the sum back"
+    );
+    assert_eq!(
+        derived(&document(
+            "  structure:\n    series: [g, m, h]\n",
+            &swing,
+            ""
+        )),
+        3e8,
+        "6e8 - 9e8 + 6e8 stays within the limit at every step"
+    );
+    let near = kpi("additive", "{and: 400000000, or: 400000000, xor: 1}");
+    for weights in [(3, 1), (1, 2)] {
+        let structure = format!(
+            "  structure:\n    mux:\n      - {{weight: {}, of: g}}\n      - {{weight: {}, of: h}}\n",
+            weights.0, weights.1
+        );
+        assert_eq!(
+            kpi_refusal(&document(&structure, &near, "")),
+            invalid,
+            "{weights:?}: the numerator is 1.6e9 or 1.2e9, the expectation 4e8"
+        );
+    }
+    let one_each =
+        "  structure:\n    mux:\n      - {weight: 1, of: g}\n      - {weight: 1, of: h}\n";
+    assert_eq!(derived(&document(one_each, &near, "")), 4e8);
+    assert_eq!(
+        derived(&document(
+            "  structure:\n    parallel: [g, h, m]\n",
+            &kpi(
+                "critical",
+                "{and: 1000000000, or: 1000000000, xor: 1000000000}"
+            ),
+            ""
+        )),
+        1e9
+    );
+}
+
+/// Shape `composite`, key `structure`: there exactly when the top composite has a `kpis` key,
+/// `kpis: []` and measured KPIs included; refused at the key that is there, after the faults
+/// inside `kpis`.
+#[test]
+fn a_structure_is_there_exactly_when_kpis_is() {
+    let no_kpis = document("  structure: g\n", "", "").replace("  kpis:\n", "");
+    refused_by_reader(&no_kpis, "composite.structure");
+    let empty = document("", "", "").replace("  kpis:\n", "  kpis: []\n");
+    refused_by_reader(&empty, "composite.kpis");
+    let both_empty = document("  structure: g\n", "", "").replace("  kpis:\n", "  kpis: []\n");
+    parsed(&both_empty).unwrap_or_else(|refusal| panic!("{refusal}"));
+    let measured = "    - {name: n, unit: ticks, better: lower, compose: measured, measure: {count: {eq: [z, true]}}}\n";
+    refused_by_reader(&document("", measured, SCENARIOS), "composite.kpis");
+    let no_better = "    - {name: n, unit: ticks, compose: additive, figures: {and: 1}}\n";
+    refused_by_reader(&document("", no_better, ""), "composite.kpis[0].better");
 }
 
 #[test]

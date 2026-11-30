@@ -1831,14 +1831,15 @@ composites:
             kpi_refusal(&nested(unknown, OUTER, TOP, &cost)),
             (RefusalWord::UnknownInstance, "top/e/f/q".to_owned())
         );
-        assert_eq!(
-            kpi_refusal(&nested("", OUTER, TOP, &cost)),
-            invalid("top/e/f")
-        );
-        assert_eq!(
-            kpi_refusal(&nested(INNER, "", TOP, &cost)),
-            invalid("top/e")
-        );
+        // A composite with no structure beside a `kpis` key is the reader's refusal at
+        // `composite.kpis` (shape `composite`, key `structure`), at every depth.
+        for missing in [
+            nested("", OUTER, TOP, &cost),
+            nested(INNER, "", TOP, &cost),
+            nested(INNER, OUTER, "", &cost),
+        ] {
+            assert_eq!(reader_refusal(&missing), malformed("composite.kpis"));
+        }
         let no_or = one(
             "cost",
             "unit: units, better: lower, compose: additive, figures: {and: 2, xor: 3}",
@@ -1846,10 +1847,6 @@ composites:
         assert_eq!(
             kpi_refusal(&nested(INNER, OUTER, TOP, &no_or)),
             invalid("top/e/f/v")
-        );
-        assert_eq!(
-            kpi_refusal(&nested(INNER, OUTER, "", &cost)),
-            invalid("top")
         );
     }
 
@@ -2057,7 +2054,7 @@ composites:
             );
         }
         let measured = flat(
-            "",
+            "  structure: g\n",
             &one(
                 "k",
                 "unit: probability, better: higher, compose: measured, measure: {share: {eq: [z, true]}}",
@@ -2117,7 +2114,7 @@ composites:
             (RefusalWord::InvalidKpi, "tri/g".to_owned())
         );
         assert_eq!(
-            kpi_refusal(&flat("", &share, "")),
+            kpi_refusal(&flat("  structure: g\n", &share, "")),
             (RefusalWord::InvalidKpi, "tri".to_owned())
         );
     }

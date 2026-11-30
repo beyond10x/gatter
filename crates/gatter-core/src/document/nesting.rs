@@ -1,8 +1,9 @@
 //! The entries of a document's `composites` (rule `entries` of `spec/meta/semantics.yaml`):
-//! each a kind with no `scenarios`, `properties` or `kpis` key, named after no atom, no earlier
-//! entry and not the top composite, and reached from the top composite; else
-//! `MalformedDocument` at `composites[i].scenarios`, `composites[i].properties`,
-//! `composites[i].kpis` or `composites[i]`.
+//! each a kind with no `scenarios`, `properties` or `kpis` key, with a `structure` exactly when
+//! the top composite has a `kpis` key, named after no atom, no earlier entry and not the top
+//! composite, and reached from the top composite; else `MalformedDocument` at
+//! `composites[i].scenarios`, `composites[i].properties`, `composites[i].kpis`,
+//! `composites[i].structure`, `composite.kpis` or `composites[i]`.
 
 use std::collections::BTreeMap;
 
@@ -18,6 +19,7 @@ pub(super) fn entries(document: &CompositeDocument, tree: &Node) -> Result<(), R
     let atoms = Catalog::atoms();
     let reached = reached(document);
     let written = written(tree);
+    let top_kpis = top_writes_kpis(tree);
     for (index, entry) in document.composites.iter().enumerate() {
         let at = format!("composites[{index}]");
         let keys = written.get(index).copied().unwrap_or_default();
@@ -39,6 +41,26 @@ pub(super) fn entries(document: &CompositeDocument, tree: &Node) -> Result<(), R
                 "an entry of `composites` has no `kpis` key, not even an empty one: KPIs are the \
                  top composite's",
             ));
+        }
+        match (entry.structure.is_some(), top_kpis) {
+            (true, false) => {
+                return Err(malformed(
+                    format!("{at}.structure"),
+                    "a `structure` is there exactly when the top composite has a `kpis` key, \
+                     which it has not",
+                ));
+            }
+            (false, true) => {
+                return Err(malformed(
+                    "composite.kpis",
+                    format!(
+                        "a `structure` is there exactly when the top composite has a `kpis` \
+                         key, and the entry `{}` has none",
+                        entry.name
+                    ),
+                ));
+            }
+            _ => {}
         }
         let earlier = document
             .composites
@@ -72,6 +94,15 @@ struct Written {
     scenarios: bool,
     properties: bool,
     kpis: bool,
+}
+
+/// Whether the top composite of `tree` writes a `kpis` key, `kpis: []` included: a `structure`
+/// is there exactly when it does (shape `composite`, key `structure`).
+pub(super) fn top_writes_kpis(tree: &Node) -> bool {
+    tree.as_map()
+        .and_then(|keys| keys.iter().find(|(key, _)| key == "composite"))
+        .and_then(|(_, composite)| composite.as_map())
+        .is_some_and(|keys| keys.iter().any(|(key, _)| key == "kpis"))
 }
 
 /// Per entry of `composites` in `tree`, the refused keys it writes.

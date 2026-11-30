@@ -175,6 +175,43 @@ fn refusals_kpi_search_value_figure_is_refused_at_the_value() {
     assert!(recording.batches.borrow().is_empty());
 }
 
+/// A value listed twice in one point is refused at its second occurrence, before any variant is
+/// evaluated, by both searches (rule `search`), for a kind point and a source point alike.
+#[test]
+fn refusals_search_value_twice_is_refused_at_the_second_occurrence() {
+    let document = spec_composite("refusals/search-value-twice.yaml");
+    let expected = document.refuse.clone().expect("a refusal document");
+    let mut source = document.clone();
+    if let Some(search) = source.search.as_mut()
+        && let Some(point) = search.points.first_mut()
+    {
+        point.point = gatter_core::PointKind::Source;
+        point.at = "g.b".to_owned();
+        point.values = ["y", "x", "y"].map(str::to_owned).to_vec();
+    }
+    let recording = Recording::default();
+    for (document, at) in [
+        (&document, expected.at.as_str()),
+        (&source, "search.points[0].values[2]"),
+    ] {
+        for result in [
+            search(document, &recording).map(|_| ()),
+            genetic(document, None, &recording).map(|_| ()),
+        ] {
+            match result {
+                Err(SearchError::Refused(refusal)) => assert_eq!(
+                    (refusal.word, refusal.at.as_str()),
+                    (RefusalWord::MalformedDocument, at),
+                    "{}",
+                    refusal.detail
+                ),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+    assert!(recording.batches.borrow().is_empty());
+}
+
 /// A chain of `gates` gates whose kinds are mutation points over `or`, `and` and `xor`, with
 /// two scenarios some variants fail, three derived KPIs that pull apart and one measured;
 /// with `looped`, a source point that closes a loop through the last gate (stillborn).

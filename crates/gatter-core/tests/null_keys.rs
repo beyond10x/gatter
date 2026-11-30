@@ -154,6 +154,11 @@ fn json(node: &Node, out: &mut String) {
         Node::Null => out.push_str("null"),
         Node::Bool(value) => write!(out, "{value}").expect("a string takes it"),
         Node::Int(value) => write!(out, "{value}").expect("a string takes it"),
+        // A plain decimal is kept as the spelling binary64 prints (`Node::Str`, with a `.`) and a
+        // quoted scalar is no number (shape `number`), so such a spelling is written as a JSON
+        // number. A quoted string of the spec that spells one would read back otherwise, which
+        // the comparison below reports.
+        Node::Str(text) if decimal(text) => out.push_str(text),
         Node::Str(text) => out.push_str(&serde_json::to_string(text).expect("a string")),
         Node::Seq(items) => {
             out.push('[');
@@ -178,6 +183,15 @@ fn json(node: &Node, out: &mut String) {
             out.push('}');
         }
     }
+}
+
+/// Whether `text` is how a finite binary64 with a fraction prints, the spelling [`Node`] keeps
+/// for a plain YAML decimal.
+fn decimal(text: &str) -> bool {
+    text.contains('.')
+        && text
+            .parse::<f64>()
+            .is_ok_and(|value| value.is_finite() && value.to_string() == text)
 }
 
 /// `text` as a tree, read as the reader reads YAML: only `true` and `false` are booleans.

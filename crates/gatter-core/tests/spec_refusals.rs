@@ -472,23 +472,56 @@ fn refusals_kpi_none_declared() {
     );
 }
 
-/// A KPI with a rule and no `structure` on the top composite (rule `kpi-compose`).
+/// A `kpis` key and no `structure` on the top composite: refused by the reader at the key that
+/// is there (shape `composite`, key `structure`).
 #[test]
 fn refusals_kpi_no_structure() {
-    refused_by_kpi(
-        "refusals/kpi-no-structure.yaml",
-        RefusalWord::InvalidKpi,
-        "tiny",
+    refused_by_reader("refusals/kpi-no-structure.yaml", "composite.kpis");
+}
+
+/// A `kpis` key on the top composite and an entry with no `structure`: refused by the reader at
+/// `composite.kpis`, the detail naming the entry (rule `entries`, fault 4).
+#[test]
+fn refusals_kpi_entry_no_structure() {
+    refused_by_reader("refusals/kpi-entry-no-structure.yaml", "composite.kpis");
+    let refusal = read(&spec_text("refusals/kpi-entry-no-structure.yaml")).expect_err("refused");
+    assert!(refusal.detail.contains("`pair`"), "{refusal}");
+}
+
+/// An entry with a `structure` and a top composite with no `kpis` key (rule `entries`, fault 4).
+#[test]
+fn refusals_kpi_structure_no_kpis() {
+    refused_by_reader(
+        "refusals/kpi-structure-no-kpis.yaml",
+        "composites[0].structure",
     );
 }
 
-/// An entry a term reaches with no `structure` of its own.
+/// A `mux` numerator past `kpi_value_limit`, every figure and the expectation within it (rule
+/// `kpi-compose`): `InvalidKpi` at the composite whose structure is walked, naming the KPI.
 #[test]
-fn refusals_kpi_entry_no_structure() {
+fn refusals_kpi_mux_past_limit() {
     refused_by_kpi(
-        "refusals/kpi-entry-no-structure.yaml",
+        "refusals/kpi-mux-past-limit.yaml",
         RefusalWord::InvalidKpi,
-        "tiny/e",
+        "tiny",
+    );
+    match kpi_document(&spec_composite("refusals/kpi-mux-past-limit.yaml")) {
+        Err(RunError::Refused(refusal)) => {
+            assert!(refusal.detail.contains("`cost`"), "{refusal}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A value listed twice in one point: `check` admits the document, the search refuses it at
+/// the second occurrence (rule `search`).
+#[test]
+fn refusals_search_value_twice() {
+    admitted_by_check(
+        "refusals/search-value-twice.yaml",
+        Command::Search,
+        RefusalWord::MalformedDocument,
     );
 }
 

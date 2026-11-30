@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::catalog::{Catalog, KindRef};
+use crate::constants::KPI_VALUE_LIMIT;
 use crate::document::{Composite, KpiCompose, MuxBranch, Term};
 use crate::kpi::Kpi;
 use crate::name::Name;
@@ -12,11 +13,13 @@ use crate::refusal::{Refusal, RefusalWord};
 /// Step 2 of rule `kpi`: per KPI in order, the value its rule derives from the structure of
 /// `composite` (the top composite, the kinds of its instances read from `catalog`); `None` for
 /// a `measured` KPI, whose structure is not read. The first fault, KPI by KPI and depth first,
-/// is the refusal: no `structure` at the composite being walked (`InvalidKpi` there), a name
-/// that is no instance of it (`UnknownInstance` at `<path>/<name>`), a name a second time in
-/// one structure, or an instance of an atom or opaque kind with no figure (each `InvalidKpi` at
-/// `<path>/<name>`). An instance of an entry is walked at once, through the entry's own
-/// structure.
+/// is the refusal: no `structure` at the composite being walked (`InvalidKpi` there; the reader
+/// admits no such document, so only a composite built in code has it), a name that is no
+/// instance of it (`UnknownInstance` at `<path>/<name>`), a name a second time in one
+/// structure, or an instance of an atom or opaque kind with no figure (each `InvalidKpi` at
+/// `<path>/<name>`), or a value of the composition past `kpi_value_limit`, a running result or
+/// a `mux` numerator included (`InvalidKpi` at `<path>`). An instance of an entry is walked at
+/// once, through the entry's own structure.
 pub fn derive_kpis(
     catalog: &Catalog,
     composite: &Composite,
@@ -85,31 +88,36 @@ impl Walk<'_> {
                 .map(|item| self.term(composite, visible, path, item, seen))
                 .collect::<Result<Vec<f64>, Refusal>>()
         };
-        match term {
-            Term::Instance(name) => self.instance(composite, visible, path, name, seen),
-            Term::Series(items) => Ok(combine(
-                self.kpi.compose,
-                Op::Series,
-                &operands(items, seen)?,
-            )),
-            Term::Parallel(items) => Ok(combine(
-                self.kpi.compose,
-                Op::Parallel,
-                &operands(items, seen)?,
-            )),
-            Term::Fallback(items) => Ok(combine(
-                self.kpi.compose,
-                Op::Fallback,
-                &operands(items, seen)?,
-            )),
+        let value = match term {
+            Term::Instance(name) => return self.instance(composite, visible, path, name, seen),
+            Term::Series(items) => combine(self.kpi.compose, Op::Series, &operands(items, seen)?),
+            Term::Parallel(items) => {
+                combine(self.kpi.compose, Op::Parallel, &operands(items, seen)?)
+            }
+            Term::Fallback(items) => {
+                combine(self.kpi.compose, Op::Fallback, &operands(items, seen)?)
+            }
             Term::Mux(branches) => {
                 let values = branches
                     .iter()
                     .map(|branch| self.term(composite, visible, path, &branch.of, seen))
                     .collect::<Result<Vec<f64>, Refusal>>()?;
-                Ok(expectation(branches, &values))
+                expectation(branches, &values)
             }
-        }
+        };
+        value.map_err(|past| self.past_limit(path, past))
+    }
+
+    /// Rule `kpi-compose`: a value of the composition past `kpi_value_limit`, refused at the
+    /// composite whose structure is walked.
+    fn past_limit(&self, path: &str, value: f64) -> Refusal {
+        self.invalid(
+            path.to_owned(),
+            format!(
+                "composing the structure of `{path}` gives `{value}`, beyond the KPI value limit \
+                 of {KPI_VALUE_LIMIT} in absolute value"
+            ),
+        )
     }
 
     fn instance<'c>(
@@ -160,51 +168,72 @@ impl Walk<'_> {
     }
 }
 
-/// The value of a term of `op` over `values` under `compose`, left to right; a list of one
-/// operand has the value of its operand exactly.
-fn combine(compose: KpiCompose, op: Op, values: &[f64]) -> f64 {
+/// `value` when it is at most `kpi_value_limit` in absolute value, else `Err(value)`: the limit
+/// bounds every value of a composition (rule `kpi-compose`). A value that is not a number
+/// passes no limit, so it is refused too.
+fn bounded(value: f64) -> Result<f64, f64> {
+    let limit = f64::from(u32::try_from(KPI_VALUE_LIMIT).unwrap_or(u32::MAX));
+    if value.abs() <= limit {
+        Ok(value)
+    } else {
+        Err(value)
+    }
+}
+
+/// Folds `rest` into `first` by `step` from left to right, every running result held to
+/// [`bounded`].
+fn fold_bounded(first: f64, rest: &[f64], step: impl Fn(f64, f64) -> f64) -> Result<f64, f64> {
+    rest.iter()
+        .try_fold(bounded(first)?, |total, value| bounded(step(total, *value)))
+}
+
+/// The value of a term of `op` over `values` under `compose`, left to right, or `Err` with the
+/// first running result past `kpi_value_limit`; a list of one operand has the value of its
+/// operand exactly.
+fn combine(compose: KpiCompose, op: Op, values: &[f64]) -> Result<f64, f64> {
     let Some((&first, rest)) = values.split_first() else {
-        return 0.0;
+        return Ok(0.0);
     };
     if rest.is_empty() {
-        return first;
+        return bounded(first);
     }
-    let sum = || rest.iter().fold(first, |total, value| total + value);
-    let product = || rest.iter().fold(first, |total, value| total * value);
     match (compose, op) {
         (KpiCompose::Additive | KpiCompose::Measured, _) | (KpiCompose::Critical, Op::Series) => {
-            sum()
+            fold_bounded(first, rest, |total, value| total + value)
         }
-        (KpiCompose::Critical, Op::Parallel | Op::Fallback) => rest
-            .iter()
-            .fold(first, |greatest, value| greatest.max(*value)),
-        (KpiCompose::Reliability, Op::Series | Op::Parallel) => product(),
+        (KpiCompose::Critical, Op::Parallel | Op::Fallback) => fold_bounded(first, rest, f64::max),
+        (KpiCompose::Reliability, Op::Series | Op::Parallel) => {
+            fold_bounded(first, rest, |total, value| total * value)
+        }
         (KpiCompose::Reliability, Op::Fallback) => {
             let failing = rest
                 .iter()
-                .fold(1.0 - first, |total, value| total * (1.0 - value));
-            1.0 - failing
+                .try_fold(bounded(1.0 - first)?, |total, value| {
+                    bounded(total * bounded(1.0 - value)?)
+                })?;
+            bounded(1.0 - failing)
         }
     }
 }
 
 /// The expectation of a `mux`: the weighted values summed left to right, divided by the sum of
-/// the weights, an exact integer; one branch has the value of its operand exactly.
-fn expectation(branches: &[MuxBranch], values: &[f64]) -> f64 {
+/// the weights, an exact integer; one branch has the value of its operand exactly. `Err` with
+/// the first weighted value or running sum of the numerator past `kpi_value_limit`.
+fn expectation(branches: &[MuxBranch], values: &[f64]) -> Result<f64, f64> {
     if let [only] = values {
-        return *only;
+        return bounded(*only);
     }
     let mut weighted = branches
         .iter()
         .zip(values)
-        .map(|(branch, value)| f64::from(branch.weight) * value);
+        .map(|(branch, value)| bounded(f64::from(branch.weight) * value));
     let Some(first) = weighted.next() else {
-        return 0.0;
+        return Ok(0.0);
     };
-    let numerator = weighted.fold(first, |total, value| total + value);
+    let numerator = weighted.try_fold(first?, |total, value| bounded(total + value?))?;
     let weights = branches.iter().fold(0_u64, |total, branch| {
         total.saturating_add(u64::from(branch.weight))
     });
     // Exact: the weights of a document sum far below 2^53.
-    numerator / weights as f64
+    bounded(numerator / weights as f64)
 }

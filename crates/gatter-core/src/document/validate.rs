@@ -316,6 +316,7 @@ fn decided_by(
 fn composite_document(document: &CompositeDocument, tree: &Node) -> Result<(), Refusal> {
     composite_shape(&document.composite, "composite")?;
     declared_kpis(&document.composite)?;
+    top_structure(&document.composite, nesting::top_writes_kpis(tree))?;
     for (index, entry) in document.composites.iter().enumerate() {
         composite_shape(entry, &format!("composites[{index}]"))?;
     }
@@ -337,6 +338,26 @@ fn composite_document(document: &CompositeDocument, tree: &Node) -> Result<(), R
         refusal_document(document)?;
     }
     Ok(())
+}
+
+/// Shape `composite`, key `structure`: the top composite has a `structure` exactly when it has a
+/// `kpis` key (`kpis_written`), refused at the key that is there.
+fn top_structure(composite: &Composite, kpis_written: bool) -> Result<(), Refusal> {
+    match (composite.structure.is_some(), kpis_written) {
+        (true, false) => Err(malformed(
+            "composite.structure",
+            "a `structure` is there exactly when the composite has a `kpis` key, which it has not",
+        )),
+        (false, true) => Err(malformed(
+            "composite.kpis",
+            format!(
+                "a `structure` is there exactly when the composite has a `kpis` key, and \
+                 `{}` has none",
+                composite.name
+            ),
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Rule `genetic`: each parameter in its range, in the order of the keys, and `population`
