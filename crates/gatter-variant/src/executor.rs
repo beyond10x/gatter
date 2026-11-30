@@ -1,7 +1,9 @@
 //! Parallelism through the host (design § 7.3, G1): the kernel hands a batch of variants and a
 //! pure evaluation to an [`Executor`]; the host chooses threads. The crate spawns nothing.
 
-use gatter_core::{Edit, Refusal, SearchResultRow};
+use gatter_core::{Edit, SearchResultRow};
+
+use crate::search::SearchError;
 
 /// A variant: the base composite plus a sparse delta (design § 7.2).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,8 +20,10 @@ pub struct Variant {
 pub struct VariantResult {
     /// The variant's [`Variant::index`].
     pub index: usize,
-    /// Its row, or the refusal that stopped its evaluation (an exploration's `NonFiniteType`).
-    pub row: Result<SearchResultRow, Refusal>,
+    /// Its row, or what stopped its evaluation: a refusal ([`SearchError::Refused`], an
+    /// exploration's `NonFiniteType`) or a learned node that could not be evaluated
+    /// ([`SearchError::Broken`]).
+    pub row: Result<SearchResultRow, SearchError>,
 }
 
 /// Runs a batch of variants for a search. An implementation calls `evaluate` once for every

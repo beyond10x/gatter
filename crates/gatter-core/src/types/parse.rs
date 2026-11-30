@@ -2,10 +2,10 @@
 
 use crate::name::Name;
 use crate::node::{Fields, Node};
-use crate::types::{RecordField, Type};
+use crate::types::{RecordField, TensorType, Type};
 
 const FORMS: &str = "bool, tri, text, bytes, {int: [lo, hi]}, {enum: [...]}, {bits: n}, \
-                     {record: [...]}, {option: T} or {list: [T, max]}";
+                     {record: [...]}, {option: T}, {list: [T, max]} or {tensor: [dtype, [dim, ...]]}";
 
 /// The type `node` writes.
 pub(super) fn type_of(node: &Node) -> Result<Type, String> {
@@ -25,6 +25,7 @@ pub(super) fn type_of(node: &Node) -> Result<Type, String> {
         Some(("record", fields)) => record(fields),
         Some(("option", held)) => option(held),
         Some(("list", list)) => list_of(list),
+        Some(("tensor", tensor)) => TensorType::from_node(tensor).map(Type::Tensor),
         _ => Err(format!("a type is {FORMS}, not {}", node.shape())),
     }
 }

@@ -57,7 +57,7 @@ fn holds_for_every_sequence(
     length == 0
         || combinations(circuit).iter().all(|inputs| {
             property.holds(&evaluate(circuit, state, inputs), state) && {
-                let (_, next) = step(circuit, state, inputs);
+                let (_, next) = step(circuit, state, inputs).expect("no learned node faults");
                 holds_for_every_sequence(circuit, property, &next, length - 1)
             }
         })
@@ -97,11 +97,11 @@ fn the_shortest_failing_trace_replays_through_step_to_the_failure() {
             fire_needs_req.holds(&evaluate(&circuit, &state, inputs), &state),
             "fails before the last tick, at {tick}"
         );
-        let (_, next) = step(&circuit, &state, inputs);
+        let (_, next) = step(&circuit, &state, inputs).expect("no learned node faults");
         state = next;
     }
     assert!(!fire_needs_req.holds(&evaluate(&circuit, &state, last), &state));
-    let (outputs, _) = step(&circuit, &state, last);
+    let (outputs, _) = step(&circuit, &state, last).expect("no learned node faults");
     assert_eq!(
         (last.first(), outputs.get(1)),
         (Some(&Value::False), Some(&Value::True)),
@@ -200,7 +200,9 @@ fn exploring_nested_gives_what_the_file_states() {
     let mut state = circuit.initial_state();
     for inputs in prefix {
         assert!(never_full.holds(&evaluate(&circuit, &state, inputs), &state));
-        state = step(&circuit, &state, inputs).1;
+        state = step(&circuit, &state, inputs)
+            .expect("no learned node faults")
+            .1;
     }
     assert!(!never_full.holds(&evaluate(&circuit, &state, last), &state));
 }

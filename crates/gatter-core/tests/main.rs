@@ -1,11 +1,13 @@
 //! The one integration-test binary of `gatter-core`.
 
 mod adversary;
+mod adversary_learned;
 mod assignment;
 mod behaviour_tree;
 mod boundary;
 mod check_rules;
 mod kpis;
+mod learned;
 mod nesting;
 mod null_keys;
 mod opaque;

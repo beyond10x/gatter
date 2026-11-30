@@ -3,7 +3,8 @@
 //! others are admitted by `check`, since another command refuses them.
 
 use gatter_core::{
-    Command, ExpectedRefusal, RefusalWord, RunError, check_document, kpi_document, read,
+    Catalog, Command, Document, ExpectedRefusal, Learned, Lifter, Path, Refusal, RefusalWord,
+    RunError, check_document, kpi_document, read, record, run, run_with,
 };
 
 use crate::support::{spec_composite, spec_refusal, spec_text};
@@ -630,5 +631,142 @@ fn refusals_genetic_too_large() {
     refused_by_reader(
         "refusals/genetic-too-large.yaml",
         "search.genetic.generations",
+    );
+}
+
+/// A host's lifter that refuses every node with `word`, at a place the kernel replaces.
+struct Refusing(RefusalWord);
+
+impl Lifter for Refusing {
+    fn lift(
+        &self,
+        _path: &Path,
+        _node: &Learned,
+    ) -> Result<std::rc::Rc<dyn gatter_core::Brain>, Refusal> {
+        Err(Refusal::new(self.0, "nowhere", "refused by the host"))
+    }
+}
+
+/// `check` admits `path`, and `run` with a host whose lifting refuses with the word the file
+/// names gives it at the instance the file names: the kernel lifts before the first scenario
+/// and names the refusal at the instance's full path (rule `lifting`). Which checkpoint or
+/// model the host refuses is modelspec's, tested in `gatter-modelspec` with these files.
+fn refused_by_lifting(path: &str, word: RefusalWord) {
+    admitted_by_check(path, Command::Run, word);
+    let document = spec_composite(path);
+    let expected = document.refuse.clone().expect("a refusal document");
+    match run_with(
+        &Document::Composite(Box::new(document)),
+        &Catalog::atoms(),
+        &Refusing(word),
+    ) {
+        Err(RunError::Refused(refusal)) => assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (word, expected.at.as_str()),
+            "spec/{path}: {refusal}"
+        ),
+        other => panic!("run does not refuse spec/{path}: {other:?}"),
+    }
+}
+
+/// The checkpoint `weights` names holds a parameter of another shape (rule `lifting`, step 3).
+#[test]
+fn refusals_learned_checkpoint_mismatch() {
+    refused_by_lifting(
+        "refusals/learned-checkpoint-mismatch.yaml",
+        RefusalWord::CheckpointMismatch,
+    );
+}
+
+/// modelspec's compiler refuses the lowering (rule `lifting`, step 2).
+#[test]
+fn refusals_learned_model_refused() {
+    refused_by_lifting(
+        "refusals/learned-model-refused.yaml",
+        RefusalWord::ModelRefused,
+    );
+}
+
+/// `weights: none`: `run` refuses the node before any scenario, with no host's lifter asked
+/// (rule `lifting`, step 1).
+#[test]
+fn refusals_learned_untrained() {
+    let path = "refusals/learned-untrained.yaml";
+    admitted_by_check(path, Command::Run, RefusalWord::UntrainedNode);
+    let document = Document::Composite(Box::new(spec_composite(path)));
+    match run(&document, &Catalog::atoms()) {
+        Err(RunError::Refused(refusal)) => assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (RefusalWord::UntrainedNode, "net/brain"),
+            "{refusal}"
+        ),
+        other => panic!("run does not refuse spec/{path}: {other:?}"),
+    }
+}
+
+/// No tick has the feature present, so the recording `learn` makes has no sample (rule
+/// `recording`).
+#[test]
+fn refusals_learned_no_training_data() {
+    let path = "refusals/learned-no-training-data.yaml";
+    admitted_by_check(path, Command::Learn, RefusalWord::NoTrainingData);
+    let circuit = check_document(&spec_composite(path)).expect("admitted");
+    match record(&circuit, "brain") {
+        Some(Err(RunError::Refused(refusal))) => assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (RefusalWord::NoTrainingData, "net/brain"),
+            "{refusal}"
+        ),
+        other => panic!("the recording of spec/{path} gives {other:?}"),
+    }
+}
+
+/// A tensor on an exposed input is not finite, so `explore` refuses it (rule `explore`);
+/// `check` admits it.
+#[test]
+fn refusals_learned_explore_tensor_input() {
+    admitted_by_check(
+        "refusals/learned-explore-tensor-input.yaml",
+        Command::Explore,
+        RefusalWord::NonFiniteType,
+    );
+}
+
+/// A port of a learned node that is no tensor (rule `learned`, fault 1).
+#[test]
+fn refusals_learned_port_not_tensor() {
+    refused_by_check(
+        "refusals/learned-port-not-tensor.yaml",
+        RefusalWord::InvalidParameter,
+        "net/brain",
+    );
+}
+
+/// A `model` that holds a tab, refused by the reader at that key (rule `lowering`).
+#[test]
+fn refusals_learned_model_tab() {
+    refused_by_reader(
+        "refusals/learned-model-tab.yaml",
+        "composite.instances[0].params.model",
+    );
+}
+
+/// A target that is no signal path of the composite, refused by the reader at that key (rule
+/// `learned`).
+#[test]
+fn refusals_learned_target_path() {
+    refused_by_reader(
+        "refusals/learned-target-path.yaml",
+        "composite.instances[0].params.train.target",
+    );
+}
+
+/// A target of another type than the node's output (rule `learned`).
+#[test]
+fn refusals_learned_target_type() {
+    refused_by_check(
+        "refusals/learned-target-type.yaml",
+        RefusalWord::TypeMismatch,
+        "net/brain.train.target",
     );
 }

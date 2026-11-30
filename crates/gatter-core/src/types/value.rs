@@ -5,7 +5,8 @@ use std::fmt;
 use serde::{Serialize, Serializer};
 
 use crate::name::Name;
-use crate::types::Literal;
+use crate::node::Decimal;
+use crate::types::{Dtype, Literal, Tensor};
 
 /// A value of a port or a state at a tick. A value carries no type: the type of its port or
 /// state reads it. Records keep their fields in the order of their type.
@@ -36,6 +37,8 @@ pub enum Value {
     Record(Vec<(Name, Value)>),
     /// A list of present values.
     List(Vec<Value>),
+    /// A tensor of a `tensor` type.
+    Tensor(Tensor),
 }
 
 impl Value {
@@ -52,6 +55,7 @@ impl Value {
                     .collect(),
             ),
             Value::List(items) => Literal::List(items.iter().map(Value::to_literal).collect()),
+            Value::Tensor(tensor) => tensor_literal(tensor),
             other => Literal::Word(other.to_string()),
         }
     }
@@ -82,7 +86,9 @@ impl fmt::Display for Value {
                 let width = usize::from(*width);
                 write!(formatter, "{word:0width$b}")
             }
-            Value::Record(_) | Value::List(_) => self.to_literal().fmt(formatter),
+            Value::Record(_) | Value::List(_) | Value::Tensor(_) => {
+                self.to_literal().fmt(formatter)
+            }
         }
     }
 }
@@ -90,5 +96,44 @@ impl fmt::Display for Value {
 impl Serialize for Value {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.to_literal().serialize(serializer)
+    }
+}
+
+/// A tensor as a document writes it: a sequence nested once per dimension, outermost first,
+/// the innermost holding numbers (`spec/meta/types.yaml`, type `tensor`).
+fn tensor_literal(tensor: &Tensor) -> Literal {
+    let elements: Vec<Literal> = match tensor.dtype() {
+        Dtype::F32 => tensor
+            .f32_elements()
+            .into_iter()
+            .map(|element| Literal::Float(Decimal::new(f64::from(element))))
+            .collect(),
+        Dtype::I32 => tensor
+            .i32_elements()
+            .iter()
+            .map(|element| Literal::Int(i128::from(*element)))
+            .collect(),
+    };
+    nest(&elements, tensor.dims())
+}
+
+/// `elements`, row-major, as a sequence nested once per dimension of `dims`.
+fn nest(elements: &[Literal], dims: &[u32]) -> Literal {
+    match dims.split_first() {
+        None => elements
+            .first()
+            .cloned()
+            .unwrap_or(Literal::List(Vec::new())),
+        Some((_, [])) => Literal::List(elements.to_vec()),
+        Some((outer, inner)) => {
+            let rows = usize::try_from(*outer).unwrap_or(usize::MAX).max(1);
+            let row = (elements.len() / rows).max(1);
+            Literal::List(
+                elements
+                    .chunks(row)
+                    .map(|chunk| nest(chunk, inner))
+                    .collect(),
+            )
+        }
     }
 }

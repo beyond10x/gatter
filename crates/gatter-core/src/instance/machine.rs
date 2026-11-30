@@ -7,8 +7,10 @@ use std::rc::Rc;
 use crate::catalog::Behaviour;
 use crate::document::{Opaque, Port};
 use crate::instance::fsm::Fsm;
+use crate::instance::learn::{self, Form};
 use crate::instance::params::{self, Held, Resolved};
 use crate::instance::tree;
+use crate::learned::LearnedMachine;
 use crate::name::Name;
 use crate::types::{Type, Value};
 
@@ -45,6 +47,12 @@ pub(crate) enum Machine {
     /// An opaque kind (rule `oracle`): its outputs are those of the outcome its answer names.
     /// The table is shared like an `fsm`'s.
     Opaque(Rc<Oracle>),
+    /// `encode`: the variants of its input's enum in declared order, and its form.
+    Encode(Vec<Name>, Form),
+    /// `decode`: the variants of its output's enum in declared order, and its form.
+    Decode(Vec<Name>, Form),
+    /// `learned`: its node, and its brain once lifted (rule `lifting`).
+    Learned(LearnedMachine),
 }
 
 /// The outcomes of an opaque kind: their names in declared order and, per outcome, the value
@@ -168,6 +176,19 @@ pub(super) fn build(
             opaque.ok_or_else(|| "an opaque kind declares its outcomes".to_owned())?,
             outputs,
         )?)),
+        Behaviour::Encode => {
+            let variants = enum_variants(first_type(inputs))?;
+            let form = learn::form(&first_type(outputs).unwrap_or(Type::Bool), variants.len())
+                .map_err(|detail| format!("`to`: {detail}"))?;
+            Machine::Encode(variants, form)
+        }
+        Behaviour::Decode => {
+            let variants = enum_variants(first_type(outputs))?;
+            let form = learn::form(&first_type(inputs).unwrap_or(Type::Bool), variants.len())
+                .map_err(|detail| format!("`from`: {detail}"))?;
+            Machine::Decode(variants, form)
+        }
+        Behaviour::Learned => Machine::Learned(learn::learned(held, inputs, outputs)?),
     };
     let initial = match &machine {
         Machine::Counter { lo, .. } => Value::Int(*lo),
@@ -191,6 +212,13 @@ fn count(held: &Resolved, name: &str) -> Option<i64> {
 }
 
 /// The fields of a record type, in field order; none for another type.
+fn enum_variants(ty: Option<Type>) -> Result<Vec<Name>, String> {
+    match ty {
+        Some(Type::Enum(variants)) => Ok(variants),
+        _ => Err("an enum is converted, of an `enum` type".to_owned()),
+    }
+}
+
 fn field_names(ty: Option<Type>) -> Vec<Name> {
     ty.map(|ty| ty.fields().iter().map(|field| field.name.clone()).collect())
         .unwrap_or_default()

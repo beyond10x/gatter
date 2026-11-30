@@ -148,7 +148,8 @@ fn checking_gates_declared_against_the_signal_is_linear() {
         Some("g399"),
         "declaration order is kept"
     );
-    let (outputs, _) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+    let (outputs, _) =
+        step(&circuit, &circuit.initial_state(), &[Value::True]).expect("no learned node faults");
     assert_eq!(
         outputs,
         [Value::True],
@@ -213,7 +214,8 @@ fn nested_steps(depth: usize) -> u64 {
     let (result, steps) = check_counted(&catalog, &document.composite);
     let circuit = result.unwrap_or_else(|refusal| panic!("{refusal}"));
     assert_eq!(circuit.units().len(), 1);
-    let (outputs, _) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+    let (outputs, _) =
+        step(&circuit, &circuit.initial_state(), &[Value::True]).expect("no learned node faults");
     assert_eq!(outputs, [Value::False], "one inverter, {depth} levels down");
     steps
 }
@@ -373,7 +375,8 @@ fn a_document_that_doubles_per_level_flattens_to_two_to_the_k_atoms() {
             circuit.units().last().map(|unit| unit.path.as_str()),
             Some(deepest.as_str())
         );
-        let (outputs, _) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+        let (outputs, _) = step(&circuit, &circuit.initial_state(), &[Value::True])
+            .expect("no learned node faults");
         assert_eq!(outputs, [Value::True], "2^{k} inverters in a row pass x");
         if previous > 0 {
             assert!(

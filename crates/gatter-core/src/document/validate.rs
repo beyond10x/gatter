@@ -12,7 +12,7 @@ use crate::document::kind::{
 };
 use crate::document::{
     Composite, CompositeDocument, Document, GeneticParameters, GeneticSection, SearchSection,
-    malformed, nesting,
+    malformed, nesting, targets,
 };
 use crate::kpi::declared_kpis;
 use crate::name::Name;
@@ -93,7 +93,7 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
             }
         }
     }
-    Ok(())
+    targets::kind_targets(kind)
 }
 
 /// Rule `opaque`: at least one outcome, each named once and never `absent`, each giving every
@@ -321,6 +321,7 @@ fn composite_document(document: &CompositeDocument, tree: &Node) -> Result<(), R
         composite_shape(entry, &format!("composites[{index}]"))?;
     }
     nesting::entries(document, tree)?;
+    targets::composite_targets(document)?;
     if let Some(search) = &document.search {
         unique(
             search

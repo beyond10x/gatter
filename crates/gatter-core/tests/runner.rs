@@ -5,7 +5,7 @@ use gatter_core::{
     kind_circuits, run, run_scenarios,
 };
 
-use crate::support::{spec_composite, spec_document};
+use crate::support::{failed, spec_composite, spec_document};
 
 fn confirm() -> CompositeDocument {
     spec_composite("examples/confirm.yaml")
@@ -21,7 +21,7 @@ fn word(text: &str) -> Literal {
 
 fn failure(document: &CompositeDocument) -> ScenarioFailure {
     let circuit = check(&document.composite).expect("confirm is admitted");
-    run_scenarios(&circuit).expect_err("the changed scenario must fail")
+    failed(run_scenarios(&circuit)).expect_err("the changed scenario must fail")
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn a_kind_scenario_reports_its_state_as_state() {
     };
     kind.scenarios[0].ticks[2].next = Some(Literal::Bool(true));
     let circuits = kind_circuits(&kind, &Catalog::atoms()).expect("admitted");
-    let found = run_scenarios(&circuits[0]).expect_err("the changed state must fail");
+    let found = failed(run_scenarios(&circuits[0])).expect_err("the changed state must fail");
     assert_eq!(
         found,
         ScenarioFailure {

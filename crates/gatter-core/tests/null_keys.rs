@@ -13,7 +13,9 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use gatter_core::{Document, Meta, Node, RefusalWord, Shape, read};
+use gatter_core::{
+    Catalog, Decimal, Document, Meta, Node, RefusalWord, RunError, Shape, read, run,
+};
 
 use crate::support::{spec_dir, spec_document, spec_text};
 
@@ -36,6 +38,10 @@ struct Site {
     class: String,
     /// The shape the value of the key has.
     of: String,
+    /// For a key inside the value of an atom's parameter whose sort is a shape (`training`):
+    /// the reader takes the value whole, and `check` refuses a fault as `InvalidParameter` at
+    /// this instance path.
+    check_at: Option<String>,
 }
 
 #[derive(Clone)]
@@ -47,6 +53,12 @@ enum Step {
 struct Walk<'a> {
     shapes: &'a [Shape],
     sites: Vec<Site>,
+    /// The kind of a kind document, whose scenarios give its parameters.
+    kind: Option<String>,
+    /// The name of the composite whose keys are being walked.
+    holder: String,
+    /// Inside the value of a parameter: where `check` refuses it.
+    check_at: Option<String>,
 }
 
 impl Walk<'_> {
@@ -81,6 +93,7 @@ impl Walk<'_> {
                     steps: steps.clone(),
                     class: class.clone(),
                     of: value.to_owned(),
+                    check_at: self.check_at.clone(),
                 });
                 self.node(child, value, &at, &steps, &class);
             }
@@ -95,6 +108,25 @@ impl Walk<'_> {
             .map(|field| (field.name.to_string(), field.of.clone()))
             .collect();
         let shape_name = shape.name.to_string();
+        let name = entry(node, "name")
+            .and_then(Node::as_str)
+            .map(str::to_owned);
+        match shape_name.as_str() {
+            "composite" => self.holder = name.clone().unwrap_or_default(),
+            "kind" => self.kind.clone_from(&name),
+            _ => {}
+        }
+        // Where `check` refuses a parameter of this instance or kind scenario, and its kind.
+        let parameters = match shape_name.as_str() {
+            "instance" => entry(node, "kind").and_then(Node::as_str).map(|kind| {
+                (
+                    kind.to_owned(),
+                    format!("{}/{}", self.holder, name.unwrap_or_default()),
+                )
+            }),
+            "kind-scenario" => self.kind.clone().map(|kind| (kind, format!("{at}.params"))),
+            _ => None,
+        };
         for (index, (key, child)) in node.as_map().unwrap_or_default().iter().enumerate() {
             let Some((_, of)) = fields.iter().find(|(name, _)| name == key) else {
                 continue;
@@ -112,10 +144,50 @@ impl Walk<'_> {
                 steps: steps.clone(),
                 class: class.clone(),
                 of: of.clone(),
+                check_at: self.check_at.clone(),
             });
             self.node(child, of, &at, &steps, &class);
+            if let (Some((kind, check_at)), "params") = (&parameters, key.as_str()) {
+                self.parameters(child, kind, check_at, &at, &steps);
+            }
         }
     }
+
+    /// Walks each parameter of `params`, of an instance of the atom `kind`, whose sort is a
+    /// shape: the reader takes such a value whole, and `check` reads it.
+    fn parameters(&mut self, params: &Node, kind: &str, check_at: &str, at: &str, steps: &[Step]) {
+        let catalog = Catalog::atoms();
+        let Some(kind) = catalog.get(kind) else {
+            return;
+        };
+        for (index, (key, child)) in params.as_map().unwrap_or_default().iter().enumerate() {
+            let Some(parameter) = kind
+                .signature
+                .parameters
+                .iter()
+                .find(|parameter| parameter.name == key.as_str())
+            else {
+                continue;
+            };
+            let sort = serde_json::to_value(parameter.sort).expect("a sort");
+            let Some(sort) = sort.as_str().filter(|sort| self.shape(sort).is_some()) else {
+                continue;
+            };
+            let mut steps = steps.to_vec();
+            steps.push(Step::Key(index));
+            self.check_at = Some(check_at.to_owned());
+            self.node(child, sort, &format!("{at}.{key}"), &steps, sort);
+            self.check_at = None;
+        }
+    }
+}
+
+/// The value of `key` in the mapping `node`.
+fn entry<'a>(node: &'a Node, key: &str) -> Option<&'a Node> {
+    node.as_map()?
+        .iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value)
 }
 
 /// `node` with the value at `steps` replaced by `with`.
@@ -161,11 +233,18 @@ fn json(node: &Node, out: &mut String) {
         Node::Null => out.push_str("null"),
         Node::Bool(value) => write!(out, "{value}").expect("a string takes it"),
         Node::Int(value) => write!(out, "{value}").expect("a string takes it"),
-        // A plain decimal is kept as the spelling binary64 prints (`Node::Str`, with a `.`) and a
-        // quoted scalar is no number (shape `number`), so such a spelling is written as a JSON
-        // number. A quoted string of the spec that spells one would read back otherwise, which
-        // the comparison below reports.
-        Node::Str(text) if decimal(text) => out.push_str(text),
+        // A plain decimal: its binary64 spelled with a point or an exponent, so that it reads
+        // back as a decimal and not as an integer.
+        Node::Float(value) => {
+            let value = value.get();
+            if value.is_nan() {
+                out.push_str(".nan");
+            } else if value.is_infinite() {
+                out.push_str(if value > 0.0 { ".inf" } else { "-.inf" });
+            } else {
+                write!(out, "{value:?}").expect("a string takes it");
+            }
+        }
         Node::Str(text) => out.push_str(&serde_json::to_string(text).expect("a string")),
         Node::Seq(items) => {
             out.push('[');
@@ -190,15 +269,6 @@ fn json(node: &Node, out: &mut String) {
             out.push('}');
         }
     }
-}
-
-/// Whether `text` is how a finite binary64 with a fraction prints, the spelling [`Node`] keeps
-/// for a plain YAML decimal.
-fn decimal(text: &str) -> bool {
-    text.contains('.')
-        && text
-            .parse::<f64>()
-            .is_ok_and(|value| value.is_finite() && value.to_string() == text)
 }
 
 /// `text` as a tree, read as the reader reads YAML: only `true` and `false` are booleans.
@@ -249,6 +319,9 @@ fn every_key_written_as_null_is_refused_at_that_key() {
         let mut walk = Walk {
             shapes: &shapes,
             sites: Vec::new(),
+            kind: None,
+            holder: String::new(),
+            check_at: None,
         };
         walk.node(&tree, "document", "", &[], "");
         for site in walk.sites {
@@ -306,7 +379,10 @@ const READ_IN_A_TERM: &[&str] = &["mux-branch.weight"];
 /// another leaf. Every key of shape `integer` or `boolean` that a `gatter/1` file of `spec/`
 /// writes is written once quoted with its own spelling and once as another plain scalar (for
 /// an integer a decimal and `true`, for a boolean `1`), in a document the reader otherwise
-/// admits, and the reader must refuse it as `MalformedDocument` at exactly that key. The walk
+/// admits, and the reader must refuse it as `MalformedDocument` at exactly that key. A key
+/// inside the value of an atom's parameter (shape `training`) is read by `check`, not by the
+/// reader: there the reader admits the document and `run` refuses it as `InvalidParameter` at
+/// the instance. The walk
 /// must reach every such key the shapes declare.
 #[test]
 fn every_integer_and_boolean_key_refuses_a_quoted_or_other_scalar() {
@@ -333,11 +409,14 @@ fn every_integer_and_boolean_key_refuses_a_quoted_or_other_scalar() {
         let mut walk = Walk {
             shapes: &shapes,
             sites: Vec::new(),
+            kind: None,
+            holder: String::new(),
+            check_at: None,
         };
         walk.node(&tree, "document", "", &[], "");
         for site in walk.sites {
             let others = match site.of.as_str() {
-                "integer" => vec![Node::Str("0.5".to_owned()), Node::Bool(true)],
+                "integer" => vec![Node::Float(Decimal::new(0.5)), Node::Bool(true)],
                 "boolean" => vec![Node::Int(1)],
                 _ => continue,
             };
@@ -357,7 +436,21 @@ fn every_integer_and_boolean_key_refuses_a_quoted_or_other_scalar() {
             };
             for with in std::iter::once(Node::Str(spelling)).chain(others) {
                 let written = text_of(&with);
-                match read(&text_of(&replaced(&tree, &site.steps, &with))) {
+                let changed = read(&text_of(&replaced(&tree, &site.steps, &with)));
+                if let Some(check_at) = &site.check_at {
+                    match changed.map(|document| run(&document, &Catalog::atoms())) {
+                        Ok(Err(RunError::Refused(refusal)))
+                            if refusal.word == RefusalWord::InvalidParameter
+                                && refusal.at == *check_at => {}
+                        other => faults.push(format!(
+                            "spec/{path}: `{}: {written}` ({}) gives {other:?}, not \
+                             InvalidParameter at {check_at}",
+                            site.at, site.class
+                        )),
+                    }
+                    continue;
+                }
+                match changed {
                     Ok(_) => faults.push(format!(
                         "spec/{path}: `{}: {written}` ({}) is admitted",
                         site.at, site.class

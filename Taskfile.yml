@@ -61,9 +61,24 @@ tasks:
       - cargo run --quiet --locked -p gatter-xtask -- test
 
   slow:
-    desc: 'The slow lane, run only when its sources change: the genetic search over 2,187 variants against the exhaustive one'
+    desc: 'The slow lane, run only when its sources change: the genetic search over 2,187 variants against the exhaustive one, and the learned node trained by modelspec'
     cmds:
       - cargo nextest run --locked -p gatter-variant --run-ignored only -E 'test(/^genetic::slow_/)'
+      - task: learned
+
+  modelspec:
+    desc: 'The modelspec CLI at the tag 0.28.0, CPU backend only, built under target/modelspec and installed nowhere else (needs the network once, for the git fetch)'
+    cmds:
+      - SLOT_TIMEOUT=30m cargo install --locked --no-default-features --git https://github.com/beyond10x/modelspec --tag 0.28.0 --root target/modelspec modelspec-cli
+
+  learned:
+    desc: 'The learned node of spec/examples/learned.yaml: lowered, trained by `modelspec train --backend cpu`, lifted, and its scenario run over the trained checkpoint (slow lane; no GPU needed)'
+    cmds:
+      - task: modelspec
+      - rm -rf target/learned
+      - mkdir -p target/learned
+      - cargo run --quiet --locked -p gatter-cli -- learn spec/examples/learned.yaml --modelspec target/modelspec/bin/modelspec --out target/learned --backend cpu
+      - cargo run --quiet --locked -p gatter-cli -- run spec/examples/learned.yaml --weights brain=target/learned/brain.msckpt
 
   budget-proof:
     desc: 'Shows that a test past 60 s is killed and that the test step fails on its deadline (over 60 s, not in check)'

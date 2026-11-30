@@ -1,0 +1,122 @@
+# A circuit with one learned node (design § 5; rules `learned`, `lowering`, `recording`,
+# `lifting`, `evaluation`, `explore`, `learn` in spec/meta/semantics.yaml). A level of load is
+# turned into a one-hot row by `encode`, the learned `brain` maps the row to a row of scores, and
+# `decode` takes the variant of the greatest score. `truth` is the teacher signal: the action that
+# is right for the level, encoded the same way by `enc_truth`. `brain` names that output as its
+# `train.target`: no wire carries it to the node, evaluation does not read it (rule
+# `evaluation`), and only `gatter learn` records it, from the scenario below (rule `recording`).
+# The type of `enc_truth.z` is the type of the node's output, as rule `learned` requires.
+#
+# `brain` is a 3 by 3 matrix, `y = x w`. Trained on the six samples of the scenario (one-hot
+# `level` to one-hot `truth`, the tick with an absent `level` is no sample) with `sgd`, lr 0.5,
+# 200 steps, seed 7, `w` ends within 1e-6 of the identity, and `decode` gives the variant at
+# the same index: low is wait, mid is probe, high is act.
+#
+# The committed checkpoint `176ea0d1...e6b159f6.msckpt` beside this file is not a training
+# result: its weights were written by hand,
+#   w = [[ 0.75,  0.25, -0.5 ],
+#        [-0.25,  0.5,   0.25],
+#        [-0.5,   0.25,  0.75]],
+# a matrix whose largest entry in each row is on the diagonal, and put in a checkpoint by
+# `modelspec train --steps 0 --init`. The scenario and the exploration state decoded variants
+# only, so they hold for that checkpoint and for the checkpoint `task slow` trains (rule
+# `evaluation`: no tolerance, and no reliance on the bit-identity of floats between machines).
+# The test step runs them on the committed one without `modelspec train`; `task slow` runs the
+# scenario on the trained one through `gatter run spec/examples/learned.yaml --weights
+# brain=<file>`.
+#
+# The exploration enumerates the nine combinations of `level` and `truth` (rule `explore`): the
+# tensors on the wires inside the circuit are not enumerated, and the exposed inputs and the
+# outputs are enums. The circuit has no state, so one state is reached. For the hand weights the
+# action is the argmax of the row of `w` that `level` selects: row 0 is [0.75, 0.25, -0.5], wait;
+# row 1 is [-0.25, 0.5, 0.25], probe; row 2 is [-0.5, 0.25, 0.75], act; `truth` does not enter.
+# `quiet` fails at the first combination in the order of the exposed inputs, high and wait.
+#
+# The lowering of `brain` is spec/examples/learned.brain.mspec, byte for byte (rule `lowering`).
+format: gatter/1
+composite:
+  name: policy
+  summary: A load level goes through a learned map to an action; the teacher signal is the target the node is trained towards.
+  inputs:
+    - {name: level, type: {enum: [low, mid, high]}}
+    - {name: truth, type: {enum: [wait, probe, act]}}
+  outputs:
+    - {name: action, type: {enum: [wait, probe, act]}}
+  instances:
+    - name: enc_level
+      kind: encode
+      params:
+        from: {enum: [low, mid, high]}
+        to: {tensor: [f32, [1, 3]]}
+    - name: enc_truth
+      kind: encode
+      params:
+        from: {enum: [wait, probe, act]}
+        to: {tensor: [f32, [1, 3]]}
+    - name: brain
+      kind: learned
+      params:
+        inputs:
+          - {name: x, type: {tensor: [f32, [1, 3]]}}
+        outputs:
+          - {name: y, type: {tensor: [f32, [1, 3]]}}
+        model: |
+          param w: Tensor<f32, [3, 3]> = xavier_uniform();
+
+          fn forward(x: Tensor<f32, [1, 3]>) -> Tensor<f32, [1, 3]> {
+              return matmul(x, w);
+          }
+        weights: blake3:176ea0d1f9b63dc29679749059fa39037eb683992e8943feddedae30e6b159f6
+        train:
+          features: [x]
+          target: enc_truth.z
+          loss: mse
+          optimizer: {sgd: {lr: 0.5}}
+          steps: 200
+          seed: 7
+    - name: dec
+      kind: decode
+      params:
+        from: {tensor: [f32, [1, 3]]}
+        to: {enum: [wait, probe, act]}
+  connections:
+    - {from: level, to: enc_level.a}
+    - {from: truth, to: enc_truth.a}
+    - {from: enc_level.z, to: brain.x}
+    - {from: brain.y, to: dec.a}
+    - {from: dec.z, to: action}
+  scenarios:
+    - name: follows-the-level
+      summary: "Each level gets its action, in the order low, mid, high, mid, low, high; a tick without a level has no action, and the node is not trained on it."
+      ticks:
+        - {in: {level: low, truth: wait}, out: {action: wait}}
+        - {in: {level: mid, truth: probe}, out: {action: probe}}
+        - {in: {level: high, truth: act}, out: {action: act}}
+        - {in: {level: mid, truth: probe}, out: {action: probe}}
+        - {in: {level: low, truth: wait}, out: {action: wait}}
+        - {in: {level: high, truth: act}, out: {action: act}}
+        - {in: {level: absent, truth: wait}, out: {action: absent}}
+  properties:
+    - name: action-follows-level
+      summary: The action is wait at low, probe at mid and act at high, whatever the truth signal carries.
+      invariant:
+        all:
+          - {any: [{ne: [level, low]}, {eq: [action, wait]}]}
+          - {any: [{ne: [level, mid]}, {eq: [action, probe]}]}
+          - {any: [{ne: [level, high]}, {eq: [action, act]}]}
+    - name: quiet
+      summary: The policy never acts; it does, as soon as the level is high.
+      invariant: {ne: [action, act]}
+explore:
+  bound: 1
+  expect:
+    complete: true
+    reachable: 1
+    states:
+      - {}
+    properties:
+      - {name: action-follows-level, verdict: holds}
+      - name: quiet
+        verdict: fails
+        trace:
+          - {level: high, truth: wait}

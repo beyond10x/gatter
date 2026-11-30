@@ -2,12 +2,15 @@ format: gatter/1
 meta:
   name: types
   summary: >-
-    The type constructors (design § 3.2, without `tensor`, which comes with learned nodes, and
-    `schema<id>`, which is not in v0.1) and compatibility rule 1 (§ 3.4) for each. `absent` is a
+    The type constructors (design § 3.2, with `tensor`, which comes with learned nodes (rule
+    `learned`), and without `schema<id>`, which is not in v0.1) and compatibility rule 1 (§ 3.4)
+    for each. `absent` is a
     value of every port and every state (rule T2) and never part of another value: a record's
     field, an option's held value and a list's element are present values. Exploration does not
     enumerate `absent`. A type is finite when exhaustive exploration admits a port of it; `text`,
-    `bytes` and `list` are not, and neither is a `record` or `option` that holds one of them.
+    `bytes`, `list` and `tensor` are not, and neither is a `record` or `option` that holds one of
+    them; of these a `tensor` is refused only on an exposed input and in state, and admitted
+    elsewhere in a circuit (rule `explore`).
     Rule 1 is inclusion of value sets, with one reading: a value that crosses a connection is
     read as a value of the `to` type, so a record value loses the fields that type does not have
     and gains `none` for each `option` field of that type it lacks (rule `rule-1`,
@@ -76,3 +79,9 @@ meta:
       finite: false
       values: "Unbounded; a document can write only `absent` in v0.1."
       subtype: Of bytes.
+    - name: tensor
+      summary: "A dense array of one dtype and one fixed shape, modelspec's tensor (design § 3.2, § 5); `{tensor: [f32, [1, 3]]}`. The port type of a learned node and of the atoms that feed it (rule `learned`)."
+      form: "{tensor: [<dtype>, [<dim>, ...]]}, the dtype `f32` or `i32`, one to four dimensions, each an integer from 1 to 4096 (decided here: the bounds are Gatter's choice, so a document is read without modelspec; any further limit of modelspec is met at lifting, rule `lifting`)"
+      finite: false
+      values: "A YAML sequence nested once per dimension, outermost first, the innermost holding that dimension's count of plain numbers: for `f32` a YAML integer or decimal that is finite when read as the nearest `f32` (`1`, `0.25`, `-0.5`), for `i32` a YAML integer from -2147483648 to 2147483647: `{tensor: [f32, [1, 3]]}` has `[[0.75, 0.25, -0.5]]`. `.nan`, `.inf`, a quoted number and a YAML boolean are no element. Two `f32` tensors are equal when they have one shape and every pair of elements is equal as numbers (`-0` equals `0`; there is no tolerance in v0.1, rule `evaluation`). An `f32` element is never NaN: a learned node's output with one is `absent` (rule `evaluation`). Not enumerated: a tensor is no finite type, so `explore` and `search` refuse it on an exposed input and in state (`NonFiniteType`), and admit it on a wire inside the circuit and on an exposed output (rule `explore`)."
+      subtype: "Of a tensor of the same dtype and the same shape: no dtype widens and no shape broadcasts, and a tensor is no subtype of any other constructor but `option`."

@@ -2,6 +2,7 @@
 //! state and the machine that evaluates it.
 
 mod fsm;
+mod learn;
 mod machine;
 mod params;
 mod table;
@@ -18,6 +19,7 @@ use crate::predicate::Predicate;
 use crate::types::{Type, Value};
 
 pub use fsm::{Fsm, Transition};
+pub(crate) use learn::Form;
 pub(crate) use machine::{Comparison, Machine, Op};
 use params::{Held, Phase, Resolved};
 

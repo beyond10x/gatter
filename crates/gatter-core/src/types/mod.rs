@@ -5,6 +5,7 @@ mod enumerate;
 mod literal;
 mod parse;
 mod read;
+mod tensor;
 mod value;
 
 use std::fmt;
@@ -16,6 +17,7 @@ use crate::node::Node;
 
 pub use literal::Literal;
 pub(crate) use parse::enum_names;
+pub use tensor::{Dtype, TENSOR_DIM_LIMIT, TENSOR_RANK_LIMIT, Tensor, TensorType};
 pub use value::Value;
 
 /// A type of a port or a state.
@@ -46,6 +48,8 @@ pub enum Type {
     Text,
     /// Unbounded bytes; not finite.
     Bytes,
+    /// A dense array of one dtype and one fixed shape; not finite.
+    Tensor(TensorType),
 }
 
 /// One field of a `record` type.
@@ -81,6 +85,8 @@ pub enum TypeForm {
     Text,
     /// `bytes`.
     Bytes,
+    /// `{tensor: [dtype, [dim, ...]]}`.
+    Tensor,
 }
 
 impl Type {
@@ -97,17 +103,30 @@ impl Type {
             Type::List(..) => TypeForm::List,
             Type::Text => TypeForm::Text,
             Type::Bytes => TypeForm::Bytes,
+            Type::Tensor(_) => TypeForm::Tensor,
         }
     }
 
-    /// Whether exhaustive exploration admits a port of this type: `list`, `text` and `bytes`
-    /// are not finite, nor a `record` or `option` that holds one of them.
+    /// Whether exhaustive exploration admits a port of this type: `list`, `text`, `bytes` and
+    /// `tensor` are not finite, nor a `record` or `option` that holds one of them.
     pub fn is_finite(&self) -> bool {
+        self.finite_with(false)
+    }
+
+    /// Whether this type is finite once every `tensor` in it counts as finite: rule `explore`
+    /// binds the finiteness of a tensor to the exposed inputs and to state only, so a tensor on
+    /// a wire inside a circuit or on an exposed output is not enumerated and not refused.
+    pub fn is_finite_but_tensors(&self) -> bool {
+        self.finite_with(true)
+    }
+
+    fn finite_with(&self, tensors: bool) -> bool {
         match self {
             Type::Bool | Type::Tri | Type::Int { .. } | Type::Enum(_) | Type::Bits(_) => true,
-            Type::Record(fields) => fields.iter().all(|field| field.ty.is_finite()),
-            Type::Option(held) => held.is_finite(),
+            Type::Record(fields) => fields.iter().all(|field| field.ty.finite_with(tensors)),
+            Type::Option(held) => held.finite_with(tensors),
             Type::List(..) | Type::Text | Type::Bytes => false,
+            Type::Tensor(_) => tensors,
         }
     }
 
@@ -123,6 +142,7 @@ impl Type {
             (Type::Int { lo: a, hi: b }, Type::Int { lo: c, hi: d }) => c <= a && b <= d,
             (Type::Enum(narrow), Type::Enum(wide)) => narrow.iter().all(|name| wide.contains(name)),
             (Type::Bits(narrow), Type::Bits(wide)) => narrow == wide,
+            (Type::Tensor(narrow), Type::Tensor(wide)) => narrow == wide,
             (Type::Record(narrow), Type::Record(wide)) => record_subtype(narrow, wide),
             (Type::List(narrow, m), Type::List(wide, n)) => m <= n && narrow.is_subtype_of(wide),
             _ => false,
@@ -166,6 +186,7 @@ impl fmt::Display for Type {
             Type::Tri => formatter.write_str("tri"),
             Type::Text => formatter.write_str("text"),
             Type::Bytes => formatter.write_str("bytes"),
+            Type::Tensor(tensor) => tensor.fmt(formatter),
             Type::Int { lo, hi } => write!(formatter, "{{int: [{lo}, {hi}]}}"),
             Type::Bits(width) => write!(formatter, "{{bits: {width}}}"),
             Type::Option(held) => write!(formatter, "{{option: {held}}}"),

@@ -2,10 +2,10 @@
 //! declares agrees with the kernel's words, types and constants.
 
 use gatter_core::{
-    AbsentPolicy, Command, Document, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, FLATTEN_LIMIT,
-    FindingKind, IMPLICATION_LIMIT, KPI_VALUE_LIMIT, KpiBetter, KpiCompose, Meta, Name,
-    ParameterSort, PointKind, PropertyVerdict, RecordField, RefusalWord, SEARCH_LIMIT, SearchMode,
-    Type, TypeForm, Verdict,
+    AbsentPolicy, Command, Document, Dtype, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT,
+    FLATTEN_LIMIT, FindingKind, IMPLICATION_LIMIT, KPI_VALUE_LIMIT, KpiBetter, KpiCompose, Loss,
+    Meta, Name, ParameterSort, PointKind, PropertyVerdict, RecordField, RefusalWord, SEARCH_LIMIT,
+    SearchMode, TensorType, Type, TypeForm, Verdict,
 };
 use serde::Serialize;
 
@@ -52,7 +52,10 @@ fn meta_documents() {
             S::Word,
             S::Names,
             S::Table,
-            S::Count
+            S::Count,
+            S::Source,
+            S::Digest,
+            S::Training
         ])
     );
     assert_eq!(
@@ -66,9 +69,11 @@ fn meta_documents() {
             Command::Run,
             Command::Explore,
             Command::Search,
-            Command::Kpi
+            Command::Kpi,
+            Command::Learn
         ])
     );
+    assert_eq!(set("loss"), spelled(&[Loss::Mse]));
     assert_eq!(
         set("property-verdict"),
         spelled(&[PropertyVerdict::Holds, PropertyVerdict::Fails])
@@ -104,7 +109,7 @@ fn meta_documents() {
     );
     assert_eq!(
         documents.words.len(),
-        10,
+        11,
         "a word set was added: give it a kernel type here"
     );
 }
@@ -128,6 +133,10 @@ fn meta_types() {
         Type::List(Box::new(Type::Bool), 4),
         Type::Text,
         Type::Bytes,
+        Type::Tensor(TensorType {
+            dtype: Dtype::F32,
+            dims: vec![1, 3],
+        }),
     ];
     let names: Vec<String> = types
         .types
@@ -190,6 +199,14 @@ fn meta_semantics() {
             "opaque",
             "oracle",
             "account",
+            "encode",
+            "decode",
+            "learned",
+            "lowering",
+            "recording",
+            "lifting",
+            "evaluation",
+            "learn",
             "rule-1",
             "rule-2",
             "rule-3",

@@ -244,6 +244,12 @@ pub enum ParameterSort {
     Table,
     /// An integer from the parameter's `min` to its `max`, both included.
     Count,
+    /// `.mspec` text: the members of one modelspec `model` (rule `lowering`).
+    Source,
+    /// `none`, or `blake3:` and the digest of a `.msckpt` file (rule `lifting`).
+    Digest,
+    /// A mapping of the shape `training` (rule `learned`).
+    Training,
 }
 
 /// Assume/guarantee over ports (design § 3.3).

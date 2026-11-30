@@ -3,7 +3,7 @@
 //! `text` and `bytes`, at any depth of a type or of nesting, are refused as `NonFiniteType`.
 
 use gatter_core::{Literal, RefusalWord, Value};
-use gatter_explore::explore;
+use gatter_explore::{ExploreError, explore};
 
 use crate::support::circuit;
 
@@ -113,7 +113,8 @@ fn counter_and_timer_states_are_explored() {
 fn non_finite_at(text: &str) -> String {
     match explore(&circuit(text), 1) {
         Ok(exploration) => panic!("explored: {exploration:?}"),
-        Err(refusal) => {
+        Err(ExploreError::Broken(error)) => panic!("{error}"),
+        Err(ExploreError::Refused(refusal)) => {
             assert_eq!(refusal.word, RefusalWord::NonFiniteType, "{refusal}");
             refusal.at
         }

@@ -34,6 +34,9 @@ pub(super) fn all() -> Vec<Kind> {
         decorator(),
         condition(),
         action(),
+        encode(),
+        decode(),
+        learned(),
         harness_node(),
         llm_node(),
     ]
@@ -419,6 +422,63 @@ fn action() -> Kind {
         vec![bool_port("done"), bool_port("failed")],
         None,
     )
+}
+
+/// `encode` and `decode`: a type parameter `from` and `to` of the constructors given, the
+/// input `a` of `from`, the output `z` of `to`; latency 0, strict in `absent`.
+fn convert(convert: &'static str, behaviour: Behaviour, from: TypeForm, to: TypeForm) -> Kind {
+    kind(
+        convert,
+        behaviour,
+        vec![
+            type_parameter("from", Some(&[from])),
+            type_parameter("to", Some(&[to])),
+        ],
+        vec![port("a", param("from"))],
+        vec![port("z", param("to"))],
+        contract(0, None),
+        AbsentPolicy::Strict,
+    )
+}
+
+fn encode() -> Kind {
+    convert(
+        "encode",
+        Behaviour::Encode,
+        TypeForm::Enum,
+        TypeForm::Tensor,
+    )
+}
+
+fn decode() -> Kind {
+    convert(
+        "decode",
+        Behaviour::Decode,
+        TypeForm::Tensor,
+        TypeForm::Enum,
+    )
+}
+
+fn learned() -> Kind {
+    let from_param = |param: &'static str| Ports::Param(ParamRef { param: name(param) });
+    Kind {
+        signature: KindSignature {
+            name: name("learned"),
+            parameters: vec![
+                parameter("inputs", ParameterSort::Ports, None),
+                parameter("outputs", ParameterSort::Ports, None),
+                parameter("model", ParameterSort::Source, None),
+                parameter("weights", ParameterSort::Digest, None),
+                parameter("train", ParameterSort::Training, None),
+            ],
+            inputs: from_param("inputs"),
+            outputs: from_param("outputs"),
+            contract: contract(0, None),
+            absent: AbsentPolicy::Value,
+            opaque: None,
+        },
+        behaviour: Behaviour::Learned,
+    }
 }
 
 fn enum_of(variants: &[&'static str]) -> Type {

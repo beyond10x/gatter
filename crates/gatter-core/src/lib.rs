@@ -13,6 +13,7 @@ mod constants;
 mod document;
 mod instance;
 mod kpi;
+mod learned;
 mod name;
 mod node;
 mod number;
@@ -48,19 +49,26 @@ pub use document::{
 };
 pub use instance::{Fsm, StateSpec, Transition, Unit};
 pub use kpi::{
-    BoundMeasure, Kpi, bind_measures, declared_kpis, derive_kpis, kpi_document, kpi_report,
-    measure_kpis, require_ticks,
+    BoundMeasure, Kpi, bind_measures, declared_kpis, derive_kpis, kpi_document, kpi_document_with,
+    kpi_report, measure_kpis, require_ticks,
+};
+pub use learned::{
+    Brain, EvaluationError, Learned, Lifter, Loss, NoCheckpoints, Recording, TARGET_NAME, Training,
+    Untrained, lift, record,
 };
 pub use name::Name;
-pub use node::Node;
+pub use node::{Decimal, Node};
 pub use number::Number;
 pub use path::{Path, TraceKey};
 pub use predicate::{BoundPredicate, Predicate};
 pub use refusal::{Command, Refusal, RefusalWord};
 pub use scenario::{
     ExpectedState, RunError, Scenario, ScenarioFailure, ScenarioTick, kind_circuits, run,
-    run_scenario, run_scenarios,
+    run_scenario, run_scenarios, run_with,
 };
 pub use state::State;
-pub use step::{Evaluation, evaluate, step};
-pub use types::{Literal, RecordField, Type, TypeExpr, TypeForm, Value};
+pub use step::{Evaluation, Fault, evaluate, step};
+pub use types::{
+    Dtype, Literal, RecordField, TENSOR_DIM_LIMIT, TENSOR_RANK_LIMIT, Tensor, TensorType, Type,
+    TypeExpr, TypeForm, Value,
+};

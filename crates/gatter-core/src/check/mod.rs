@@ -13,6 +13,7 @@ mod circuit;
 mod flatten;
 mod graph;
 mod size;
+mod target;
 mod wiring;
 
 use std::collections::BTreeMap;
@@ -271,6 +272,7 @@ fn check_composite(
     steps.add(wires.len());
     wiring::drivers(composite, &members, &wires, path)?;
     wiring::types(composite, &members, &wires, path)?;
+    target::types(composite, &members, entries, path)?;
     let pairs_of = |entry: usize| -> &[Vec<usize>] {
         match entries.get(entry) {
             Some(Ok(checked)) => &checked.pairs,

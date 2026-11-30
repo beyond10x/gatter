@@ -22,6 +22,9 @@ pub(super) enum Held {
     Count(i64),
     Transitions(Vec<Transition>),
     Table(BTreeMap<Value, Value>),
+    /// A parameter of sort `source`, `digest` or `training`, held as written: the rule of its
+    /// kind reads it, in its own order of faults (rule `learned`).
+    Raw(Node),
 }
 
 /// The values read so far, by parameter name.
@@ -31,7 +34,8 @@ pub(super) type Resolved = BTreeMap<Name, Held>;
 /// parameter their `of` names, then those that read the instance's ports.
 #[derive(Clone, Copy)]
 pub(super) enum Phase {
-    /// Sorts `type`, `ports`, `states`, `word`, `names` and `count`.
+    /// Sorts `type`, `ports`, `states`, `word`, `names`, `count`, `source`, `digest` and
+    /// `training`.
     Free,
     /// Sorts `value` and `state`.
     Dependent,
@@ -50,6 +54,9 @@ impl Phase {
                     | ParameterSort::Word
                     | ParameterSort::Names
                     | ParameterSort::Count
+                    | ParameterSort::Source
+                    | ParameterSort::Digest
+                    | ParameterSort::Training
             ),
             Phase::Dependent => matches!(sort, ParameterSort::Value | ParameterSort::State),
             Phase::Ported => matches!(sort, ParameterSort::Transitions | ParameterSort::Table),
@@ -106,6 +113,9 @@ pub(super) fn read(parameter: &Parameter, node: &Node, held: &Resolved) -> Resul
         }
         ParameterSort::Names => names(node, parameter).map(Held::Names),
         ParameterSort::Count => count(node, parameter).map(Held::Count),
+        ParameterSort::Source | ParameterSort::Digest | ParameterSort::Training => {
+            Ok(Held::Raw(node.clone()))
+        }
         ParameterSort::Transitions | ParameterSort::Table => {
             Err("this parameter is read after the ports".to_owned())
         }

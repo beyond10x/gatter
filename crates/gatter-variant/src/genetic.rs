@@ -8,8 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use gatter_core::{
-    Catalog, CompositeDocument, GeneticExpect, GeneticParameters, KpiBetter, Refusal,
-    SearchResultRow, Verdict,
+    Catalog, CompositeDocument, GeneticExpect, GeneticParameters, KpiBetter, Lifter, NoCheckpoints,
+    Refusal, SearchResultRow, Verdict,
 };
 use gatter_explore::require_input_limit;
 
@@ -95,6 +95,19 @@ impl Genetic {
     /// genomes not yet evaluated handed to `executor`; gives the seed, the distinct variants
     /// evaluated, the stillborn ones among them and the Pareto front of every one.
     pub fn run(&self, executor: &dyn Executor) -> Result<GeneticExpect, SearchError> {
+        self.run_with(executor, &NoCheckpoints)
+    }
+
+    /// [`Genetic::run`], the learned nodes of the base circuit lifted through `lifter` before
+    /// the first variant and those of every variant before it is evaluated (rule `search`).
+    pub fn run_with(
+        &self,
+        executor: &dyn Executor,
+        lifter: &(dyn Lifter + Sync),
+    ) -> Result<GeneticExpect, SearchError> {
+        self.search
+            .lift_base(lifter)
+            .map_err(SearchError::Refused)?;
         let counts = self.search.value_counts();
         let better = self.search.directions();
         let population_size = usize::try_from(self.parameters.population).unwrap_or(usize::MAX);
@@ -113,7 +126,7 @@ impl Genetic {
                 first.push(genome);
             }
         }
-        self.evaluate(&first, &mut evaluated, executor)?;
+        self.evaluate(&first, &mut evaluated, executor, lifter)?;
         let mut population: Vec<Genome> = first
             .into_iter()
             .filter(|genome| !stillborn(&evaluated, genome))
@@ -132,7 +145,7 @@ impl Genetic {
                 })
                 .map(|(_, child)| child.clone())
                 .collect();
-            self.evaluate(&new, &mut evaluated, executor)?;
+            self.evaluate(&new, &mut evaluated, executor, lifter)?;
             population = survivors(population, children, &evaluated, &better, size);
         }
         let stillborn = evaluated
@@ -210,6 +223,7 @@ impl Genetic {
         batch: &[Genome],
         evaluated: &mut BTreeMap<Genome, SearchResultRow>,
         executor: &dyn Executor,
+        lifter: &(dyn Lifter + Sync),
     ) -> Result<(), SearchError> {
         if batch.is_empty() {
             return Ok(());
@@ -224,7 +238,7 @@ impl Genetic {
                 .too_large(&self.sizing, genome, variant)
                 .map_err(SearchError::Refused)?;
         }
-        let rows = self.search.batch(variants, executor)?;
+        let rows = self.search.batch(variants, executor, lifter)?;
         for (genome, row) in batch.iter().zip(rows) {
             evaluated.insert(genome.clone(), row);
         }

@@ -181,4 +181,43 @@ impl Circuit {
     pub(crate) fn slot(&self, unit: usize) -> Option<usize> {
         self.slots.get(unit).copied().flatten()
     }
+
+    /// The instances of `learned` at every depth, in the order of rule `nest`.
+    pub fn learned(&self) -> impl Iterator<Item = &Unit> {
+        self.units.iter().filter(|unit| unit.learned().is_some())
+    }
+
+    /// The signal the `train.target` of the learned unit at `unit` names (rule `learned`),
+    /// relative to the composite that holds the unit: an exposed input of it, or
+    /// `<instance path>.<port>` for an output of an instance below it. `None` for a unit that
+    /// is not learned.
+    pub(crate) fn target_signal(&self, unit: usize) -> Option<usize> {
+        let unit = self.units.get(unit)?;
+        let target = unit.learned()?.training.target.as_str();
+        let holder = unit
+            .path
+            .as_str()
+            .rsplit_once('/')
+            .map(|(holder, _)| holder);
+        match (target.rsplit_once('.'), holder) {
+            (None, None) => self.inputs.iter().position(|port| port.name == *target),
+            (None, Some(holder)) => {
+                let placed = self.instance(holder)?;
+                let port = placed.inputs.iter().position(|port| port.name == *target)?;
+                placed.input_signals.get(port).copied()
+            }
+            (Some((instance, port)), holder) => {
+                let path = match holder {
+                    Some(holder) => format!("{holder}/{instance}"),
+                    None => instance.to_owned(),
+                };
+                let placed = self.instance(&path)?;
+                let port = placed
+                    .outputs
+                    .iter()
+                    .position(|output| output.name == *port)?;
+                placed.output_signals.get(port).copied()
+            }
+        }
+    }
 }

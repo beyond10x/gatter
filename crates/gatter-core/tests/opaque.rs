@@ -260,12 +260,15 @@ fn step_gives_the_outcome_the_answer_names_and_reads_no_input() {
     let state = State::new(Vec::new());
     for account in [variant("api_key"), variant("keyless"), Value::Absent] {
         for outcome in ["answer", "tool_call", "refusal", "error"] {
-            let (outputs, _) = step(&circuit, &state, &[account.clone(), variant(outcome)]);
+            let (outputs, _) = step(&circuit, &state, &[account.clone(), variant(outcome)])
+                .expect("no learned node faults");
             assert_eq!(outputs, [variant(outcome)]);
         }
-        let (outputs, _) = step(&circuit, &state, &[account.clone(), Value::Absent]);
+        let (outputs, _) = step(&circuit, &state, &[account.clone(), Value::Absent])
+            .expect("no learned node faults");
         assert_eq!(outputs, [Value::Absent]);
-        let (outputs, _) = step(&circuit, &state, std::slice::from_ref(&account));
+        let (outputs, _) =
+            step(&circuit, &state, std::slice::from_ref(&account)).expect("no learned node faults");
         assert_eq!(outputs, [Value::Absent]);
     }
 }
