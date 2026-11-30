@@ -2,13 +2,14 @@
 format: aep.planning-md/3
 id: epic:kernel-v0-1
 kind: epic
-status: active
+status: implemented
 title: Gatter kernel v0.1
 summary: 'The design becomes an IO-free kernel: spec first, a vertical slice end to end, then each layer widened.'
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 3, decided_on: {"recorded":{"review_outcome":1}}}
 - {from: "proposed", to: "active", at: "2026-11-30T00:55:04Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"review_outcome":1}}}
+- {from: "active", to: "implemented", at: "2026-11-30T10:45:31Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":1}}}
 ---
 # Gatter kernel v0.1
 

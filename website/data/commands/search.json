@@ -1,0 +1,23 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter search",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter search spec/examples/confirm.yaml --threads 4",
+      "output": "product: 6\nrows:\n- delta: []\n  verdict: passes\n- delta:\n  - point: gate_a_source\n    value: req\n  verdict: fails-scenarios\n  scenario:\n    name: request-then-ack-fires\n    tick: 1\n    port: mode\n    expected: fired\n    actual: idle\n- delta:\n  - point: gate_a_source\n    value: ctl.fire\n  verdict: stillborn\n  refusal:\n    command: check\n    word: CombinationalLoop\n    at: confirm/both.a\n- delta:\n  - point: gate_kind\n    value: or\n  verdict: fails-scenarios\n  scenario:\n    name: dropped-request-disarms\n    tick: 1\n    port: mode\n    expected: idle\n    actual: fired\n- delta:\n  - point: gate_kind\n    value: or\n  - point: gate_a_source\n    value: req\n  verdict: fails-property\n  property:\n    name: fire_needs_ack\n    trace:\n    - req: true\n      ack: false\n    - req: true\n      ack: false\n- delta:\n  - point: gate_kind\n    value: or\n  - point: gate_a_source\n    value: ctl.fire\n  verdict: stillborn\n  refusal:\n    command: check\n    word: CombinationalLoop\n    at: confirm/both.a",
+      "exitCode": 0
+    }
+  ]
+}

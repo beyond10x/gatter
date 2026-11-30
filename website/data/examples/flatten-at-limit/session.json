@@ -1,0 +1,23 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter / flatten-at-limit",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter check spec/examples/flatten-at-limit.yaml",
+      "output": "obligations: []",
+      "exitCode": 0
+    }
+  ]
+}

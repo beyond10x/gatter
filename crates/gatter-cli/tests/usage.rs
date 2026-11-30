@@ -119,6 +119,48 @@ fn help_prints_the_usage_and_the_exit_codes() {
     }
 }
 
+/// `version` of `[workspace.package]` in the workspace manifest.
+fn workspace_version() -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
+    let text = std::fs::read_to_string(&path).expect("read the workspace Cargo.toml");
+    let mut table = "";
+    for line in text.lines() {
+        if line.starts_with('[') {
+            table = line.trim();
+        } else if table == "[workspace.package]"
+            && let Some(value) = line.strip_prefix("version = ")
+        {
+            return value.trim_matches('"').to_owned();
+        }
+    }
+    panic!("Cargo.toml has no version in [workspace.package]");
+}
+
+/// A release archive holds the binary only when `gatter --version` prints `gatter <version>`,
+/// that line and no other (`.github/scripts/release-package.sh`).
+#[test]
+fn version_prints_gatter_and_the_workspace_version() {
+    let version = workspace_version();
+    assert_eq!(version, env!("CARGO_PKG_VERSION"), "the crate inherits it");
+    for flag in ["--version", "-V"] {
+        let run = gatter([flag]);
+        assert_eq!(
+            (run.code, run.stdout.as_str(), run.stderr.as_str()),
+            (0, format!("gatter {version}\n").as_str(), ""),
+            "{flag}"
+        );
+    }
+    let run = gatter(["--version", "check"]);
+    assert_eq!(
+        (run.code, run.stdout.as_str()),
+        (USAGE, ""),
+        "{}",
+        run.stderr
+    );
+    let run = gatter(["--help"]);
+    assert!(run.stdout.contains("--version"), "{}", run.stdout);
+}
+
 #[test]
 fn a_file_that_cannot_be_read_is_an_io_error() {
     let run = gatter_on("check", "examples/no-such-file.yaml", &[]);

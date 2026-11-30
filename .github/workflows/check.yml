@@ -48,15 +48,15 @@ jobs:
             class=$(cargo run --quiet -p gatter-xtask -- classify-paths < "$RUNNER_TEMP/changed-paths")
           fi
           case "$class" in
-            code | planning-only) ;;
-            *) echo "the classifier answered '$class', neither code nor planning-only" >&2; exit 1 ;;
+            code | docs-site | planning-only) ;;
+            *) echo "the classifier answered '$class', not code, docs-site or planning-only" >&2; exit 1 ;;
           esac
           echo "class=$class" >> "$GITHUB_OUTPUT"
           echo "changed paths classified: $class"
 
-      - name: Planning-only change, no build and no test
-        if: steps.classify.outputs.class == 'planning-only'
-        run: echo "every changed path is a planning or prose path; task check is skipped"
+      - name: Planning-only or docs-site change, no build and no test of the code
+        if: steps.classify.outputs.class != 'code'
+        run: echo "every changed path is a planning, prose or docs-site path; task check is skipped, pages.yml checks the site"
 
       - name: Install go-task
         if: steps.classify.outputs.class == 'code'

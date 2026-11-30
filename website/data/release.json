@@ -1,0 +1,24 @@
+{
+  "format": "gatter-docs-release/1",
+  "source": ".github/workflows/release.yml",
+  "releases": "https://github.com/beyond10x/gatter/releases",
+  "archive": "gatter-<version>-<target>.tar.gz",
+  "sums": "SHA256SUMS",
+  "targets": [
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "cpu": "x86_64",
+      "libc": "gnu"
+    },
+    {
+      "target": "aarch64-unknown-linux-gnu",
+      "cpu": "aarch64",
+      "libc": "gnu"
+    },
+    {
+      "target": "x86_64-unknown-linux-musl",
+      "cpu": "x86_64",
+      "libc": "musl"
+    }
+  ]
+}

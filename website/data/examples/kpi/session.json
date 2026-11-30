@@ -1,0 +1,43 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter / kpi",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter check spec/examples/kpi.yaml",
+      "output": "obligations: []",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter run spec/examples/kpi.yaml",
+      "output": "scenarios:\n- quick-lane\n- deep-lane",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter search spec/examples/kpi.yaml --threads 4",
+      "output": "product: 12\nrows:\n- delta: []\n  verdict: passes\n  kpis:\n    cost: 5\n    depth: 2.25\n    rate: 0.7998046875\n    alerts: 1\n- delta:\n  - point: deep_source\n    value: pick.z\n  verdict: stillborn\n  refusal:\n    command: check\n    word: CombinationalLoop\n    at: screen/pick.deep\n- delta:\n  - point: deep_kind\n    value: loose\n  verdict: passes\n  kpis:\n    cost: 5.25\n    depth: 2.5\n    rate: 0.83203125\n    alerts: 2\n- delta:\n  - point: deep_kind\n    value: loose\n  - point: deep_source\n    value: pick.z\n  verdict: stillborn\n  refusal:\n    command: check\n    word: CombinationalLoop\n    at: screen/pick.deep\n- delta:\n  - point: quick_kind\n    value: or\n  verdict: out-of-bounds\n  kpis:\n    cost: 5\n    depth: 2.25\n    rate: 0.7060546875\n    alerts: 1\n  broken: rate\n- delta:\n  - point: quick_kind\n    value: or\n  - point: deep_source\n    value: pick.z\n  verdict: stillborn\n  refusal:\n    command: check\n    word: CombinationalLoop\n    at: screen/pick.deep\n- delta:\n  - point: quick_kind\n    value: or\n  - point: deep_kind\n    value: loose\n  verdict: out-of-bounds\n  kpis:\n    cost: 5.25\n    depth: 2.5\n    rate: 0.73828125\n    alerts: 2\n  broken: rate\n- delta:\n  - point: quick_kind\n    value: or\n  - point: deep_kind\n    value: loose\n  - point: deep_source\n    value: pick.z\n  verdict: stillborn\n  refusal:\n    command: check\n    word: CombinationalLoop\n    at: screen/pick.deep\n- delta:\n  - point: quick_kind\n    value: xor\n  verdict: fails-scenarios\n  scenario:\n    name: quick-lane\n    tick: 0\n    port: ok\n    expected: true\n    actual: false\n- delta:\n  - point: quick_kind\n    value: xor\n  - point: deep_source\n    value: pick.z\n  verdict: stillborn\n  refusal:\n    command: check\n    word: CombinationalLoop\n    at: screen/pick.deep\n- delta:\n  - point: quick_kind\n    value: xor\n  - point: deep_kind\n    value: loose\n  verdict: fails-scenarios\n  scenario:\n    name: quick-lane\n    tick: 0\n    port: ok\n    expected: true\n    actual: false\n- delta:\n  - point: quick_kind\n    value: xor\n  - point: deep_kind\n    value: loose\n  - point: deep_source\n    value: pick.z\n  verdict: stillborn\n  refusal:\n    command: check\n    word: CombinationalLoop\n    at: screen/pick.deep\nfront:\n- delta: []\n  kpis:\n    cost: 5\n    depth: 2.25\n    rate: 0.7998046875\n    alerts: 1\n- delta:\n  - point: deep_kind\n    value: loose\n  kpis:\n    cost: 5.25\n    depth: 2.5\n    rate: 0.83203125\n    alerts: 2",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter kpi spec/examples/kpi.yaml",
+      "output": "kpis:\n- name: cost\n  unit: units\n  derived: 5\n- name: depth\n  unit: levels\n  derived: 2.25\n- name: rate\n  unit: probability\n  derived: 0.7998046875\n  measured: 0.5\n- name: alerts\n  unit: ticks\n  measured: 1\nfindings:\n- kpi: rate\n  finding: gap\n  derived: 0.7998046875\n  measured: 0.5\n  gap: 0.2998046875\n  tolerance: 0.125",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter search spec/examples/kpi.yaml --genetic --threads 4",
+      "output": "seed: 7\nevaluated: 12\nstillborn: 6\nfront:\n- delta: []\n  kpis:\n    cost: 5\n    depth: 2.25\n    rate: 0.7998046875\n    alerts: 1\n- delta:\n  - point: deep_kind\n    value: loose\n  kpis:\n    cost: 5.25\n    depth: 2.5\n    rate: 0.83203125\n    alerts: 2",
+      "exitCode": 0
+    }
+  ]
+}

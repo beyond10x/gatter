@@ -1,0 +1,88 @@
+---
+title: Get started
+description: Install gatter from a release archive or with cargo, and run the examples of spec/examples/.
+---
+
+import ReleaseDownload from '@site/src/components/ReleaseDownload';
+import release from '@site/data/release.json';
+
+# Get started
+
+`gatter` is one binary for Linux. You install it, then run it on a `gatter/1` file.
+
+## Install
+
+### From a release archive
+
+From the first release on, each
+[release](https://github.com/beyond10x/gatter/releases) carries the archives below. No release is
+published yet; until then, install with cargo.
+
+<ReleaseDownload data={release} />
+
+Set `version` to the release you take. `sha256sum -c SHA256SUMS --ignore-missing` checks the
+archive you downloaded against the release's checksum file and skips the archives you did not.
+An archive holds one directory, `gatter-<version>-<target>/`, with the binary `gatter`,
+`LICENSE` and `README.md`.
+
+Take a gnu archive where the host has glibc. The musl archive is static: it runs on a host with
+an older glibc, with musl (Alpine) or with no C library. `uname -m` prints the CPU and
+`ldd --version` the host's C library.
+
+### With cargo
+
+With Rust 1.100 or newer (the workspace's `rust-version`):
+
+```console
+cargo install --locked --git https://github.com/beyond10x/gatter gatter-cli
+```
+
+This builds the binary `gatter` into `~/.cargo/bin`.
+
+## Run the examples
+
+The examples are in the repository, in
+[`spec/examples/`](https://github.com/beyond10x/gatter/tree/main/spec/examples). Clone it and run
+`gatter` from its root:
+
+```console
+git clone https://github.com/beyond10x/gatter
+cd gatter
+```
+
+Each example states what each command must print. [`confirm.yaml`](examples/confirm.mdx) is the
+first: a request confirmed by an acknowledgement on a later tick.
+
+```console
+gatter check spec/examples/confirm.yaml
+gatter run spec/examples/confirm.yaml
+gatter explore spec/examples/confirm.yaml
+gatter search spec/examples/confirm.yaml --threads 4
+```
+
+The other examples and the commands each one takes:
+
+| example | commands |
+|---|---|
+| [`nested.yaml`](examples/nested.mdx) | `check`, `run`, `explore` |
+| [`behaviour-tree.yaml`](examples/behaviour-tree.mdx) | `check`, `run` |
+| [`llm-route.yaml`](examples/llm-route.mdx) | `check`, `run`, `explore` |
+| [`kpi.yaml`](examples/kpi.mdx) | `check`, `run`, `kpi`, `search`, `search --genetic` |
+| [`learned.yaml`](examples/learned.mdx) | `check`, `run`, `explore`; `learn` needs modelspec |
+| [`kind-point-entry.yaml`](examples/kind-point-entry.mdx) | `check`, `run`, `search` |
+| [`kind-point-params.yaml`](examples/kind-point-params.mdx) | `check`, `run`, `search` |
+| [`flatten-at-limit.yaml`](examples/flatten-at-limit.mdx) | `check` |
+
+The documents in
+[`spec/refusals/`](https://github.com/beyond10x/gatter/tree/main/spec/refusals) are refused: each
+names the command, the refusal word and the place. `gatter --help` lists the commands and their
+exit codes; [Commands](commands.mdx) shows each one with a recorded session.
+
+## From source
+
+From a clone, `cargo run -p gatter-cli -- <command> <file>` runs the same binary without
+installing it:
+
+```console
+cargo run -p gatter-cli -- run spec/examples/confirm.yaml
+```

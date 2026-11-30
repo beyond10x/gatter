@@ -1,10 +1,12 @@
 [package]
 name = "gatter-explore"
-version = "0.0.0"
+version.workspace = true
 description = "Exhaustive exploration of a finite gatter circuit: reachable states, invariant verdicts, shortest failing traces"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+repository.workspace = true
+license.workspace = true
 autotests = false
 
 [lib]

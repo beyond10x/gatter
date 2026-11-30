@@ -1,0 +1,51 @@
+---
+title: learned
+description: A circuit with one learned node, encode, a modelspec model with a committed checkpoint, and decode.
+---
+
+import ExampleSource from '@site/src/components/ExampleSource';
+import session from '@site/data/examples/learned/session.json';
+import source from '@site/data/examples/learned/source.json';
+
+# learned
+
+`spec/examples/learned.yaml`: a circuit with one [learned node](../concepts.md#learned-nodes). A
+level of load is turned into a one-hot row by `encode`, the learned `brain` maps the row to a row
+of scores, and `decode` takes the variant of the greatest score. `truth` is the teacher signal:
+the action that is right for the level, encoded the same way by `enc_truth`. `brain` names that
+output as its `train.target`: no wire carries it to the node, evaluation does not read it, and
+only `gatter learn` records it, from the scenario.
+
+`brain` is a 3 by 3 matrix, `y = x w`. Trained on the six samples of the scenario with `sgd`, lr
+0.5, 200 steps, seed 7, `w` ends within 1e-6 of the identity: low is wait, mid is probe, high is
+act.
+
+The checkpoint committed beside the file is not a training result. Its weights were written by
+hand, a matrix whose largest entry in each row is on the diagonal:
+
+```text
+w = [[ 0.75,  0.25, -0.5 ],
+     [-0.25,  0.5,   0.25],
+     [-0.5,   0.25,  0.75]]
+```
+
+The scenario and the exploration state decoded variants only, so they hold for that checkpoint
+and for a trained one, with no tolerance and no reliance on the bit-identity of floats between
+machines.
+
+The exploration enumerates the nine combinations of `level` and `truth`; the tensors on the wires
+inside the circuit are not enumerated. The circuit has no state, so one state is reached.
+`quiet` fails at the first combination, `high` and `wait`.
+
+The lowering of `brain` is
+[`spec/examples/learned.brain.mspec`](https://github.com/beyond10x/gatter/blob/main/spec/examples/learned.brain.mspec),
+byte for byte.
+
+## The commands
+
+`gatter learn` runs modelspec and is not recorded here; `run` and `explore` read the committed
+checkpoint.
+
+<Terminal animate session={session} />
+
+<ExampleSource data={source} />

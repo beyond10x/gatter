@@ -1,0 +1,616 @@
+{
+  "format": "gatter-docs-circuit/1",
+  "source": "spec/examples/llm-route.yaml",
+  "composite": "llm-route",
+  "summary": "Choose the route and the node kind for a call from who calls and the credential kind they hold, and report whether the call was served.",
+  "layers": 8,
+  "inputs": [
+    {
+      "name": "client",
+      "type": "{enum: [harness, direct]}"
+    },
+    {
+      "name": "account",
+      "type": "{enum: [api_key, keyless, subscription]}"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "route",
+      "type": "{enum: [pass_through, translate]}"
+    },
+    {
+      "name": "node",
+      "type": "{enum: [harness_node, llm_node]}"
+    },
+    {
+      "name": "served",
+      "type": "bool"
+    }
+  ],
+  "instances": [
+    {
+      "name": "fields",
+      "kind": "pack",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "client",
+          "type": "{enum: [harness, direct]}"
+        },
+        {
+          "name": "account",
+          "type": "{enum: [api_key, keyless, subscription]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "{record: [{name: client, type: {enum: [harness, direct]}}, {name: account, type: {enum: [api_key, keyless, subscription]}}]}"
+        }
+      ]
+    },
+    {
+      "name": "route_of",
+      "kind": "map",
+      "role": "atom",
+      "latency": 0,
+      "layer": 2,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "{record: [{name: client, type: {enum: [harness, direct]}}, {name: account, type: {enum: [api_key, keyless, subscription]}}]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "{enum: [pass_through, translate]}"
+        }
+      ]
+    },
+    {
+      "name": "node_of",
+      "kind": "map",
+      "role": "atom",
+      "latency": 0,
+      "layer": 2,
+      "row": 1,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "{record: [{name: client, type: {enum: [harness, direct]}}, {name: account, type: {enum: [api_key, keyless, subscription]}}]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "{enum: [harness_node, llm_node]}"
+        }
+      ]
+    },
+    {
+      "name": "llm_account",
+      "kind": "map",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 1,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "{enum: [api_key, keyless, subscription]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "{enum: [api_key, keyless]}"
+        }
+      ]
+    },
+    {
+      "name": "harness",
+      "kind": "harness_node",
+      "role": "oracle",
+      "latency": 0,
+      "layer": 3,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "route",
+          "type": "{enum: [pass_through, translate]}"
+        },
+        {
+          "name": "account",
+          "type": "{enum: [api_key, keyless, subscription]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "outcome",
+          "type": "{enum: [completed, budget, killed, error, steer-halt]}"
+        }
+      ]
+    },
+    {
+      "name": "llm",
+      "kind": "llm_node",
+      "role": "oracle",
+      "latency": 0,
+      "layer": 2,
+      "row": 2,
+      "inputs": [
+        {
+          "name": "account",
+          "type": "{enum: [api_key, keyless]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "outcome",
+          "type": "{enum: [answer, tool_call, refusal, error]}"
+        }
+      ]
+    },
+    {
+      "name": "harness_ok",
+      "kind": "map",
+      "role": "atom",
+      "latency": 0,
+      "layer": 4,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "{enum: [completed, budget, killed, error, steer-halt]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "llm_ok",
+      "kind": "map",
+      "role": "atom",
+      "latency": 0,
+      "layer": 3,
+      "row": 1,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "{enum: [answer, tool_call, refusal, error]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "pick",
+      "kind": "mux",
+      "role": "atom",
+      "latency": 0,
+      "layer": 5,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "sel",
+          "type": "{enum: [harness_node, llm_node]}"
+        },
+        {
+          "name": "harness_node",
+          "type": "bool"
+        },
+        {
+          "name": "llm_node",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "last",
+      "kind": "register",
+      "role": "atom",
+      "latency": 1,
+      "layer": 6,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "d",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "q",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": "client",
+      "to": "fields.client"
+    },
+    {
+      "from": "account",
+      "to": "fields.account"
+    },
+    {
+      "from": "fields.z",
+      "to": "route_of.a"
+    },
+    {
+      "from": "fields.z",
+      "to": "node_of.a"
+    },
+    {
+      "from": "account",
+      "to": "llm_account.a"
+    },
+    {
+      "from": "route_of.z",
+      "to": "harness.route"
+    },
+    {
+      "from": "account",
+      "to": "harness.account"
+    },
+    {
+      "from": "llm_account.z",
+      "to": "llm.account"
+    },
+    {
+      "from": "harness.outcome",
+      "to": "harness_ok.a"
+    },
+    {
+      "from": "llm.outcome",
+      "to": "llm_ok.a"
+    },
+    {
+      "from": "node_of.z",
+      "to": "pick.sel"
+    },
+    {
+      "from": "harness_ok.z",
+      "to": "pick.harness_node"
+    },
+    {
+      "from": "llm_ok.z",
+      "to": "pick.llm_node"
+    },
+    {
+      "from": "pick.z",
+      "to": "last.d"
+    },
+    {
+      "from": "route_of.z",
+      "to": "route"
+    },
+    {
+      "from": "node_of.z",
+      "to": "node"
+    },
+    {
+      "from": "pick.z",
+      "to": "served"
+    }
+  ],
+  "stateful": [
+    {
+      "path": "last",
+      "kind": "register",
+      "type": "bool"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "subscription-passes-through",
+      "summary": "A harness on a subscription goes pass-through to the harness node; the model node made no call.",
+      "ticks": [
+        {
+          "values": {
+            "account": "subscription",
+            "client": "harness",
+            "fields.account": "subscription",
+            "fields.client": "harness",
+            "fields.z": "{client: harness, account: subscription}",
+            "harness.account": "subscription",
+            "harness.outcome": "completed",
+            "harness.route": "pass_through",
+            "harness_ok.a": "completed",
+            "harness_ok.z": "true",
+            "last.d": "true",
+            "last.q": "absent",
+            "llm.account": "absent",
+            "llm.outcome": "absent",
+            "llm_account.a": "subscription",
+            "llm_account.z": "absent",
+            "llm_ok.a": "absent",
+            "llm_ok.z": "absent",
+            "node": "harness_node",
+            "node_of.a": "{client: harness, account: subscription}",
+            "node_of.z": "harness_node",
+            "pick.harness_node": "true",
+            "pick.llm_node": "absent",
+            "pick.sel": "harness_node",
+            "pick.z": "true",
+            "route": "pass_through",
+            "route_of.a": "{client: harness, account: subscription}",
+            "route_of.z": "pass_through",
+            "served": "true"
+          },
+          "answers": {
+            "harness": "completed",
+            "llm": "absent"
+          },
+          "state": {
+            "last": "absent"
+          },
+          "next": {
+            "last": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "harness-on-an-api-key-translates",
+      "summary": "A harness on an API key takes the ordinary route to the harness node; a run that ends on its budget is not served.",
+      "ticks": [
+        {
+          "values": {
+            "account": "api_key",
+            "client": "harness",
+            "fields.account": "api_key",
+            "fields.client": "harness",
+            "fields.z": "{client: harness, account: api_key}",
+            "harness.account": "api_key",
+            "harness.outcome": "budget",
+            "harness.route": "translate",
+            "harness_ok.a": "budget",
+            "harness_ok.z": "false",
+            "last.d": "false",
+            "last.q": "absent",
+            "llm.account": "api_key",
+            "llm.outcome": "absent",
+            "llm_account.a": "api_key",
+            "llm_account.z": "api_key",
+            "llm_ok.a": "absent",
+            "llm_ok.z": "absent",
+            "node": "harness_node",
+            "node_of.a": "{client: harness, account: api_key}",
+            "node_of.z": "harness_node",
+            "pick.harness_node": "false",
+            "pick.llm_node": "absent",
+            "pick.sel": "harness_node",
+            "pick.z": "false",
+            "route": "translate",
+            "route_of.a": "{client: harness, account: api_key}",
+            "route_of.z": "translate",
+            "served": "false"
+          },
+          "answers": {
+            "harness": "budget",
+            "llm": "absent"
+          },
+          "state": {
+            "last": "absent"
+          },
+          "next": {
+            "last": "false"
+          }
+        }
+      ]
+    },
+    {
+      "name": "direct-calls-translate-to-the-model-node",
+      "summary": "A direct caller on an API key, then on none, takes the ordinary route to the model node; a tool call is served, a refusal is not.",
+      "ticks": [
+        {
+          "values": {
+            "account": "api_key",
+            "client": "direct",
+            "fields.account": "api_key",
+            "fields.client": "direct",
+            "fields.z": "{client: direct, account: api_key}",
+            "harness.account": "api_key",
+            "harness.outcome": "absent",
+            "harness.route": "translate",
+            "harness_ok.a": "absent",
+            "harness_ok.z": "absent",
+            "last.d": "true",
+            "last.q": "absent",
+            "llm.account": "api_key",
+            "llm.outcome": "tool_call",
+            "llm_account.a": "api_key",
+            "llm_account.z": "api_key",
+            "llm_ok.a": "tool_call",
+            "llm_ok.z": "true",
+            "node": "llm_node",
+            "node_of.a": "{client: direct, account: api_key}",
+            "node_of.z": "llm_node",
+            "pick.harness_node": "absent",
+            "pick.llm_node": "true",
+            "pick.sel": "llm_node",
+            "pick.z": "true",
+            "route": "translate",
+            "route_of.a": "{client: direct, account: api_key}",
+            "route_of.z": "translate",
+            "served": "true"
+          },
+          "answers": {
+            "harness": "absent",
+            "llm": "tool_call"
+          },
+          "state": {
+            "last": "absent"
+          },
+          "next": {
+            "last": "true"
+          }
+        },
+        {
+          "values": {
+            "account": "keyless",
+            "client": "direct",
+            "fields.account": "keyless",
+            "fields.client": "direct",
+            "fields.z": "{client: direct, account: keyless}",
+            "harness.account": "keyless",
+            "harness.outcome": "absent",
+            "harness.route": "translate",
+            "harness_ok.a": "absent",
+            "harness_ok.z": "absent",
+            "last.d": "false",
+            "last.q": "true",
+            "llm.account": "keyless",
+            "llm.outcome": "refusal",
+            "llm_account.a": "keyless",
+            "llm_account.z": "keyless",
+            "llm_ok.a": "refusal",
+            "llm_ok.z": "false",
+            "node": "llm_node",
+            "node_of.a": "{client: direct, account: keyless}",
+            "node_of.z": "llm_node",
+            "pick.harness_node": "absent",
+            "pick.llm_node": "false",
+            "pick.sel": "llm_node",
+            "pick.z": "false",
+            "route": "translate",
+            "route_of.a": "{client: direct, account: keyless}",
+            "route_of.z": "translate",
+            "served": "false"
+          },
+          "answers": {
+            "harness": "absent",
+            "llm": "refusal"
+          },
+          "state": {
+            "last": "true"
+          },
+          "next": {
+            "last": "false"
+          }
+        }
+      ]
+    },
+    {
+      "name": "direct-subscription-has-no-route",
+      "summary": "A subscription from a direct caller has no route and no node; nothing is served and nothing is kept.",
+      "ticks": [
+        {
+          "values": {
+            "account": "subscription",
+            "client": "direct",
+            "fields.account": "subscription",
+            "fields.client": "direct",
+            "fields.z": "{client: direct, account: subscription}",
+            "harness.account": "subscription",
+            "harness.outcome": "absent",
+            "harness.route": "absent",
+            "harness_ok.a": "absent",
+            "harness_ok.z": "absent",
+            "last.d": "absent",
+            "last.q": "absent",
+            "llm.account": "absent",
+            "llm.outcome": "absent",
+            "llm_account.a": "subscription",
+            "llm_account.z": "absent",
+            "llm_ok.a": "absent",
+            "llm_ok.z": "absent",
+            "node": "absent",
+            "node_of.a": "{client: direct, account: subscription}",
+            "node_of.z": "absent",
+            "pick.harness_node": "absent",
+            "pick.llm_node": "absent",
+            "pick.sel": "absent",
+            "pick.z": "absent",
+            "route": "absent",
+            "route_of.a": "{client: direct, account: subscription}",
+            "route_of.z": "absent",
+            "served": "absent"
+          },
+          "answers": {
+            "harness": "absent",
+            "llm": "absent"
+          },
+          "state": {
+            "last": "absent"
+          },
+          "next": {
+            "last": "absent"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the-unselected-node-does-not-count",
+      "summary": "The answer of the node the route did not select changes nothing; `llm` answers `error` and the harness run is served.",
+      "ticks": [
+        {
+          "values": {
+            "account": "subscription",
+            "client": "harness",
+            "fields.account": "subscription",
+            "fields.client": "harness",
+            "fields.z": "{client: harness, account: subscription}",
+            "harness.account": "subscription",
+            "harness.outcome": "completed",
+            "harness.route": "pass_through",
+            "harness_ok.a": "completed",
+            "harness_ok.z": "true",
+            "last.d": "true",
+            "last.q": "absent",
+            "llm.account": "absent",
+            "llm.outcome": "error",
+            "llm_account.a": "subscription",
+            "llm_account.z": "absent",
+            "llm_ok.a": "error",
+            "llm_ok.z": "false",
+            "node": "harness_node",
+            "node_of.a": "{client: harness, account: subscription}",
+            "node_of.z": "harness_node",
+            "pick.harness_node": "true",
+            "pick.llm_node": "false",
+            "pick.sel": "harness_node",
+            "pick.z": "true",
+            "route": "pass_through",
+            "route_of.a": "{client: harness, account: subscription}",
+            "route_of.z": "pass_through",
+            "served": "true"
+          },
+          "answers": {
+            "harness": "completed",
+            "llm": "error"
+          },
+          "state": {
+            "last": "absent"
+          },
+          "next": {
+            "last": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

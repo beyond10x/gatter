@@ -1,0 +1,29 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter search --genetic",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter search spec/examples/kpi.yaml --genetic --threads 4",
+      "output": "seed: 7\nevaluated: 12\nstillborn: 6\nfront:\n- delta: []\n  kpis:\n    cost: 5\n    depth: 2.25\n    rate: 0.7998046875\n    alerts: 1\n- delta:\n  - point: deep_kind\n    value: loose\n  kpis:\n    cost: 5.25\n    depth: 2.5\n    rate: 0.83203125\n    alerts: 2",
+      "exitCode": 0
+    },
+    {
+      "comment": "the same front on one thread",
+      "command": "gatter search spec/examples/kpi.yaml --genetic --threads 1",
+      "output": "seed: 7\nevaluated: 12\nstillborn: 6\nfront:\n- delta: []\n  kpis:\n    cost: 5\n    depth: 2.25\n    rate: 0.7998046875\n    alerts: 1\n- delta:\n  - point: deep_kind\n    value: loose\n  kpis:\n    cost: 5.25\n    depth: 2.5\n    rate: 0.83203125\n    alerts: 2",
+      "exitCode": 0
+    }
+  ]
+}

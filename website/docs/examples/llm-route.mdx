@@ -1,0 +1,51 @@
+---
+title: llm-route
+description: The first consumer circuit, a route choice over two oracles, enumerated by exploration.
+---
+
+import CircuitPlayer from '@site/src/components/CircuitPlayer';
+import ExploreGraph from '@site/src/components/ExploreGraph';
+import ExampleSource from '@site/src/components/ExampleSource';
+import circuit from '@site/data/examples/llm-route/circuit.json';
+import explore from '@site/data/examples/llm-route/explore.json';
+import session from '@site/data/examples/llm-route/session.json';
+import source from '@site/data/examples/llm-route/source.json';
+
+# llm-route
+
+`spec/examples/llm-route.yaml`: the route choice of a request, the first consumer circuit. In
+come who calls (`client`, a harness or a direct caller) and the kind of credential they hold
+(`account`); out go a route (`pass_through` or `translate`) and the kind of node that serves the
+call, with the two opaque kinds of `spec/atoms/` as the nodes.
+
+- A subscription is forwarded unchanged, so it goes only through a harness, on `pass_through`.
+- Every other account is served on `translate`, by a harness or by a direct model call.
+- A direct caller with a subscription has no route: `route`, `node` and `served` are absent.
+- The `llm_node` takes no subscription: `llm_account` narrows the credential and gives absent for
+  `subscription`. Wiring `account` straight in is refused, in
+  `spec/refusals/llm-node-subscription.yaml`.
+
+The nodes are [oracles](../concepts.md#oracles). At each tick the host reports how the harness
+run closed and how the model call ended; a scenario states both under `oracle`. `served` is true
+when the selected node's outcome is a good one: `completed` for the harness, `answer` or
+`tool_call` for the model call. `last` keeps it for one tick.
+
+## The circuit, tick by tick
+
+<CircuitPlayer data={circuit} src="data/examples/llm-route/circuit.json" />
+
+## The exploration
+
+Exploration enumerates every outcome of both oracles at every tick: 120 combinations of the
+inputs and the answers per tick. With the bound 3 the walk is complete and reaches the 3 values
+of `last`. No subscription reaches the model node, a subscription never takes `translate`, and
+the route and the node are chosen together. `routed_request_is_served` fails at the first tick:
+the host may report a harness run that ends on its budget.
+
+<ExploreGraph data={explore} src="data/examples/llm-route/explore.json" />
+
+## The commands
+
+<Terminal animate session={session} />
+
+<ExampleSource data={source} />

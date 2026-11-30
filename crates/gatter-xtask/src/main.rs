@@ -10,7 +10,7 @@ const USAGE: &str = "\
 usage: gatter-xtask <command>
 
   classify-paths                 read changed paths, one per line on stdin; print
-                                 `planning-only` or `code`
+                                 `planning-only`, `docs-site` or `code`
   test [--deadline <secs>] [--profile <name>] [-- <nextest args>]
                                  the test step: cargo fetch --locked, then cargo nextest
                                  run --workspace under a deadline of 120 s (lower only),

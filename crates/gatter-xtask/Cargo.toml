@@ -1,10 +1,12 @@
 [package]
 name = "gatter-xtask"
-version = "0.0.0"
+version.workspace = true
 description = "Repository tasks of gatter: the test step, the path classifier of CI, the budget proof"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+repository.workspace = true
+license.workspace = true
 autotests = false
 
 [lib]

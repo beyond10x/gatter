@@ -1,0 +1,33 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter / spec/examples/confirm.yaml",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter check spec/examples/confirm.yaml",
+      "output": "obligations: []",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter run spec/examples/confirm.yaml",
+      "output": "scenarios:\n- ack-without-request-stays-idle\n- request-then-ack-fires\n- dropped-request-disarms",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter explore spec/examples/confirm.yaml",
+      "output": "complete: true\nreachable: 5\nstates:\n- held: false\n  ctl: idle\n- held: true\n  ctl: armed\n- held: false\n  ctl: fired\n- held: true\n  ctl: fired\n- held: true\n  ctl: idle\nproperties:\n- name: fire_needs_ack\n  verdict: holds\n- name: fire_needs_req\n  verdict: fails\n  trace:\n  - req: true\n    ack: false\n  - req: false\n    ack: true",
+      "exitCode": 0
+    }
+  ]
+}

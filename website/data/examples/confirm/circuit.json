@@ -1,0 +1,376 @@
+{
+  "format": "gatter-docs-circuit/1",
+  "source": "spec/examples/confirm.yaml",
+  "composite": "confirm",
+  "summary": "Fire once a request is acknowledged on a later tick; disarm when the request drops first.",
+  "layers": 5,
+  "inputs": [
+    {
+      "name": "req",
+      "type": "bool"
+    },
+    {
+      "name": "ack",
+      "type": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mode",
+      "type": "{enum: [idle, armed, fired]}"
+    },
+    {
+      "name": "fire",
+      "type": "bool"
+    }
+  ],
+  "instances": [
+    {
+      "name": "held",
+      "kind": "register",
+      "role": "atom",
+      "latency": 1,
+      "layer": 1,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "d",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "q",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "both",
+      "kind": "and",
+      "role": "atom",
+      "latency": 0,
+      "layer": 2,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "bool"
+        },
+        {
+          "name": "b",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "no_req",
+      "kind": "not",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 1,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "ctl",
+      "kind": "fsm",
+      "role": "atom",
+      "latency": 0,
+      "layer": 3,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "go",
+          "type": "bool"
+        },
+        {
+          "name": "quiet",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mode",
+          "type": "{enum: [idle, armed, fired]}"
+        },
+        {
+          "name": "fire",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": "req",
+      "to": "held.d"
+    },
+    {
+      "from": "held.q",
+      "to": "both.a"
+    },
+    {
+      "from": "ack",
+      "to": "both.b"
+    },
+    {
+      "from": "req",
+      "to": "no_req.a"
+    },
+    {
+      "from": "both.z",
+      "to": "ctl.go"
+    },
+    {
+      "from": "no_req.z",
+      "to": "ctl.quiet"
+    },
+    {
+      "from": "ctl.mode",
+      "to": "mode"
+    },
+    {
+      "from": "ctl.fire",
+      "to": "fire"
+    }
+  ],
+  "stateful": [
+    {
+      "path": "held",
+      "kind": "register",
+      "type": "bool"
+    },
+    {
+      "path": "ctl",
+      "kind": "fsm",
+      "type": "{enum: [idle, armed, fired]}"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "ack-without-request-stays-idle",
+      "summary": "An ack with no request before it does nothing.",
+      "ticks": [
+        {
+          "values": {
+            "ack": "false",
+            "both.a": "false",
+            "both.b": "false",
+            "both.z": "false",
+            "ctl.fire": "false",
+            "ctl.go": "false",
+            "ctl.mode": "idle",
+            "ctl.quiet": "true",
+            "fire": "false",
+            "held.d": "false",
+            "held.q": "false",
+            "mode": "idle",
+            "no_req.a": "false",
+            "no_req.z": "true",
+            "req": "false"
+          },
+          "state": {
+            "ctl": "idle",
+            "held": "false"
+          },
+          "next": {
+            "ctl": "idle",
+            "held": "false"
+          }
+        },
+        {
+          "values": {
+            "ack": "true",
+            "both.a": "false",
+            "both.b": "true",
+            "both.z": "false",
+            "ctl.fire": "false",
+            "ctl.go": "false",
+            "ctl.mode": "idle",
+            "ctl.quiet": "true",
+            "fire": "false",
+            "held.d": "false",
+            "held.q": "false",
+            "mode": "idle",
+            "no_req.a": "false",
+            "no_req.z": "true",
+            "req": "false"
+          },
+          "state": {
+            "ctl": "idle",
+            "held": "false"
+          },
+          "next": {
+            "ctl": "idle",
+            "held": "false"
+          }
+        }
+      ]
+    },
+    {
+      "name": "request-then-ack-fires",
+      "summary": "A request, then an ack on the next tick with the request dropped, fires once.",
+      "ticks": [
+        {
+          "values": {
+            "ack": "false",
+            "both.a": "false",
+            "both.b": "false",
+            "both.z": "false",
+            "ctl.fire": "false",
+            "ctl.go": "false",
+            "ctl.mode": "armed",
+            "ctl.quiet": "false",
+            "fire": "false",
+            "held.d": "true",
+            "held.q": "false",
+            "mode": "armed",
+            "no_req.a": "true",
+            "no_req.z": "false",
+            "req": "true"
+          },
+          "state": {
+            "ctl": "idle",
+            "held": "false"
+          },
+          "next": {
+            "ctl": "armed",
+            "held": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "true",
+            "both.a": "true",
+            "both.b": "true",
+            "both.z": "true",
+            "ctl.fire": "true",
+            "ctl.go": "true",
+            "ctl.mode": "fired",
+            "ctl.quiet": "true",
+            "fire": "true",
+            "held.d": "false",
+            "held.q": "true",
+            "mode": "fired",
+            "no_req.a": "false",
+            "no_req.z": "true",
+            "req": "false"
+          },
+          "state": {
+            "ctl": "armed",
+            "held": "true"
+          },
+          "next": {
+            "ctl": "fired",
+            "held": "false"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "both.a": "false",
+            "both.b": "false",
+            "both.z": "false",
+            "ctl.fire": "false",
+            "ctl.go": "false",
+            "ctl.mode": "idle",
+            "ctl.quiet": "true",
+            "fire": "false",
+            "held.d": "false",
+            "held.q": "false",
+            "mode": "idle",
+            "no_req.a": "false",
+            "no_req.z": "true",
+            "req": "false"
+          },
+          "state": {
+            "ctl": "fired",
+            "held": "false"
+          },
+          "next": {
+            "ctl": "idle",
+            "held": "false"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dropped-request-disarms",
+      "summary": "A request dropped before any ack disarms.",
+      "ticks": [
+        {
+          "values": {
+            "ack": "false",
+            "both.a": "false",
+            "both.b": "false",
+            "both.z": "false",
+            "ctl.fire": "false",
+            "ctl.go": "false",
+            "ctl.mode": "armed",
+            "ctl.quiet": "false",
+            "fire": "false",
+            "held.d": "true",
+            "held.q": "false",
+            "mode": "armed",
+            "no_req.a": "true",
+            "no_req.z": "false",
+            "req": "true"
+          },
+          "state": {
+            "ctl": "idle",
+            "held": "false"
+          },
+          "next": {
+            "ctl": "armed",
+            "held": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "both.a": "true",
+            "both.b": "false",
+            "both.z": "false",
+            "ctl.fire": "false",
+            "ctl.go": "false",
+            "ctl.mode": "idle",
+            "ctl.quiet": "true",
+            "fire": "false",
+            "held.d": "false",
+            "held.q": "true",
+            "mode": "idle",
+            "no_req.a": "false",
+            "no_req.z": "true",
+            "req": "false"
+          },
+          "state": {
+            "ctl": "armed",
+            "held": "true"
+          },
+          "next": {
+            "ctl": "idle",
+            "held": "false"
+          }
+        }
+      ]
+    }
+  ]
+}
