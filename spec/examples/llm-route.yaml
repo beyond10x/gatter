@@ -1,0 +1,225 @@
+# The route choice of design § 6.6, the first consumer circuit: request fields in (who calls, and
+# the credential kind they hold), a route enum (`pass_through` or `translate`) and the kind of
+# node that serves the call out, with the two opaque kinds of spec/atoms/ as the nodes. The
+# route follows the account: a subscription is forwarded unchanged, so it goes only through a
+# harness; every other account is served on an ordinary route (`translate`). A direct caller with
+# a subscription has no route: `route`, `node` and `served` are absent.
+#
+# The `llm_node` takes no subscription (rule `account`): `llm_account` narrows the credential, its
+# row for `subscription` giving absent, so no subscription value reaches `llm.account`. Wiring
+# `account` straight in is refused: spec/refusals/llm-node-subscription.yaml.
+#
+# The nodes are oracles (rule `oracle`). Each tick the host reports how the harness run closed
+# (`harness`) and how the model call ended (`llm`); a scenario states both under `oracle`, `absent`
+# for the node that made no call, and exploration enumerates every outcome of both at every tick.
+# `served` is true when the selected node's outcome is a good one: `completed` for the harness,
+# `answer` or `tool_call` for the model call. `last` keeps it for one tick, initially absent.
+#
+# Every expected value below was worked out by hand from spec/atoms/ and spec/meta/semantics.yaml.
+# With c = client, a = account, h and l the answers of `harness` and `llm`:
+#   route, node: (harness, api_key) and (harness, keyless): translate, harness_node
+#                (harness, subscription): pass_through, harness_node
+#                (direct, api_key) and (direct, keyless): translate, llm_node
+#                (direct, subscription): absent, absent
+#   harness_ok = (h = completed); llm_ok = (l = answer or l = tool_call); both absent when the
+#   node's answer is absent (`map` is strict)
+#   served = harness_ok when node = harness_node, llm_ok when node = llm_node, else absent
+#   next last = served
+format: gatter/1
+composite:
+  name: llm-route
+  summary: Choose the route and the node kind for a call from who calls and the credential kind they hold, and report whether the call was served.
+  inputs:
+    - {name: client, type: {enum: [harness, direct]}}
+    - {name: account, type: {enum: [api_key, keyless, subscription]}}
+  outputs:
+    - {name: route, type: {enum: [pass_through, translate]}}
+    - {name: node, type: {enum: [harness_node, llm_node]}}
+    - {name: served, type: bool}
+  instances:
+    - name: fields
+      kind: pack
+      params:
+        t:
+          record:
+            - {name: client, type: {enum: [harness, direct]}}
+            - {name: account, type: {enum: [api_key, keyless, subscription]}}
+    - name: route_of
+      kind: map
+      params:
+        from:
+          record:
+            - {name: client, type: {enum: [harness, direct]}}
+            - {name: account, type: {enum: [api_key, keyless, subscription]}}
+        to: {enum: [pass_through, translate]}
+        table:
+          - {in: {client: harness, account: api_key}, out: translate}
+          - {in: {client: harness, account: keyless}, out: translate}
+          - {in: {client: harness, account: subscription}, out: pass_through}
+          - {in: {client: direct, account: api_key}, out: translate}
+          - {in: {client: direct, account: keyless}, out: translate}
+          - {in: {client: direct, account: subscription}, out: absent}
+    - name: node_of
+      kind: map
+      params:
+        from:
+          record:
+            - {name: client, type: {enum: [harness, direct]}}
+            - {name: account, type: {enum: [api_key, keyless, subscription]}}
+        to: {enum: [harness_node, llm_node]}
+        table:
+          - {in: {client: harness, account: api_key}, out: harness_node}
+          - {in: {client: harness, account: keyless}, out: harness_node}
+          - {in: {client: harness, account: subscription}, out: harness_node}
+          - {in: {client: direct, account: api_key}, out: llm_node}
+          - {in: {client: direct, account: keyless}, out: llm_node}
+          - {in: {client: direct, account: subscription}, out: absent}
+    - name: llm_account
+      kind: map
+      params:
+        from: {enum: [api_key, keyless, subscription]}
+        to: {enum: [api_key, keyless]}
+        table:
+          - {in: api_key, out: api_key}
+          - {in: keyless, out: keyless}
+          - {in: subscription, out: absent}
+    - {name: harness, kind: harness_node}
+    - {name: llm, kind: llm_node}
+    - name: harness_ok
+      kind: map
+      params:
+        from: {enum: [completed, budget, killed, error, steer-halt]}
+        to: bool
+        table:
+          - {in: completed, out: true}
+          - {in: budget, out: false}
+          - {in: killed, out: false}
+          - {in: error, out: false}
+          - {in: steer-halt, out: false}
+    - name: llm_ok
+      kind: map
+      params:
+        from: {enum: [answer, tool_call, refusal, error]}
+        to: bool
+        table:
+          - {in: answer, out: true}
+          - {in: tool_call, out: true}
+          - {in: refusal, out: false}
+          - {in: error, out: false}
+    - name: pick
+      kind: mux
+      params:
+        cases: {enum: [harness_node, llm_node]}
+        t: bool
+    - name: last
+      kind: register
+      params: {t: bool, init: absent}
+  connections:
+    - {from: client, to: fields.client}
+    - {from: account, to: fields.account}
+    - {from: fields.z, to: route_of.a}
+    - {from: fields.z, to: node_of.a}
+    - {from: account, to: llm_account.a}
+    - {from: route_of.z, to: harness.route}
+    - {from: account, to: harness.account}
+    - {from: llm_account.z, to: llm.account}
+    - {from: harness.outcome, to: harness_ok.a}
+    - {from: llm.outcome, to: llm_ok.a}
+    - {from: node_of.z, to: pick.sel}
+    - {from: harness_ok.z, to: pick.harness_node}
+    - {from: llm_ok.z, to: pick.llm_node}
+    - {from: pick.z, to: last.d}
+    - {from: route_of.z, to: route}
+    - {from: node_of.z, to: node}
+    - {from: pick.z, to: served}
+  scenarios:
+    - name: subscription-passes-through
+      summary: A harness on a subscription goes pass-through to the harness node; the model node made no call.
+      ticks:
+        - in: {client: harness, account: subscription}
+          oracle: {harness: completed, llm: absent}
+          out: {route: pass_through, node: harness_node, served: true}
+          next: {last: true}
+    - name: harness-on-an-api-key-translates
+      summary: A harness on an API key takes the ordinary route to the harness node; a run that ends on its budget is not served.
+      ticks:
+        - in: {client: harness, account: api_key}
+          oracle: {harness: budget, llm: absent}
+          out: {route: translate, node: harness_node, served: false}
+          next: {last: false}
+    - name: direct-calls-translate-to-the-model-node
+      summary: A direct caller on an API key, then on none, takes the ordinary route to the model node; a tool call is served, a refusal is not.
+      ticks:
+        - in: {client: direct, account: api_key}
+          oracle: {harness: absent, llm: tool_call}
+          out: {route: translate, node: llm_node, served: true}
+          next: {last: true}
+        - in: {client: direct, account: keyless}
+          oracle: {harness: absent, llm: refusal}
+          out: {route: translate, node: llm_node, served: false}
+          next: {last: false}
+    - name: direct-subscription-has-no-route
+      summary: A subscription from a direct caller has no route and no node; nothing is served and nothing is kept.
+      ticks:
+        - in: {client: direct, account: subscription}
+          oracle: {harness: absent, llm: absent}
+          out: {route: absent, node: absent, served: absent}
+          next: {last: absent}
+    - name: the-unselected-node-does-not-count
+      summary: The answer of the node the route did not select changes nothing; `llm` answers `error` and the harness run is served.
+      ticks:
+        - in: {client: harness, account: subscription}
+          oracle: {harness: completed, llm: error}
+          out: {route: pass_through, node: harness_node, served: true}
+          next: {last: true}
+  properties:
+    - name: no_subscription_on_llm_node
+      summary: A subscription account is never served by the model node.
+      invariant: {not: {all: [{eq: [account, subscription]}, {eq: [node, llm_node]}]}}
+    - name: route_and_node_agree
+      summary: The route and the node are both chosen or both absent.
+      invariant:
+        any:
+          - {all: [{eq: [route, absent]}, {eq: [node, absent]}]}
+          - {all: [{ne: [route, absent]}, {ne: [node, absent]}]}
+    - name: routed_request_is_served
+      summary: A request that has a route is served; false, the host may report a harness run that ends on its budget.
+      invariant: {any: [{eq: [route, absent]}, {eq: [served, true]}]}
+
+check:
+  expect:
+    obligations: []
+
+# Combinations of one tick: client 2 x account 3 inputs, then the answers of `harness` (5
+# outcomes) and `llm` (4): 2 x 3 x 5 x 4 = 120, far under explore_input_limit.
+# `last` is the only state, and the next `last` is `served` whatever the state: level 0 is
+# {last absent}; its ticks reach {last true} (a completed harness run) and {last false} (a budget
+# run) at level 1, and `absent` is not new (a direct subscription). Ticks from those two states
+# reach nothing new, so level 2 is empty, level 3 is too, and the exploration is complete at bound 3.
+# Both oracles are enumerated, so {last false} is reached by a harness run the host may report;
+# no input alone reaches it.
+# no_subscription_on_llm_node and route_and_node_agree hold: the model node is selected only for a
+# direct caller on an API key or none, and the route and the node are absent together, only for
+# (direct, subscription). routed_request_is_served fails at level 0, at the first combination in
+# order that serves nothing: inputs harness, api_key, then the harness answers in declared order;
+# `completed` serves under every answer of `llm` (four combinations that pass), and `budget` with
+# the first model answer, `answer`, does not: route translate, served false.
+explore:
+  bound: 3
+  expect:
+    complete: true
+    combinations: 120
+    reachable: 3
+    states:
+      - {last: absent}
+      - {last: true}
+      - {last: false}
+    properties:
+      - name: no_subscription_on_llm_node
+        verdict: holds
+      - name: route_and_node_agree
+        verdict: holds
+      - name: routed_request_is_served
+        verdict: fails
+        trace:
+          - {client: harness, account: api_key, harness.oracle: budget, llm.oracle: answer}

@@ -1,0 +1,39 @@
+# The oracles multiply the input combinations of a tick (rule `explore`). Two inputs give
+# 2 x 3 = 6 combinations, well under explore_input_limit = 4096 (spec/meta/constants.yaml); then
+# each of five `harness_node` instances answers one of five outcomes. Multiplied in order, the
+# running product is 30 after h1, 150 after h2, 750 after h3, 3750 after h4 (admitted) and 18750
+# after h5, the answer the detail names: `fleet/h5.oracle`. `check` admits the circuit; exploration
+# is refused before any tick is taken.
+format: gatter/1
+composite:
+  name: fleet
+  summary: Five harness runs fed by one route and one account.
+  inputs:
+    - {name: route, type: {enum: [pass_through, translate]}}
+    - {name: account, type: {enum: [api_key, keyless, subscription]}}
+  outputs:
+    - {name: outcome, type: {enum: [completed, budget, killed, error, steer-halt]}}
+  instances:
+    - {name: h1, kind: harness_node}
+    - {name: h2, kind: harness_node}
+    - {name: h3, kind: harness_node}
+    - {name: h4, kind: harness_node}
+    - {name: h5, kind: harness_node}
+  connections:
+    - {from: route, to: h1.route}
+    - {from: account, to: h1.account}
+    - {from: route, to: h2.route}
+    - {from: account, to: h2.account}
+    - {from: route, to: h3.route}
+    - {from: account, to: h3.account}
+    - {from: route, to: h4.route}
+    - {from: account, to: h4.account}
+    - {from: route, to: h5.route}
+    - {from: account, to: h5.account}
+    - {from: h5.outcome, to: outcome}
+explore:
+  bound: 2
+refuse:
+  command: explore
+  word: ExplorationTooLarge
+  at: fleet

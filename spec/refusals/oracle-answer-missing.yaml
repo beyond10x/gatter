@@ -1,0 +1,27 @@
+# The tick states no answer for `llm`, an instance of an opaque kind. An answer is never
+# defaulted (rule `oracle`): the binding of the scenarios refuses the document, as it refuses a
+# tick that omits an input's value, so `run` runs no scenario. A host that made no call writes
+# `llm: absent`. `check` gives the refusal, at the tick's `oracle`.
+format: gatter/1
+composite:
+  name: ask
+  summary: One model call on an API key, a scenario that forgot the answer.
+  inputs:
+    - {name: account, type: {enum: [api_key, keyless]}}
+  outputs:
+    - {name: outcome, type: {enum: [answer, tool_call, refusal, error]}}
+  instances:
+    - {name: llm, kind: llm_node}
+  connections:
+    - {from: account, to: llm.account}
+    - {from: llm.outcome, to: outcome}
+  scenarios:
+    - name: forgot-the-answer
+      ticks:
+        - in: {account: api_key}
+          oracle: {}
+          out: {outcome: answer}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.scenarios[0].ticks[0].oracle

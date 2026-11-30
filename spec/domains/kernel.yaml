@@ -203,6 +203,18 @@ types:
       summary: What an atom does with `absent` (design § 3.1 rule T2); `strict` makes every output absent when an input is, `value` treats absent as one more value.
     variants: [strict, value]
 
+  - name: gatter.kernel.Outcome
+    kind: struct
+    naming:
+      summary: "One outcome of an opaque kind's oracle (design § 4): a name, the answer a scenario or an exploration gives, and the present value of every output of the kind when the host reports it (`spec/meta/documents.yaml`, shape `outcome`)."
+    fields:
+      - name: name
+        type: gatter.kernel.Name
+        summary: Unique in the kind and never `absent`.
+      - name: out
+        type: Map<gatter.kernel.Name, gatter.kernel.ValueText>
+        summary: The value of every output, each a present value of its port's type.
+
   - name: gatter.kernel.ParameterSort
     kind: enum
     naming:
@@ -265,6 +277,9 @@ entities:
         type: List<gatter.kernel.Parameter>
       - name: absent
         type: gatter.kernel.AbsentPolicy
+      - name: outcomes
+        type: List<gatter.kernel.Outcome>
+        summary: "The declared outcome set of an opaque kind, in the order exploration enumerates it (design § 3.7, § 4; rule `opaque`, `spec/meta/semantics.yaml`); empty for every other kind. A kind with outcomes is opaque: it has no evaluation rule, its outputs at a tick come from an answer, and it has no parameters, latency 0 and no state."
     relations:
       - name: ports
         kind: owns
@@ -434,6 +449,9 @@ entities:
       - name: out
         type: Map<gatter.kernel.Name, gatter.kernel.ValueText>
         summary: The expected value of every output at this tick.
+      - name: oracle
+        type: Optional<Json>
+        summary: "The answers of the opaque instances at this tick (design § 4, rule `oracle`): in a kind declaration one value, an outcome name or `absent`; in a composite a map from each opaque instance, at any depth, named by its path below the composite, to its answer. Absent when there is no opaque instance; an answer is never defaulted."
       - name: next
         type: Optional<Json>
         summary: The expected state after this tick (the next state); one value in a kind declaration, a map in a composite from each atom instance with state, at any depth, named by its path below the composite (`held`, `t/e/last`), to its value.
