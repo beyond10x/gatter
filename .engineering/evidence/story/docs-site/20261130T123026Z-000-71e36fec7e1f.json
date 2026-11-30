@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-30T12:30:26Z",
+  "actor": "human:operator",
+  "artifact": "story:docs-site",
+  "kind": "story",
+  "revision": 5,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "Documentation validation on PR 8 (site build, verify-build: 33 animations over current data) and the publish run after merge: https://beyond10x.github.io/gatter/ returns 200",
+    "reference": "https://github.com/beyond10x/gatter/actions/runs/46419099967"
+  }
+}

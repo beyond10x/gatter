@@ -2,15 +2,16 @@
 format: aep.planning-md/3
 id: story:docs-site
 kind: story
-status: active
+status: implemented
 title: The documentation site with animations recorded from real runs
 relations:
 - decomposes: epic:public-docs-and-binaries
 - depends_on: story:release-binaries
-revision: 5
+revision: 6
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T10:36:01Z", actor: "human:operator", revision: 4}
 - {from: "proposed", to: "active", at: "2026-11-30T10:36:01Z", actor: "human:operator", revision: 5}
+- {from: "active", to: "implemented", at: "2026-11-30T12:30:26Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"test_result":1}}}
 ---
 # The documentation site with animations recorded from real runs
 
