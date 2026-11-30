@@ -5,8 +5,8 @@ use std::fmt;
 use gatter_core::{
     Catalog, Circuit, Command, Composite, CompositeDocument, Edit, ExpectedPropertyFailure,
     ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Name, Refusal, RefusalWord,
-    SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes, Verdict, check_with,
-    run_scenarios,
+    SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes, Verdict, check_sections,
+    check_with, run_scenarios,
 };
 use gatter_explore::{explore, require_input_limit};
 
@@ -66,7 +66,8 @@ pub fn search(
 
 impl Search {
     /// Admits the search of `document`, in this order: the document has a `search`; `check`
-    /// admits the base composite; the points fit it, each in point order (rule `search`);
+    /// admits the base composite, and its `explore` result agrees with it
+    /// ([`gatter_core::check_sections`]); the points fit it, each in point order (rule `search`);
     /// every property `require` names is the composite's, and `explore` gives the bound when
     /// `require` names one; the product of the points' value counts, multiplied in point order,
     /// does not pass [`SEARCH_LIMIT`] (else `SearchTooLarge` at the composite, naming the point
@@ -91,6 +92,7 @@ impl Search {
         let base = &document.composite;
         let catalog = atoms.with_composites(&document.composites);
         let circuit = check_with(&catalog, base)?;
+        check_sections(document, &circuit)?;
         let points = point::resolve(&catalog, base, &circuit, &section.points)?;
         for (index, name) in section.require.iter().enumerate() {
             if !base

@@ -156,3 +156,31 @@ fn a_failing_requirement_names_the_answers_of_its_trace() {
         Some(trace)
     );
 }
+
+/// `search` refuses an `explore` result without `combinations` on a composite with an opaque
+/// instance, as `check`, `run` and `explore` do (`spec/meta/refusals.yaml`,
+/// `MalformedDocument`).
+#[test]
+fn search_refuses_an_explore_result_without_combinations() {
+    let mut document = spec_composite("examples/llm-route.yaml");
+    if let Some(expect) = document
+        .explore
+        .as_mut()
+        .and_then(|explore| explore.expect.as_mut())
+    {
+        expect.combinations = None;
+    }
+    document.search = Some(gatter_core::SearchSection {
+        mode: gatter_core::SearchMode::Exhaustive,
+        require: Vec::new(),
+        points: Vec::new(),
+        expect: None,
+    });
+    match Search::new(&document) {
+        Err(refusal) => assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (RefusalWord::MalformedDocument, "explore.expect")
+        ),
+        Ok(search) => panic!("admitted with product {}", search.product()),
+    }
+}
