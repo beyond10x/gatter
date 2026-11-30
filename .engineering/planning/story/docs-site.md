@@ -2,11 +2,15 @@
 format: aep.planning-md/3
 id: story:docs-site
 kind: story
-status: draft
+status: active
 title: The documentation site with animations recorded from real runs
 relations:
 - decomposes: epic:public-docs-and-binaries
-revision: 1
+- depends_on: story:release-binaries
+revision: 5
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-30T10:36:01Z", actor: "human:operator", revision: 4}
+- {from: "proposed", to: "active", at: "2026-11-30T10:36:01Z", actor: "human:operator", revision: 5}
 ---
 # The documentation site with animations recorded from real runs
 
@@ -29,19 +33,30 @@ revision: 1
   - motion is off under `prefers-reduced-motion`.
 - `crates/gatter-docs`: a Rust generator that runs the kernel crates on the examples and writes
   every data file under `website/data/` (terminal sessions in `b10x-terminal/1`, circuit traces,
-  state graphs, search rows); `gatter-docs generate --check` fails on drift and runs in `task check`.
+  state graphs, search rows, the download section from `release.yml`); `gatter-docs generate
+  --check` fails on drift and runs in `task check`. `gatter-docs verify-build <dir>` checks a built
+  site: the confirm-example page mounts the three animations, each mount names its data file, and
+  that file in the build equals the one under `website/data/`; `pages.yml` runs it after the build.
 - Workflows `pages.yml` ("Documentation validation", job `Build documentation`) and
   `b10x-docs-site.yml` ("Documentation site", route `/gatter/`), copied from the newest sibling.
 - `gatter-xtask classify-paths` learns `website/**`; README links the site URL.
 
 ## Acceptance
 
-`npm --prefix website run build` exits 0 with broken links and anchors refused, and the built site
-shows the three animations from data that `gatter-docs generate --check` reports current.
+The built confirm-example page embeds the circuit, exploration and search animations, each fed by a
+data file that `gatter-docs generate --check` reports current, as `gatter-docs verify-build website/build`
+reports in the docs workflow.
 
 ## Done when
 
+- `npm --prefix website run build` exits 0 with broken links and anchors refused.
 - `task check` runs `gatter-docs generate --check` and exits 0 within the test budget.
+- Changing a target in `release.yml` makes `gatter-docs generate --check` fail (a test shows it).
+- Removing a mount or a data file from a fixture build makes `gatter-docs verify-build` fail (a test
+  shows it).
+- After the owner approves the preview: the repository homepage (the GitHub sidebar link) is set
+  to the site URL by the bot, Pages is enabled for GitHub Actions, and the site is published by a
+  bot merge.
 - Changing an example's expected output makes `gatter-docs generate --check` fail (a test shows it).
 - The built site contains no absolute local path.
 - The owner has seen the site served locally; publishing is a separate order.
