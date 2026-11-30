@@ -2,6 +2,7 @@
 
 mod adversary;
 mod example;
+mod limits;
 mod order;
 mod refusals;
 mod support;

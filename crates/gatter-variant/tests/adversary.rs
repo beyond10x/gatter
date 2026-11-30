@@ -149,14 +149,18 @@ fn a_delta_value_its_point_does_not_list_is_refused() {
 }
 
 /// 13 points of 40 values: the product 40^13 = 671088640000000000000 is past `u64`. The search
-/// is refused before any variant, and the refusal states the product (rule `search`: "It then
-/// states the product of the points' value counts"), not `u64::MAX`.
+/// is refused before any variant, without overflow: the kernel multiplies in point order and
+/// stops once the running product passes the limit (rule `search`, as decided after this case
+/// was written: the detail states "more than 4,096" and the point, 40 * 40 * 40 at `k02`). The
+/// values are `and` and `or` repeated, since a kind value that is not a kind with the ports of
+/// `and` is now refused up front.
 #[test]
 fn a_product_past_u64_is_refused_and_states_the_true_product() {
     let mut document = spec_composite("refusals/search-too-large.yaml");
     document.refuse = None;
-    let mut values: Vec<String> = vec!["and".to_owned()];
-    values.extend((1..40).map(|index| format!("k{index:02}")));
+    let values: Vec<String> = (0..40)
+        .map(|index| if index % 2 == 0 { "and" } else { "or" }.to_owned())
+        .collect();
     if let Some(section) = document.search.as_mut() {
         for point in &mut section.points {
             point.values.clone_from(&values);
@@ -170,8 +174,8 @@ fn a_product_past_u64_is_refused_and_states_the_true_product() {
                 (RefusalWord::SearchTooLarge, "wide", 0)
             );
             assert!(
-                refusal.detail.contains("671088640000000000000"),
-                "the refusal states another product: {}",
+                refusal.detail.contains("more than 4,096") && refusal.detail.contains("`k02`"),
+                "the refusal names neither the limit nor the point it passed at: {}",
                 refusal.detail
             );
         }
@@ -179,13 +183,14 @@ fn a_product_past_u64_is_refused_and_states_the_true_product() {
     }
 }
 
-/// One point of 4,097 values is one over `search_limit`; one of 4,096 is at it.
+/// One point of 4,097 values is one over `search_limit`; one of 4,096 is at it. The values
+/// repeat `and` and `or`, the kinds with the ports of `and`.
 #[test]
 fn a_product_of_4097_is_refused_and_4096_is_not() {
     let base = spec_composite("refusals/search-too-large.yaml");
     let values = |count: usize| -> Vec<String> {
-        std::iter::once("and".to_owned())
-            .chain((1..count).map(|index| format!("k{index:04}")))
+        (0..count)
+            .map(|index| if index % 2 == 0 { "and" } else { "or" }.to_owned())
             .collect()
     };
     let mut over = base.clone();
@@ -220,13 +225,21 @@ fn stillborn(word: RefusalWord, at: &str) -> (Verdict, Option<ExpectedRefusal>) 
     )
 }
 
-/// A kind swap to a kind with other ports, or other parameters, and a source rewired to a port
-/// or an instance that is not there: each variant is stillborn with `check`'s own refusal.
+/// A kind swap to a kind with other ports is refused up front (rule `search`, as decided after
+/// this case was written: "A kind point therefore never makes a row stillborn"), at the first
+/// such value; a source rewired to a port or an instance that is not there is stillborn with
+/// `check`'s own refusal.
 #[test]
 fn kinds_with_other_ports_and_sources_that_are_not_there_are_stillborn() {
     let base = spec_composite("examples/confirm.yaml");
-    let document = with_points(
-        base,
+    let sources = point(
+        "gate_a_source",
+        PointKind::Source,
+        "both.a",
+        &["held.q", "held.x", "nope.q"],
+    );
+    let other_ports = with_points(
+        base.clone(),
         vec![
             point(
                 "gate_kind",
@@ -234,12 +247,26 @@ fn kinds_with_other_ports_and_sources_that_are_not_there_are_stillborn() {
                 "both",
                 &["and", "not", "register"],
             ),
-            point(
-                "gate_a_source",
-                PointKind::Source,
-                "both.a",
-                &["held.q", "held.x", "nope.q"],
-            ),
+            sources.clone(),
+        ],
+    );
+    let counting = Counting::default();
+    match search(&other_ports, &counting) {
+        Err(SearchError::Refused(refusal)) => assert_eq!(
+            (refusal.word, refusal.at.as_str(), counting.evaluated.get()),
+            (
+                RefusalWord::MalformedDocument,
+                "search.points[0].values[1]",
+                0
+            )
+        ),
+        other => panic!("a kind point to `not` was not refused: {other:?}"),
+    }
+    let document = with_points(
+        base,
+        vec![
+            point("gate_kind", PointKind::Kind, "both", &["and", "or"]),
+            sources,
         ],
     );
     let table = search(&document, &Sequential).expect("the search runs");
@@ -248,19 +275,16 @@ fn kinds_with_other_ports_and_sources_that_are_not_there_are_stillborn() {
         .iter()
         .map(|row: &SearchResultRow| (row.verdict, row.refusal.clone()))
         .collect();
-    assert_eq!(table.product, 9);
+    assert_eq!(table.product, 6);
     assert_eq!(
         rows,
         vec![
             (Verdict::Passes, None),
             stillborn(RefusalWord::UnknownPort, "confirm/held.x"),
             stillborn(RefusalWord::UnknownInstance, "confirm/nope"),
-            stillborn(RefusalWord::UnknownPort, "confirm/both.b"),
+            (Verdict::FailsScenarios, None),
             stillborn(RefusalWord::UnknownPort, "confirm/held.x"),
             stillborn(RefusalWord::UnknownInstance, "confirm/nope"),
-            stillborn(RefusalWord::InvalidParameter, "confirm/both"),
-            stillborn(RefusalWord::InvalidParameter, "confirm/both"),
-            stillborn(RefusalWord::InvalidParameter, "confirm/both"),
         ]
     );
 }

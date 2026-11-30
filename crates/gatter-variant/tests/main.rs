@@ -4,4 +4,5 @@ mod adversary;
 mod example;
 mod executor;
 mod refusals;
+mod rules;
 mod support;
