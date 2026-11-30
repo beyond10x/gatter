@@ -2,7 +2,7 @@
 //! with the word and instance path it names; the others are admitted by `check`, since another
 //! command refuses them.
 
-use gatter_core::{Command, ExpectedRefusal, RefusalWord, check};
+use gatter_core::{Command, ExpectedRefusal, RefusalWord, check_document};
 
 use crate::support::spec_composite;
 
@@ -21,7 +21,7 @@ fn refused_by_check(path: &str, word: RefusalWord, at: &str) {
         },
         "spec/{path} names another refusal than this test expects"
     );
-    match check(&document.composite) {
+    match check_document(&document) {
         Ok(_) => panic!("check admits spec/{path}"),
         Err(refusal) => {
             assert_eq!(
@@ -40,7 +40,7 @@ fn admitted_by_check(path: &str, command: Command, word: RefusalWord) {
         .clone()
         .expect("a refusal document names its refusal");
     assert_eq!((expected.command, expected.word), (command, word));
-    if let Err(refusal) = check(&document.composite) {
+    if let Err(refusal) = check_document(&document) {
         panic!("check refuses spec/{path}, which only {command:?} refuses: {refusal}");
     }
 }
@@ -114,5 +114,68 @@ fn refusals_search_too_large() {
         "refusals/search-too-large.yaml",
         Command::Search,
         RefusalWord::SearchTooLarge,
+    );
+}
+
+#[test]
+fn refusals_int_range() {
+    refused_by_check(
+        "refusals/int-range.yaml",
+        RefusalWord::TypeMismatch,
+        "ranges/r.d",
+    );
+}
+
+#[test]
+fn refusals_bits_width() {
+    refused_by_check(
+        "refusals/bits-width.yaml",
+        RefusalWord::TypeMismatch,
+        "widths/r.d",
+    );
+}
+
+#[test]
+fn refusals_list_length() {
+    refused_by_check(
+        "refusals/list-length.yaml",
+        RefusalWord::TypeMismatch,
+        "lists/b.d",
+    );
+}
+
+#[test]
+fn refusals_option_into_plain() {
+    refused_by_check(
+        "refusals/option-into-plain.yaml",
+        RefusalWord::TypeMismatch,
+        "maybe/p.d",
+    );
+}
+
+#[test]
+fn refusals_record_field() {
+    refused_by_check(
+        "refusals/record-field.yaml",
+        RefusalWord::TypeMismatch,
+        "fields/u.a",
+    );
+}
+
+#[test]
+fn refusals_nested_fault() {
+    refused_by_check(
+        "refusals/nested-fault.yaml",
+        RefusalWord::TypeMismatch,
+        "meter/t/e/was_low.a",
+    );
+}
+
+#[test]
+fn refusals_nested_loop() {
+    refused_by_check(
+        "refusals/nested-loop.yaml",
+        RefusalWord::CombinationalLoop,
+        "ring/p.x",
     );
 }

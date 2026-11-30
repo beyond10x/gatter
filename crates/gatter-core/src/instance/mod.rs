@@ -1,26 +1,30 @@
-//! An instance with its parameters resolved against its kind: its typed ports, its state and
-//! the machine that evaluates it.
+//! An instance of an atom with its parameters resolved against its kind: its typed ports, its
+//! state and the machine that evaluates it.
 
 mod fsm;
+mod machine;
 mod params;
+mod table;
 
 use std::collections::BTreeMap;
 
-use crate::catalog::{Behaviour, Kind};
+use crate::catalog::Kind;
 use crate::document::{AbsentPolicy, ParameterSort, Port};
 use crate::name::Name;
 use crate::node::Node;
+use crate::path::Path;
 use crate::predicate::Predicate;
 use crate::types::{Type, Value};
 
 pub(crate) use fsm::{Fsm, Transition};
+pub(crate) use machine::{Comparison, Machine, Op};
 use params::{Held, Phase, Resolved};
 
-/// An instance of a composite after `check`: its kind, typed ports, latency and state.
+/// An atom instance after `check`: its path, kind, typed ports, latency and state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unit {
-    /// The instance's name.
-    pub name: Name,
+    /// Its path below the composite that `check` admitted (`held`, `t/e/last`).
+    pub path: Path,
     /// The kind it is an instance of.
     pub kind: Name,
     /// Its input ports, in port order.
@@ -45,16 +49,6 @@ pub struct StateSpec {
     pub ty: Type,
     /// Its value at tick 0.
     pub initial: Value,
-}
-
-/// How a unit is evaluated, with what its parameters fix.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Machine {
-    And,
-    Or,
-    Not,
-    Register,
-    Fsm(Fsm),
 }
 
 /// Resolves an instance named `name` of `kind` with `params`; the error says which parameter
@@ -102,35 +96,56 @@ pub(crate) fn resolve(
         .map(|expr| params::type_of(expr, &held))
         .transpose()?;
     for parameter in &signature.parameters {
-        if parameter.sort == ParameterSort::Transitions
+        if Phase::Ported.covers(parameter.sort)
             && let Some(node) = params.get(&parameter.name)
         {
-            let states = params::states(&held).ok_or_else(|| {
-                format!(
-                    "parameter `{}`: transitions need a states parameter",
-                    parameter.name
-                )
-            })?;
-            let transitions = fsm::transitions(node, states, &inputs, &outputs)
+            let value = ported(parameter.sort, node, &held, &inputs, &outputs)
                 .map_err(named(&parameter.name))?;
-            held.insert(parameter.name.clone(), Held::Transitions(transitions));
+            held.insert(parameter.name.clone(), value);
         }
     }
-    let state = state_type.map(|ty| StateSpec {
-        ty,
-        initial: params::initial_state(&signature.parameters, &held),
-    });
+    let (machine, initial) = machine::build(
+        kind.behaviour,
+        &held,
+        &inputs,
+        &outputs,
+        state_type.as_ref(),
+    )?;
     Ok(Unit {
-        name: name.clone(),
+        path: Path::from(name),
         kind: signature.name.clone(),
         assumed: assumed_inputs(kind, &inputs),
         inputs,
         outputs,
         latency: signature.contract.latency,
         absent: signature.absent,
-        state,
-        machine: machine(kind.behaviour, &held),
+        state: state_type.map(|ty| StateSpec { ty, initial }),
+        machine,
     })
+}
+
+/// Reads a parameter of sort `transitions` or `table`, which reads the instance's ports.
+fn ported(
+    sort: ParameterSort,
+    node: &Node,
+    held: &Resolved,
+    inputs: &[Port],
+    outputs: &[Port],
+) -> Result<Held, String> {
+    match sort {
+        ParameterSort::Transitions => {
+            let states = params::find(held, |value| match value {
+                Held::States(states) => Some(states),
+                _ => None,
+            })
+            .ok_or_else(|| "transitions need a states parameter".to_owned())?;
+            fsm::transitions(node, states, inputs, outputs).map(Held::Transitions)
+        }
+        _ => match (inputs, outputs) {
+            ([from], [to]) => table::rows(node, from, to).map(Held::Table),
+            _ => Err("a table needs a kind of one input and one output".to_owned()),
+        },
+    }
 }
 
 /// Prefixes a message with the parameter it is about.
@@ -145,7 +160,7 @@ fn distinct_ports(inputs: &[Port], outputs: &[Port]) -> Result<(), String> {
             return Err("a port is never named `state`".to_owned());
         }
         if seen.contains(&&port.name) {
-            return Err(format!("the port `{}` is named twice", port.name));
+            return Err(format!("two ports are named `{}`", port.name));
         }
         seen.push(&port.name);
     }
@@ -165,17 +180,4 @@ fn assumed_inputs(kind: &Kind, inputs: &[Port]) -> Vec<bool> {
         .iter()
         .map(|port| references.contains(&port.name.as_str()))
         .collect()
-}
-
-fn machine(behaviour: Behaviour, held: &Resolved) -> Machine {
-    match behaviour {
-        Behaviour::And => Machine::And,
-        Behaviour::Or => Machine::Or,
-        Behaviour::Not => Machine::Not,
-        Behaviour::Register => Machine::Register,
-        Behaviour::Fsm => Machine::Fsm(Fsm {
-            states: params::states(held).cloned().unwrap_or_default(),
-            transitions: params::transitions(held).cloned().unwrap_or_default(),
-        }),
-    }
 }

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use crate::check::Circuit;
 use crate::document::{CompositeScenario, Port, Property, malformed};
 use crate::name::Name;
+use crate::path::Path;
 use crate::predicate::BoundPredicate;
 use crate::refusal::Refusal;
 use crate::scenario::{ExpectedState, Scenario, ScenarioTick};
@@ -109,24 +110,24 @@ pub(super) fn scenarios(
 
 fn bind_next(
     circuit: &Circuit,
-    given: &BTreeMap<Name, Literal>,
+    given: &BTreeMap<Path, Literal>,
     at: &str,
 ) -> Result<Vec<ExpectedState>, Refusal> {
     if let Some(key) = given
         .keys()
-        .find(|key| !circuit.stateful().any(|unit| unit.name == **key))
+        .find(|key| !circuit.stateful().any(|unit| unit.path == **key))
     {
         return Err(malformed(
             format!("{at}.{key}"),
-            format!("`{key}` is no instance with state"),
+            format!("`{key}` is no atom instance with state"),
         ));
     }
     circuit
         .stateful()
         .enumerate()
         .map(|(slot, unit)| {
-            let literal = given.get(&unit.name).ok_or_else(|| {
-                malformed(at, format!("the state of `{}` has no value", unit.name))
+            let literal = given.get(&unit.path).ok_or_else(|| {
+                malformed(at, format!("the state of `{}` has no value", unit.path))
             })?;
             let ty = unit
                 .state
@@ -135,10 +136,10 @@ fn bind_next(
                 .unwrap_or(&Type::Text);
             let value = ty
                 .read(literal)
-                .map_err(|detail| malformed(format!("{at}.{}", unit.name), detail))?;
+                .map_err(|detail| malformed(format!("{at}.{}", unit.path), detail))?;
             Ok(ExpectedState {
                 slot,
-                port: format!("{}.state", unit.name),
+                port: format!("{}.state", unit.path),
                 value,
             })
         })
@@ -166,48 +167,42 @@ pub(super) fn properties(
 }
 
 /// Resolves a reference of a composite predicate: an exposed port (`ack`), an instance's port
-/// (`held.q`) or an instance's state at the start of the tick (`ctl.state`).
+/// (`held.q`, `t/e.rise`) or an atom instance's state at the start of the tick (`ctl.state`,
+/// `t/c.state`), the instance named by its path below the composite.
 fn resolve(circuit: &Circuit, reference: &str) -> Option<(Probe, Type)> {
-    let Some((instance, port)) = reference.split_once('.') else {
-        if let Some(index) = circuit
-            .inputs()
-            .iter()
-            .position(|port| port.name == reference)
-        {
+    let Some((path, port)) = reference.split_once('.') else {
+        if let Some(index) = position(circuit.inputs(), reference) {
             let ty = circuit.inputs().get(index)?.ty.clone();
             return Some((Probe::Signal(index), ty));
         }
-        let index = circuit
-            .outputs()
-            .iter()
-            .position(|port| port.name == reference)?;
-        let signal = *circuit.output_drivers().get(index)?;
+        let index = position(circuit.outputs(), reference)?;
+        let signal = *circuit.output_signals.get(index)?;
         return Some((
             Probe::Signal(signal),
             circuit.outputs().get(index)?.ty.clone(),
         ));
     };
-    let unit_index = circuit
-        .instances()
-        .iter()
-        .position(|unit| unit.name == instance)?;
-    let unit = circuit.instances().get(unit_index)?;
+    let instance = circuit.instance(path)?;
     if port == "state" {
-        let state = unit.state.as_ref()?;
-        return Some((Probe::State(circuit.slot(unit_index)?), state.ty.clone()));
+        let unit = instance.unit?;
+        let state = circuit.units().get(unit)?.state.as_ref()?;
+        return Some((Probe::State(circuit.slot(unit)?), state.ty.clone()));
     }
-    if let Some(index) = unit
-        .inputs
-        .iter()
-        .position(|candidate| candidate.name == port)
-    {
-        let signal = *circuit.unit_drivers(unit_index).get(index)?;
-        return Some((Probe::Signal(signal), unit.inputs.get(index)?.ty.clone()));
+    if let Some(index) = position(&instance.inputs, port) {
+        let signal = *instance.input_signals.get(index)?;
+        return Some((
+            Probe::Signal(signal),
+            instance.inputs.get(index)?.ty.clone(),
+        ));
     }
-    let index = unit
-        .outputs
-        .iter()
-        .position(|candidate| candidate.name == port)?;
-    let signal = circuit.output_base(unit_index) + index;
-    Some((Probe::Signal(signal), unit.outputs.get(index)?.ty.clone()))
+    let index = position(&instance.outputs, port)?;
+    let signal = *instance.output_signals.get(index)?;
+    Some((
+        Probe::Signal(signal),
+        instance.outputs.get(index)?.ty.clone(),
+    ))
+}
+
+fn position(ports: &[Port], name: &str) -> Option<usize> {
+    ports.iter().position(|port| port.name == name)
 }

@@ -3,8 +3,8 @@
 
 use gatter_core::{
     AbsentPolicy, Command, Document, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, IMPLICATION_LIMIT,
-    Meta, ParameterSort, PointKind, PropertyVerdict, RefusalWord, SEARCH_LIMIT, SearchMode, Type,
-    Verdict,
+    Meta, Name, ParameterSort, PointKind, PropertyVerdict, RecordField, RefusalWord, SEARCH_LIMIT,
+    SearchMode, Type, TypeForm, Verdict,
 };
 use serde::Serialize;
 
@@ -47,7 +47,10 @@ fn meta_documents() {
             S::Ports,
             S::States,
             S::State,
-            S::Transitions
+            S::Transitions,
+            S::Word,
+            S::Names,
+            S::Table
         ])
     );
     assert_eq!(
@@ -88,27 +91,36 @@ fn meta_documents() {
 #[test]
 fn meta_types() {
     let types = meta("meta/types.yaml");
+    let name = |text: &str| Name::new(text).expect("a name");
+    let finite_record = Type::Record(vec![RecordField {
+        name: name("a"),
+        ty: Type::Bool,
+    }]);
     let kernel = [
-        ("bool", Type::Bool),
-        ("tri", Type::Tri),
-        ("enum", Type::Enum(Vec::new())),
-        ("text", Type::Text),
+        Type::Bool,
+        Type::Tri,
+        Type::Int { lo: 0, hi: 7 },
+        Type::Enum(vec![name("a")]),
+        Type::Bits(4),
+        finite_record,
+        Type::Option(Box::new(Type::Bool)),
+        Type::List(Box::new(Type::Bool), 4),
+        Type::Text,
+        Type::Bytes,
     ];
-    let names: Vec<&str> = types
+    let names: Vec<String> = types
         .types
         .iter()
-        .map(|constructor| constructor.name.as_str())
+        .map(|constructor| constructor.name.to_string())
         .collect();
-    assert_eq!(
-        names,
-        kernel.iter().map(|(name, _)| *name).collect::<Vec<_>>()
-    );
-    for (constructor, (_, ty)) in types.types.iter().zip(&kernel) {
+    let forms: Vec<TypeForm> = kernel.iter().map(Type::form).collect();
+    assert_eq!(names, spelled(&forms));
+    for (constructor, ty) in types.types.iter().zip(&kernel) {
         assert_eq!(constructor.finite, ty.is_finite(), "{}", constructor.name);
     }
     for (constructor, ty) in types.types.iter().zip([Type::Bool, Type::Tri]) {
         let values: Vec<String> = ty
-            .values()
+            .values_within(EXPLORE_INPUT_LIMIT)
             .unwrap_or_default()
             .iter()
             .map(ToString::to_string)
@@ -139,10 +151,18 @@ fn meta_semantics() {
             "gates",
             "register",
             "fsm",
+            "mux",
+            "compare",
+            "map",
+            "records",
+            "merge",
+            "counter",
+            "timer",
             "rule-1",
             "rule-2",
             "rule-3",
             "loop",
+            "nest",
             "check-order",
             "scenario",
             "explore",

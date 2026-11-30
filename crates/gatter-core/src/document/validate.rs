@@ -1,9 +1,11 @@
 //! The checks of `spec/meta/documents.yaml` that serde's shapes do not make: names unique where
 //! they must be, no port named `state`, `next` there exactly when a kind has state, and no
-//! `expect` in a refusal document.
+//! `expect` in a refusal document; and the rules of a document's `composites` (`nesting`).
 
-use crate::document::kind::{ComponentKind, Ports};
-use crate::document::{CompositeDocument, Document, malformed};
+use std::collections::BTreeSet;
+
+use crate::document::kind::{ComponentKind, ParameterSort, PortEntry, Ports};
+use crate::document::{Composite, CompositeDocument, Document, malformed, nesting};
 use crate::name::Name;
 use crate::refusal::Refusal;
 
@@ -22,7 +24,12 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
             ports.extend(
                 list.iter()
                     .enumerate()
-                    .map(|(index, port)| (format!("kind.{key}[{index}].name"), &port.name)),
+                    .filter_map(|(index, entry)| match entry {
+                        PortEntry::Port(port) => {
+                            Some((format!("kind.{key}[{index}].name"), &port.name))
+                        }
+                        PortEntry::Each(_) | PortEntry::Fields(_) => None,
+                    }),
             );
         }
     }
@@ -33,6 +40,14 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
             .enumerate()
             .map(|(index, parameter)| (format!("kind.parameters[{index}].name"), &parameter.name)),
     )?;
+    for (index, parameter) in kind.parameters.iter().enumerate() {
+        if (parameter.sort == ParameterSort::Word) != parameter.words.is_some() {
+            return Err(malformed(
+                format!("kind.parameters[{index}].words"),
+                "a parameter of sort `word`, and only one, lists its `words`",
+            ));
+        }
+    }
     unique(
         kind.scenarios
             .iter()
@@ -59,49 +74,11 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
 }
 
 fn composite_document(document: &CompositeDocument) -> Result<(), Refusal> {
-    let composite = &document.composite;
-    let ports = [
-        ("inputs", &composite.inputs),
-        ("outputs", &composite.outputs),
-    ]
-    .into_iter()
-    .flat_map(|(key, list)| {
-        list.iter()
-            .enumerate()
-            .map(move |(index, port)| (format!("composite.{key}[{index}].name"), &port.name))
-    })
-    .collect();
-    port_names(ports)?;
-    unique(
-        composite
-            .instances
-            .iter()
-            .enumerate()
-            .map(|(index, instance)| {
-                (format!("composite.instances[{index}].name"), &instance.name)
-            }),
-    )?;
-    unique(
-        composite
-            .scenarios
-            .iter()
-            .enumerate()
-            .map(|(index, scenario)| {
-                (format!("composite.scenarios[{index}].name"), &scenario.name)
-            }),
-    )?;
-    unique(
-        composite
-            .properties
-            .iter()
-            .enumerate()
-            .map(|(index, property)| {
-                (
-                    format!("composite.properties[{index}].name"),
-                    &property.name,
-                )
-            }),
-    )?;
+    composite_shape(&document.composite, "composite")?;
+    for (index, entry) in document.composites.iter().enumerate() {
+        composite_shape(entry, &format!("composites[{index}]"))?;
+    }
+    nesting::entries(document)?;
     if let Some(search) = &document.search {
         unique(
             search
@@ -114,6 +91,44 @@ fn composite_document(document: &CompositeDocument) -> Result<(), Refusal> {
     if document.refuse.is_some() {
         refusal_document(document)?;
     }
+    Ok(())
+}
+
+/// Names unique where they must be and no port named `state`, in a composite at `key`.
+fn composite_shape(composite: &Composite, key: &str) -> Result<(), Refusal> {
+    let ports = [
+        ("inputs", &composite.inputs),
+        ("outputs", &composite.outputs),
+    ]
+    .into_iter()
+    .flat_map(|(side, list)| {
+        list.iter()
+            .enumerate()
+            .map(move |(index, port)| (format!("{key}.{side}[{index}].name"), &port.name))
+    })
+    .collect();
+    port_names(ports)?;
+    unique(
+        composite
+            .instances
+            .iter()
+            .enumerate()
+            .map(|(index, instance)| (format!("{key}.instances[{index}].name"), &instance.name)),
+    )?;
+    unique(
+        composite
+            .scenarios
+            .iter()
+            .enumerate()
+            .map(|(index, scenario)| (format!("{key}.scenarios[{index}].name"), &scenario.name)),
+    )?;
+    unique(
+        composite
+            .properties
+            .iter()
+            .enumerate()
+            .map(|(index, property)| (format!("{key}.properties[{index}].name"), &property.name)),
+    )?;
     Ok(())
 }
 
@@ -147,12 +162,11 @@ fn port_names(ports: Vec<(String, &Name)>) -> Result<(), Refusal> {
 }
 
 fn unique<'a>(names: impl IntoIterator<Item = (String, &'a Name)>) -> Result<(), Refusal> {
-    let mut seen: Vec<&Name> = Vec::new();
+    let mut seen: BTreeSet<&Name> = BTreeSet::new();
     for (at, name) in names {
-        if seen.contains(&name) {
+        if !seen.insert(name) {
             return Err(malformed(at, format!("`{name}` is named twice")));
         }
-        seen.push(name);
     }
     Ok(())
 }

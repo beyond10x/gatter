@@ -113,8 +113,11 @@ fn input(
     instance: usize,
 ) -> Result<(), Refusal> {
     let port = point.at.split_once('.').map_or("", |(_, port)| port);
-    let unit = circuit.instances().get(instance);
-    if unit.is_some_and(|unit| unit.inputs.iter().any(|input| input.name == port)) {
+    let placed = composite
+        .instances
+        .get(instance)
+        .and_then(|instance| circuit.instance(instance.name.as_str()));
+    if placed.is_some_and(|placed| placed.inputs.iter().any(|input| input.name == port)) {
         Ok(())
     } else {
         Err(Refusal::new(
@@ -176,24 +179,18 @@ fn kinds(
     point: &MutationPoint,
     instance: usize,
 ) -> Result<(), Refusal> {
-    let base = composite
+    let base_kind = composite
         .instances
         .get(instance)
-        .and_then(|instance| catalog.get(instance.kind.as_str()))
-        .map(|kind| &kind.signature);
+        .map(|instance| instance.kind.as_str())
+        .unwrap_or_default();
+    let base = catalog.declared_ports(base_kind);
     for (value, name) in point.values.iter().enumerate() {
-        let fits = catalog.get(name).is_some_and(|kind| {
-            base.is_some_and(|base| {
-                kind.signature.inputs == base.inputs && kind.signature.outputs == base.outputs
-            })
-        });
+        let fits = base.is_some() && catalog.declared_ports(name) == base;
         if !fits {
             return Err(malformed(
                 format!("search.points[{index}].values[{value}]"),
-                format!(
-                    "`{name}` is no kind with the ports of `{}`",
-                    base.map(|base| base.name.as_str()).unwrap_or_default()
-                ),
+                format!("`{name}` is no kind with the ports of `{base_kind}`"),
             ));
         }
     }

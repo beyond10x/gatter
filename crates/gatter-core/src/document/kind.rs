@@ -78,10 +78,60 @@ pub struct Port<T = Type> {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub enum Ports {
-    /// A list of ports.
-    List(Vec<Port<TypeExpr>>),
+    /// A list of entries, each one port or the ports a parameter gives, in list order.
+    List(Vec<PortEntry>),
     /// `{param: <name>}`.
     Param(ParamRef),
+}
+
+/// One entry of a kind's port list.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum PortEntry {
+    /// A typed port.
+    Port(Port<TypeExpr>),
+    /// One port per name a parameter holds (`port-each`).
+    Each(PortEach),
+    /// One port per field of the record a parameter holds (`port-fields`).
+    Fields(PortFields),
+}
+
+/// `{each: <parameter>, type: <type>}`: one port per name of a parameter of sort `names`, or
+/// per variant of the enum a parameter of sort `type` holds, each of one type.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortEach {
+    /// The parameter.
+    pub each: Name,
+    /// The type of every one of these ports.
+    #[serde(rename = "type")]
+    pub ty: TypeExpr,
+}
+
+/// `{fields: <parameter>}`: one port per field of the record a parameter of sort `type` holds,
+/// named by the field and of its type.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortFields {
+    /// The parameter.
+    pub fields: Name,
+}
+
+impl Ports {
+    /// The ports of a list of typed ports.
+    pub fn of(ports: &[Port]) -> Self {
+        Ports::List(
+            ports
+                .iter()
+                .map(|port| {
+                    PortEntry::Port(Port {
+                        name: port.name.clone(),
+                        ty: TypeExpr::Type(port.ty.clone()),
+                    })
+                })
+                .collect(),
+        )
+    }
 }
 
 /// `{param: <name>}`: a reference to a parameter of a kind.
@@ -106,6 +156,9 @@ pub struct Parameter {
     /// Sort `value`: the `type` parameter the value is of; sort `state`: the `states` parameter.
     #[serde(default)]
     pub of: Option<Name>,
+    /// Sort `word` only, and required there: the words the parameter admits.
+    #[serde(default)]
+    pub words: Option<Vec<Name>>,
 }
 
 /// What a parameter holds.
@@ -124,6 +177,12 @@ pub enum ParameterSort {
     State,
     /// A list of fsm transitions.
     Transitions,
+    /// One of the parameter's `words`.
+    Word,
+    /// A list of at least one name, no name twice.
+    Names,
+    /// One row per present value of the type of the kind's one input (`map`).
+    Table,
 }
 
 /// Assume/guarantee over ports (design § 3.3).

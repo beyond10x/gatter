@@ -11,9 +11,9 @@ The kernel does no IO. It takes text and values and returns text and values; a h
 supplies time, randomness, files, threads and GPUs.
 
 **Status:** the vertical slice runs end to end (design § 10.1). The `gatter` command checks,
-runs, explores and searches one small composite of `and`, `or`, `not`, `register` and `fsm`
-atoms, over `bool` and `enum` ports. Not built yet: the other types and atoms, nested
-composites, behaviour trees, random exploration, learned nodes, KPIs. The design is
+runs, explores and searches composites of the 14 atoms of `spec/atoms/`, over every type of
+`spec/meta/types.yaml`, with composites nested inside composites. Not built yet: behaviour
+trees, random exploration, learned nodes, KPIs. The design is
 [`docs/design/gatter-v0.1.md`](docs/design/gatter-v0.1.md).
 
 ## To try

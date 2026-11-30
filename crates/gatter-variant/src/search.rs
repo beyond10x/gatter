@@ -4,9 +4,9 @@ use std::fmt;
 
 use gatter_core::{
     Assignment, Catalog, Circuit, Command, Composite, CompositeDocument, Edit,
-    ExpectedPropertyFailure, ExpectedRefusal, ExpectedScenarioFailure, Name, Refusal, RefusalWord,
-    SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Value, Verdict, check, check_with,
-    run_scenarios,
+    ExpectedPropertyFailure, ExpectedRefusal, ExpectedScenarioFailure, Name, Path, Refusal,
+    RefusalWord, SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Value, Verdict,
+    check_with, run_scenarios,
 };
 use gatter_explore::{explore, require_input_limit};
 
@@ -17,6 +17,7 @@ use crate::point::{self, Point, Target, malformed};
 /// is known and at most [`SEARCH_LIMIT`], and no variant has been applied or evaluated yet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Search {
+    catalog: Catalog,
     base: Composite,
     points: Vec<Point>,
     require: Vec<Name>,
@@ -79,7 +80,7 @@ impl Search {
             .ok_or_else(|| malformed("search", "the document states no search"))?;
         let SearchMode::Exhaustive = section.mode;
         let base = &document.composite;
-        let catalog = Catalog::atoms();
+        let catalog = Catalog::atoms().with_composites(&document.composites);
         let circuit = check_with(&catalog, base)?;
         let points = point::resolve(&catalog, base, &circuit, &section.points)?;
         for (index, name) in section.require.iter().enumerate() {
@@ -123,6 +124,7 @@ impl Search {
             require_input_limit(&circuit)?;
         }
         Ok(Self {
+            catalog,
             base: base.clone(),
             points,
             require: section.require.clone(),
@@ -246,7 +248,7 @@ impl Search {
             scenario: None,
             property: None,
         };
-        let circuit = match check(composite) {
+        let circuit = match check_with(&self.catalog, composite) {
             Ok(circuit) => circuit,
             Err(refusal) => {
                 return Ok(SearchResultRow {
@@ -308,7 +310,7 @@ impl Search {
             inputs
                 .iter()
                 .zip(values)
-                .map(|(name, value)| ((*name).clone(), value.to_literal()))
+                .map(|(name, value)| (Path::from(*name), value.to_literal()))
                 .collect()
         };
         Ok(self.require.iter().find_map(|name| {
