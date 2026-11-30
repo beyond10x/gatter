@@ -1,6 +1,7 @@
 //! The one integration-test binary of `gatter-core`.
 
 mod adversary;
+mod adversary_learned;
 mod assignment;
 mod behaviour_tree;
 mod boundary;
