@@ -45,6 +45,20 @@ pub fn spec_composite(path: &str) -> CompositeDocument {
     composite_document(&spec_text(path))
 }
 
+/// The `refuse` key of a document, read without the rest of it: a refusal document that the
+/// reader itself refuses still names its refusal there (`spec/meta/documents.yaml`).
+#[derive(Deserialize)]
+struct RefuseKey {
+    refuse: ExpectedRefusal,
+}
+
+/// The refusal `spec/<path>` names in its `refuse` key, whether or not the reader admits the
+/// rest of the document.
+pub fn spec_refusal(path: &str) -> ExpectedRefusal {
+    let key: RefuseKey = parse(&spec_text(path), &format!("the refuse key of spec/{path}"));
+    key.refuse
+}
+
 /// The `.yaml` files of `spec/<dir>`, sorted by name.
 pub fn spec_files(dir: &str) -> Vec<String> {
     let path = spec_path(dir);

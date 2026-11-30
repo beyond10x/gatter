@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::document::{Parameter, ParameterSort, Port, Ports};
+use crate::document::{Parameter, ParameterSort, Port, PortEntry, Ports};
 use crate::instance::fsm::Transition;
 use crate::name::Name;
 use crate::node::{Fields, Node};
@@ -17,19 +17,25 @@ pub(super) enum Held {
     Ports(Vec<Port>),
     States(Vec<Name>),
     State(Name),
+    Word(Name),
+    Names(Vec<Name>),
     Transitions(Vec<Transition>),
+    Table(BTreeMap<Value, Value>),
 }
 
 /// The values read so far, by parameter name.
 pub(super) type Resolved = BTreeMap<Name, Held>;
 
-/// The order parameters are read in: those that need no other first.
+/// The order parameters are read in: those that need no other first, then those that read the
+/// parameter their `of` names, then those that read the instance's ports.
 #[derive(Clone, Copy)]
 pub(super) enum Phase {
-    /// Sorts `type`, `ports` and `states`.
+    /// Sorts `type`, `ports`, `states`, `word` and `names`.
     Free,
-    /// Sorts `value` and `state`, which read the parameter their `of` names.
+    /// Sorts `value` and `state`.
     Dependent,
+    /// Sorts `transitions` and `table`.
+    Ported,
 }
 
 impl Phase {
@@ -37,14 +43,19 @@ impl Phase {
         match self {
             Phase::Free => matches!(
                 sort,
-                ParameterSort::Type | ParameterSort::Ports | ParameterSort::States
+                ParameterSort::Type
+                    | ParameterSort::Ports
+                    | ParameterSort::States
+                    | ParameterSort::Word
+                    | ParameterSort::Names
             ),
             Phase::Dependent => matches!(sort, ParameterSort::Value | ParameterSort::State),
+            Phase::Ported => matches!(sort, ParameterSort::Transitions | ParameterSort::Table),
         }
     }
 }
 
-/// Reads one parameter of a sort other than `transitions`.
+/// Reads one parameter of a sort of the phases `Free` and `Dependent`.
 pub(super) fn read(parameter: &Parameter, node: &Node, held: &Resolved) -> Result<Held, String> {
     match parameter.sort {
         ParameterSort::Type => {
@@ -63,7 +74,7 @@ pub(super) fn read(parameter: &Parameter, node: &Node, held: &Resolved) -> Resul
             ty.read(&Literal::from_node(node)?).map(Held::Value)
         }
         ParameterSort::Ports => port_list(node).map(Held::Ports),
-        ParameterSort::States => state_names(node).map(Held::States),
+        ParameterSort::States => crate::types::enum_names(node).map(Held::States),
         ParameterSort::State => {
             let Held::States(states) = referenced(parameter, held)? else {
                 return Err("`of` names no states parameter".to_owned());
@@ -78,7 +89,23 @@ pub(super) fn read(parameter: &Parameter, node: &Node, held: &Resolved) -> Resul
                 .map(Held::State)
                 .ok_or_else(|| format!("`{text}` is not one of the states"))
         }
-        ParameterSort::Transitions => Err("transitions are read after the ports".to_owned()),
+        ParameterSort::Word => {
+            let text = node
+                .as_str()
+                .ok_or_else(|| format!("a word is a name, not {}", node.shape()))?;
+            parameter
+                .words
+                .iter()
+                .flatten()
+                .find(|word| *word == text)
+                .cloned()
+                .map(Held::Word)
+                .ok_or_else(|| format!("`{text}` is not one of the parameter's words"))
+        }
+        ParameterSort::Names => names(node).map(Held::Names),
+        ParameterSort::Transitions | ParameterSort::Table => {
+            Err("this parameter is read after the ports".to_owned())
+        }
     }
 }
 
@@ -108,12 +135,26 @@ fn port_list(node: &Node) -> Result<Vec<Port>, String> {
         .collect()
 }
 
-/// State names follow the rules of enum names: at least one, none twice, none `absent`.
-fn state_names(node: &Node) -> Result<Vec<Name>, String> {
-    match Type::from_node(&Node::Map(vec![("enum".to_owned(), node.clone())]))? {
-        Type::Enum(names) => Ok(names),
-        _ => Err("states are a list of names".to_owned()),
+/// A list of at least one name, no name twice.
+fn names(node: &Node) -> Result<Vec<Name>, String> {
+    let items = node
+        .as_seq()
+        .ok_or_else(|| format!("names are a list, not {}", node.shape()))?;
+    if items.is_empty() {
+        return Err("the list holds at least one name".to_owned());
     }
+    let mut names: Vec<Name> = Vec::with_capacity(items.len());
+    for item in items {
+        let text = item
+            .as_str()
+            .ok_or_else(|| format!("a name is a string, not {}", item.shape()))?;
+        let name = Name::new(text)?;
+        if names.contains(&name) {
+            return Err(format!("the list names `{name}` twice"));
+        }
+        names.push(name);
+    }
+    Ok(names)
 }
 
 /// The type a type expression of the kind stands for.
@@ -128,18 +169,16 @@ pub(super) fn type_of(expr: &TypeExpr, held: &Resolved) -> Result<Type, String> 
     }
 }
 
-/// The ports a kind's port list stands for.
+/// The ports a kind's port list stands for, in list order.
 pub(super) fn ports(ports: &Ports, held: &Resolved) -> Result<Vec<Port>, String> {
     match ports {
-        Ports::List(list) => list
-            .iter()
-            .map(|port| {
-                Ok(Port {
-                    name: port.name.clone(),
-                    ty: type_of(&port.ty, held)?,
-                })
-            })
-            .collect(),
+        Ports::List(entries) => {
+            let mut list = Vec::new();
+            for entry in entries {
+                list.extend(entry_ports(entry, held)?);
+            }
+            Ok(list)
+        }
         Ports::Param(reference) => match held.get(&reference.param) {
             Some(Held::Ports(list)) => Ok(list.clone()),
             _ => Err(format!(
@@ -150,31 +189,49 @@ pub(super) fn ports(ports: &Ports, held: &Resolved) -> Result<Vec<Port>, String>
     }
 }
 
-/// The states the kind's `states` parameter holds.
-pub(super) fn states(held: &Resolved) -> Option<&Vec<Name>> {
-    held.values().find_map(|value| match value {
-        Held::States(states) => Some(states),
-        _ => None,
-    })
+fn entry_ports(entry: &PortEntry, held: &Resolved) -> Result<Vec<Port>, String> {
+    match entry {
+        PortEntry::Port(port) => Ok(vec![Port {
+            name: port.name.clone(),
+            ty: type_of(&port.ty, held)?,
+        }]),
+        PortEntry::Each(each) => {
+            let ty = type_of(&each.ty, held)?;
+            let names = match held.get(&each.each) {
+                Some(Held::Names(names)) => names,
+                Some(Held::Type(Type::Enum(variants))) => variants,
+                _ => {
+                    return Err(format!(
+                        "the parameter `{}` holds no names and no enum",
+                        each.each
+                    ));
+                }
+            };
+            Ok(names
+                .iter()
+                .map(|name| Port {
+                    name: name.clone(),
+                    ty: ty.clone(),
+                })
+                .collect())
+        }
+        PortEntry::Fields(fields) => match held.get(&fields.fields) {
+            Some(Held::Type(Type::Record(record))) => Ok(record
+                .iter()
+                .map(|field| Port {
+                    name: field.name.clone(),
+                    ty: field.ty.clone(),
+                })
+                .collect()),
+            _ => Err(format!(
+                "the parameter `{}` holds no record type",
+                fields.fields
+            )),
+        },
+    }
 }
 
-/// The transitions the kind's `transitions` parameter holds.
-pub(super) fn transitions(held: &Resolved) -> Option<&Vec<Transition>> {
-    held.values().find_map(|value| match value {
-        Held::Transitions(transitions) => Some(transitions),
-        _ => None,
-    })
-}
-
-/// The initial state: the value of the first parameter of sort `value` or `state`; `absent`
-/// when there is none.
-pub(super) fn initial_state(parameters: &[Parameter], held: &Resolved) -> Value {
-    parameters
-        .iter()
-        .find_map(|parameter| match held.get(&parameter.name) {
-            Some(Held::Value(value)) => Some(value.clone()),
-            Some(Held::State(state)) => Some(Value::Variant(state.clone())),
-            _ => None,
-        })
-        .unwrap_or(Value::Absent)
+/// The value of the first parameter that holds one of this shape.
+pub(super) fn find<'a, T>(held: &'a Resolved, pick: impl Fn(&'a Held) -> Option<T>) -> Option<T> {
+    held.values().find_map(pick)
 }

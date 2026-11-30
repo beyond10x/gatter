@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use gatter_core::{Circuit, CompositeDocument, Document, Name, Value, check, read};
+use gatter_core::{Circuit, CompositeDocument, Document, Name, Value, check_document, read};
 
 /// The text of `spec/<path>`.
 pub fn spec_text(path: &str) -> String {
@@ -28,7 +28,7 @@ pub fn spec_composite(path: &str) -> CompositeDocument {
 
 /// The circuit `check` admits from `text`.
 pub fn circuit(text: &str) -> Circuit {
-    check(&composite_document(text).composite).unwrap_or_else(|refusal| panic!("{refusal}"))
+    check_document(&composite_document(text)).unwrap_or_else(|refusal| panic!("{refusal}"))
 }
 
 /// An enum variant.

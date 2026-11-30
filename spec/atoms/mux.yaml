@@ -1,0 +1,40 @@
+format: gatter/1
+kind:
+  name: mux
+  summary: "Selects one input by an enum: `sel` names the variant whose input `z` passes on, absent included; an absent `sel` gives absent."
+  parameters:
+    - {name: cases, sort: type, one_of: [enum]}
+    - {name: t, sort: type}
+  inputs:
+    - {name: sel, type: {param: cases}}
+    - {each: cases, type: {param: t}}
+  outputs:
+    - {name: z, type: {param: t}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: selects-by-variant
+      summary: Each variant selects its own input; the other input does not count.
+      params: {cases: {enum: [left, right]}, t: bool}
+      ticks:
+        - {in: {sel: left, left: false, right: true}, out: {z: false}}
+        - {in: {sel: right, left: false, right: true}, out: {z: true}}
+        - {in: {sel: left, left: true, right: false}, out: {z: true}}
+        - {in: {sel: right, left: true, right: false}, out: {z: false}}
+    - name: three-ways-over-int
+      summary: "Three variants in declared order, data of an int type."
+      params: {cases: {enum: [low, mid, high]}, t: {int: [0, 9]}}
+      ticks:
+        - {in: {sel: low, low: 1, mid: 5, high: 9}, out: {z: 1}}
+        - {in: {sel: mid, low: 1, mid: 5, high: 9}, out: {z: 5}}
+        - {in: {sel: high, low: 1, mid: 5, high: 9}, out: {z: 9}}
+    - name: absent-is-a-value
+      summary: "A selected absent input passes on; an unselected one does not count; an absent `sel` gives absent."
+      params: {cases: {enum: [left, right]}, t: tri}
+      ticks:
+        - {in: {sel: left, left: absent, right: true}, out: {z: absent}}
+        - {in: {sel: right, left: absent, right: unknown}, out: {z: unknown}}
+        - {in: {sel: absent, left: true, right: true}, out: {z: absent}}

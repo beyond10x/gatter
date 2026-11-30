@@ -7,6 +7,7 @@ use serde::Deserialize;
 use crate::document::kind::Port;
 use crate::name::Name;
 use crate::node::Node;
+use crate::path::Path;
 use crate::predicate::Predicate;
 use crate::types::Literal;
 
@@ -23,7 +24,7 @@ pub struct Composite {
     pub inputs: Vec<Port>,
     /// Exposed output ports.
     pub outputs: Vec<Port>,
-    /// In declaration order, which decides the order of states and of refusals.
+    /// In declaration order, which decides the order of states and of refusals (rule `nest`).
     pub instances: Vec<Instance>,
     /// Wires.
     pub connections: Vec<Connection>,
@@ -82,9 +83,10 @@ pub struct CompositeTick {
     /// Every exposed output's expected value.
     #[serde(rename = "out")]
     pub outputs: BTreeMap<Name, Literal>,
-    /// The expected state of every instance with state after the tick.
+    /// The expected state after the tick of every atom instance with state, at any depth,
+    /// keyed by its path below the composite (`held`, `t/e/last`).
     #[serde(default)]
-    pub next: Option<BTreeMap<Name, Literal>>,
+    pub next: Option<BTreeMap<Path, Literal>>,
 }
 
 /// An invariant (design § 7.1).

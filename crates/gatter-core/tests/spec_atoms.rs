@@ -53,3 +53,66 @@ fn atoms_register() {
 fn atoms_fsm() {
     atom("atoms/fsm.yaml", 3);
 }
+
+#[test]
+fn atoms_xor() {
+    atom("atoms/xor.yaml", 3);
+}
+
+#[test]
+fn atoms_mux() {
+    atom("atoms/mux.yaml", 3);
+}
+
+#[test]
+fn atoms_compare() {
+    atom("atoms/compare.yaml", 10);
+}
+
+#[test]
+fn atoms_map() {
+    atom("atoms/map.yaml", 5);
+}
+
+#[test]
+fn atoms_pack() {
+    atom("atoms/pack.yaml", 3);
+}
+
+#[test]
+fn atoms_unpack() {
+    atom("atoms/unpack.yaml", 3);
+}
+
+#[test]
+fn atoms_merge() {
+    atom("atoms/merge.yaml", 3);
+}
+
+#[test]
+fn atoms_counter() {
+    atom("atoms/counter.yaml", 4);
+}
+
+#[test]
+fn atoms_timer() {
+    atom("atoms/timer.yaml", 5);
+}
+
+/// The kernel knows exactly the atoms of `spec/atoms/`, in the order of rule `read`.
+#[test]
+fn the_kernel_knows_the_fourteen_atoms_of_spec() {
+    let catalog = Catalog::atoms();
+    let names: Vec<&str> = catalog
+        .kinds()
+        .iter()
+        .map(|kind| kind.signature.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "and", "or", "not", "xor", "mux", "compare", "map", "pack", "unpack", "merge",
+            "register", "counter", "timer", "fsm"
+        ]
+    );
+}

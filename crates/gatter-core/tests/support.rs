@@ -2,7 +2,8 @@
 
 use std::path::PathBuf;
 
-use gatter_core::{Composite, CompositeDocument, Document, read};
+use gatter_core::{Composite, CompositeDocument, Document, ExpectedRefusal, read};
+use serde::Deserialize;
 
 /// The repository's `spec/` directory.
 pub fn spec_dir() -> PathBuf {
@@ -26,6 +27,22 @@ pub fn spec_composite(path: &str) -> CompositeDocument {
         Document::Composite(document) => *document,
         other => panic!("spec/{path} is no composite document: {other:?}"),
     }
+}
+
+/// The `refuse` key of a document, read without the rest of it: a refusal document that the
+/// reader itself refuses still names its refusal there (`spec/meta/documents.yaml`).
+#[derive(Deserialize)]
+struct RefuseKey {
+    refuse: ExpectedRefusal,
+}
+
+/// The refusal `spec/<path>` names in its `refuse` key, whether or not the reader admits the
+/// rest of the document.
+pub fn spec_refusal(path: &str) -> ExpectedRefusal {
+    let text = spec_text(path);
+    let key: RefuseKey = serde_saphyr::from_str(&text)
+        .unwrap_or_else(|error| panic!("spec/{path} names no refusal: {error}"));
+    key.refuse
 }
 
 /// The composite of `text`, a document written in a test.

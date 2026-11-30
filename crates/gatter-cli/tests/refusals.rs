@@ -5,7 +5,7 @@ use gatter_core::{Command, ExpectedRefusal, RefusalWord};
 
 use crate::support::{
     Failed, REFUSED, Refused, SCENARIO_FAILED, gatter, gatter_on, scratch_file, spec_composite,
-    spec_files, spec_text,
+    spec_files, spec_refusal, spec_text,
 };
 
 fn command_word(command: Command) -> &'static str {
@@ -20,11 +20,9 @@ fn command_word(command: Command) -> &'static str {
 #[test]
 fn every_refusal_document_is_refused_by_its_command() {
     let files = spec_files("refusals");
-    assert_eq!(files.len(), 8, "{files:?}");
+    assert_eq!(files.len(), 22, "{files:?}");
     for file in &files {
-        let expected = spec_composite(file)
-            .refuse
-            .unwrap_or_else(|| panic!("spec/{file} names no refusal"));
+        let expected = spec_refusal(file);
         let command = command_word(expected.command);
         let printed: Refused =
             gatter_on(command, file, &[]).failed(REFUSED, &format!("gatter {command} {file}"));

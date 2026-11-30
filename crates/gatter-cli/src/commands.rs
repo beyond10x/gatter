@@ -2,7 +2,7 @@
 
 use gatter_core::{
     Catalog, CheckExpect, Command, CompositeDocument, Document, ExpectedRefusal, Refusal,
-    RefusalWord, RunError, ScenarioFailure, check, read, run,
+    RefusalWord, RunError, ScenarioFailure, check_document, read, run,
 };
 use gatter_explore::explore;
 use gatter_variant::{SearchError, search};
@@ -108,7 +108,7 @@ fn composite(text: &str) -> Result<CompositeDocument, Refusal> {
 /// `check`: the obligations of the admitted composite.
 fn check_command(text: &str) -> Result<String, Stop> {
     let document = composite(text)?;
-    let circuit = check(&document.composite)?;
+    let circuit = check_document(&document)?;
     printed(&CheckExpect {
         obligations: circuit.obligations().to_vec(),
     })
@@ -152,7 +152,7 @@ fn explore_command(text: &str) -> Result<String, Stop> {
             "the document states no exploration",
         )
     })?;
-    let circuit = check(&document.composite)?;
+    let circuit = check_document(&document)?;
     let exploration = explore(&circuit, section.bound)?;
     printed(&exploration.expect())
 }

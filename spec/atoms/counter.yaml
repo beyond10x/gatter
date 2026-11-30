@@ -1,0 +1,50 @@
+format: gatter/1
+kind:
+  name: counter
+  summary: "Counts ticks with `inc` true over int<lo..hi>, from lo, wrapping from hi to lo; `reset` wins and returns to lo; `q` is the count at the start of the tick."
+  parameters:
+    - {name: t, sort: type, one_of: [int]}
+  inputs:
+    - {name: inc, type: bool}
+    - {name: reset, type: bool}
+  outputs:
+    - {name: q, type: {param: t}}
+  contract:
+    latency: 1
+    state: {param: t}
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: counts-and-wraps
+      summary: "Counts only on `inc`, and wraps from hi = 2 to lo = 0."
+      params: {t: {int: [0, 2]}}
+      ticks:
+        - {in: {inc: true, reset: false}, out: {q: 0}, next: 1}
+        - {in: {inc: false, reset: false}, out: {q: 1}, next: 1}
+        - {in: {inc: true, reset: false}, out: {q: 1}, next: 2}
+        - {in: {inc: true, reset: false}, out: {q: 2}, next: 0}
+        - {in: {inc: false, reset: false}, out: {q: 0}, next: 0}
+    - name: reset-wins
+      summary: "`reset` with `inc` returns to lo."
+      params: {t: {int: [0, 2]}}
+      ticks:
+        - {in: {inc: true, reset: false}, out: {q: 0}, next: 1}
+        - {in: {inc: true, reset: true}, out: {q: 1}, next: 0}
+        - {in: {inc: false, reset: false}, out: {q: 0}, next: 0}
+    - name: starts-at-lo
+      summary: "Over int<3..5> it starts at 3, wraps from 5 to 3, and resets to 3."
+      params: {t: {int: [3, 5]}}
+      ticks:
+        - {in: {inc: true, reset: false}, out: {q: 3}, next: 4}
+        - {in: {inc: true, reset: false}, out: {q: 4}, next: 5}
+        - {in: {inc: true, reset: false}, out: {q: 5}, next: 3}
+        - {in: {inc: true, reset: false}, out: {q: 3}, next: 4}
+        - {in: {inc: false, reset: true}, out: {q: 4}, next: 3}
+    - name: absent-acts-as-false
+      summary: An absent input neither counts nor resets.
+      params: {t: {int: [0, 2]}}
+      ticks:
+        - {in: {inc: absent, reset: false}, out: {q: 0}, next: 0}
+        - {in: {inc: true, reset: absent}, out: {q: 0}, next: 1}
+        - {in: {inc: absent, reset: absent}, out: {q: 1}, next: 1}

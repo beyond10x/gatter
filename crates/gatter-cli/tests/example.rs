@@ -1,5 +1,6 @@
-//! The acceptance of the slice: `gatter check`, `run`, `explore` and `search` over
-//! `spec/examples/confirm.yaml` exit 0 and print what the file states.
+//! The acceptance of the slice and of nesting: `gatter check`, `run`, `explore` and `search` over
+//! `spec/examples/confirm.yaml`, and `check`, `run` and `explore` over
+//! `spec/examples/nested.yaml`, exit 0 and print what the file states; `run` passes every atom.
 
 use gatter_core::{CheckExpect, Document, ExploreExpect, SearchExpect, read};
 
@@ -33,7 +34,7 @@ fn run_passes_every_scenario_of_the_file_in_order() {
 #[test]
 fn run_passes_the_scenarios_of_every_atom() {
     let atoms = spec_files("atoms");
-    assert_eq!(atoms.len(), 5, "{atoms:?}");
+    assert_eq!(atoms.len(), 14, "{atoms:?}");
     for atom in &atoms {
         let expected: Vec<String> = match read(&spec_text(atom)) {
             Ok(Document::Kind(kind)) => kind
@@ -69,4 +70,35 @@ fn search_prints_the_table_the_file_states() {
         .expect("confirm.yaml states what search gives");
     let printed: SearchExpect = gatter_on("search", CONFIRM, &[]).parsed("gatter search");
     assert_eq!(printed, expected);
+}
+
+const NESTED: &str = "examples/nested.yaml";
+
+/// Composites nested two levels: `gatter check`, `run` and `explore` exit 0 and print what
+/// the file states.
+#[test]
+fn every_command_prints_what_the_nested_example_states() {
+    let document = spec_composite(NESTED);
+    let check = document
+        .check
+        .clone()
+        .expect("nested.yaml states what check gives")
+        .expect;
+    let printed: CheckExpect = gatter_on("check", NESTED, &[]).parsed("gatter check nested");
+    assert_eq!(printed, check);
+    let scenarios: Vec<String> = document
+        .composite
+        .scenarios
+        .iter()
+        .map(|scenario| scenario.name.to_string())
+        .collect();
+    assert_eq!(scenarios.len(), 3);
+    let printed: Passed = gatter_on("run", NESTED, &[]).parsed("gatter run nested");
+    assert_eq!(printed.scenarios, scenarios);
+    let explore = document
+        .explore
+        .and_then(|section| section.expect)
+        .expect("nested.yaml states what explore gives");
+    let printed: ExploreExpect = gatter_on("explore", NESTED, &[]).parsed("gatter explore nested");
+    assert_eq!(printed, explore);
 }

@@ -1,0 +1,80 @@
+format: gatter/1
+kind:
+  name: compare
+  summary: "Compares two ints by value or two enum variants by declared order with one of eq, ne, lt, le, gt, ge; strict in absent."
+  parameters:
+    - {name: t, sort: type, one_of: [int, enum]}
+    - {name: op, sort: word, words: [eq, ne, lt, le, gt, ge]}
+  inputs:
+    - {name: a, type: {param: t}}
+    - {name: b, type: {param: t}}
+  outputs:
+    - {name: z, type: bool}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: strict
+  scenarios:
+    - name: int-eq
+      summary: "Each int scenario has a below, an equal and an above row: a = 2, 5, 7 against b = 5."
+      params: {t: {int: [0, 9]}, op: eq}
+      ticks:
+        - {in: {a: 2, b: 5}, out: {z: false}}
+        - {in: {a: 5, b: 5}, out: {z: true}}
+        - {in: {a: 7, b: 5}, out: {z: false}}
+    - name: int-ne
+      params: {t: {int: [0, 9]}, op: ne}
+      ticks:
+        - {in: {a: 2, b: 5}, out: {z: true}}
+        - {in: {a: 5, b: 5}, out: {z: false}}
+        - {in: {a: 7, b: 5}, out: {z: true}}
+    - name: int-lt
+      params: {t: {int: [0, 9]}, op: lt}
+      ticks:
+        - {in: {a: 2, b: 5}, out: {z: true}}
+        - {in: {a: 5, b: 5}, out: {z: false}}
+        - {in: {a: 7, b: 5}, out: {z: false}}
+    - name: int-le
+      params: {t: {int: [0, 9]}, op: le}
+      ticks:
+        - {in: {a: 2, b: 5}, out: {z: true}}
+        - {in: {a: 5, b: 5}, out: {z: true}}
+        - {in: {a: 7, b: 5}, out: {z: false}}
+    - name: int-gt
+      params: {t: {int: [0, 9]}, op: gt}
+      ticks:
+        - {in: {a: 2, b: 5}, out: {z: false}}
+        - {in: {a: 5, b: 5}, out: {z: false}}
+        - {in: {a: 7, b: 5}, out: {z: true}}
+    - name: int-ge
+      params: {t: {int: [0, 9]}, op: ge}
+      ticks:
+        - {in: {a: 2, b: 5}, out: {z: false}}
+        - {in: {a: 5, b: 5}, out: {z: true}}
+        - {in: {a: 7, b: 5}, out: {z: true}}
+    - name: int-negative-range
+      summary: "Ints below zero compare by value: -3 is less than -1."
+      params: {t: {int: [-4, 4]}, op: lt}
+      ticks:
+        - {in: {a: -3, b: -1}, out: {z: true}}
+        - {in: {a: -1, b: -3}, out: {z: false}}
+    - name: enum-lt
+      summary: "Variants are ordered by declaration, the first the least, not by name."
+      params: {t: {enum: [low, mid, high]}, op: lt}
+      ticks:
+        - {in: {a: low, b: high}, out: {z: true}}
+        - {in: {a: high, b: mid}, out: {z: false}}
+        - {in: {a: mid, b: mid}, out: {z: false}}
+    - name: enum-ge
+      params: {t: {enum: [low, mid, high]}, op: ge}
+      ticks:
+        - {in: {a: high, b: mid}, out: {z: true}}
+        - {in: {a: mid, b: mid}, out: {z: true}}
+        - {in: {a: low, b: mid}, out: {z: false}}
+    - name: absent-is-strict
+      summary: An absent input makes the output absent.
+      params: {t: {int: [0, 9]}, op: eq}
+      ticks:
+        - {in: {a: absent, b: 3}, out: {z: absent}}
+        - {in: {a: 3, b: absent}, out: {z: absent}}

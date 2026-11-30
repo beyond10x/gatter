@@ -1,0 +1,28 @@
+# A record without a required field (rule 1). The first connection is admitted: `tagged` has the
+# field `extra`, which the register's record does not have (dropped), and lacks `note`, which is
+# an option and so not required (read as `none`). The second is refused: `sample` lacks `level`,
+# a required field of the unpack's record.
+format: gatter/1
+composite:
+  name: fields
+  summary: One record admitted with a field more and an option field less, one refused for a missing field.
+  inputs:
+    - {name: tagged, type: {record: [{name: active, type: bool}, {name: extra, type: tri}]}}
+    - {name: sample, type: {record: [{name: active, type: bool}]}}
+  outputs:
+    - {name: kept, type: {record: [{name: active, type: bool}, {name: note, type: {option: bool}}]}}
+    - {name: active, type: bool}
+    - {name: level, type: {int: [0, 3]}}
+  instances:
+    - {name: r, kind: register, params: {t: {record: [{name: active, type: bool}, {name: note, type: {option: bool}}]}, init: absent}}
+    - {name: u, kind: unpack, params: {t: {record: [{name: active, type: bool}, {name: level, type: {int: [0, 3]}}]}}}
+  connections:
+    - {from: tagged, to: r.d}
+    - {from: sample, to: u.a}
+    - {from: r.q, to: kept}
+    - {from: u.active, to: active}
+    - {from: u.level, to: level}
+refuse:
+  command: check
+  word: TypeMismatch
+  at: fields/u.a

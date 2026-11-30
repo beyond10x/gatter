@@ -48,7 +48,7 @@ fn a_changed_state_is_reported_as_instance_state() {
         .next
         .as_mut()
         .expect("states");
-    next.insert(name("held"), Literal::Bool(false));
+    next.insert(name("held").into(), Literal::Bool(false));
     assert_eq!(
         failure(&document),
         ScenarioFailure {
@@ -70,7 +70,7 @@ fn outputs_are_compared_before_states_and_in_declared_order() {
     tick.next
         .as_mut()
         .expect("states")
-        .insert(name("ctl"), word("fired"));
+        .insert(name("ctl").into(), word("fired"));
     let found = failure(&document);
     assert_eq!((found.tick, found.port.as_str()), (1, "mode"));
 }

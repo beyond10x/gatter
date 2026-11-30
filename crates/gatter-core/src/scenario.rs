@@ -31,7 +31,7 @@ pub struct ScenarioTick {
     pub inputs: Vec<Value>,
     /// One expected value per exposed output, in declared order.
     pub outputs: Vec<Value>,
-    /// The expected states after the tick, in declaration order of the instances; empty when
+    /// The expected states after the tick, in the order of rule `nest`; empty when
     /// the tick states none.
     pub next: Vec<ExpectedState>,
 }
@@ -41,7 +41,8 @@ pub struct ScenarioTick {
 pub struct ExpectedState {
     /// The state slot.
     pub slot: usize,
-    /// How a failure names it: `<instance>.state`, or `state` in a kind scenario.
+    /// How a failure names it: `<path>.state`, the path below the composite, or `state` in a
+    /// kind scenario.
     pub port: String,
     /// The expected value.
     pub value: Value,
@@ -54,7 +55,7 @@ pub struct ScenarioFailure {
     pub name: Name,
     /// The tick, from 0.
     pub tick: usize,
-    /// The exposed output, or `<instance>.state`.
+    /// The exposed output, or `<path>.state` with the instance's path below the composite.
     pub port: String,
     /// What the scenario states.
     pub expected: Value,
@@ -120,7 +121,8 @@ pub enum RunError {
 pub fn run(document: &Document, catalog: &Catalog) -> Result<usize, RunError> {
     let circuits = match document {
         Document::Composite(document) => {
-            vec![check_with(catalog, &document.composite).map_err(RunError::Refused)?]
+            let catalog = catalog.clone().with_composites(&document.composites);
+            vec![check_with(&catalog, &document.composite).map_err(RunError::Refused)?]
         }
         Document::Kind(kind) => kind_circuits(kind, catalog).map_err(RunError::Refused)?,
         Document::Meta(_) => Vec::new(),
@@ -201,7 +203,7 @@ fn bind_kind_scenario(
     at: &str,
 ) -> Result<Scenario, Refusal> {
     let state_type = circuit
-        .instances()
+        .units()
         .first()
         .and_then(|unit| unit.state.as_ref())
         .map(|state| state.ty.clone());

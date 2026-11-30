@@ -1,0 +1,49 @@
+# A kind point whose values take the parameters of the base instance: `and`, `or` and `xor` each
+# take the one parameter `t`, so the instance's `params: {t: bool}` are valid for every value
+# (rule `search`, spec/meta/semantics.yaml). The counterexample, an entry with no parameters as a
+# value, is spec/refusals/kind-point-params.yaml.
+#
+# Worked by hand: the scenario `one-true` drives a true and b false and expects z false. `and`
+# gives false and passes; `or` and `xor` give true, so those rows are `fails-scenarios` at
+# tick 0, port z.
+format: gatter/1
+composite:
+  name: pick
+  summary: One gate, which the search may exchange for another that takes t.
+  inputs:
+    - {name: a, type: bool}
+    - {name: b, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: gate, kind: and, params: {t: bool}}
+  connections:
+    - {from: a, to: gate.a}
+    - {from: b, to: gate.b}
+    - {from: gate.z, to: z}
+  scenarios:
+    - name: one-true
+      summary: One input true and the other false gives false.
+      ticks:
+        - {in: {a: true, b: false}, out: {z: false}}
+check:
+  expect:
+    obligations: []
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {name: gate_kind, point: kind, at: gate, values: [and, or, xor]}
+  expect:
+    product: 3
+    rows:
+      - delta: []
+        verdict: passes
+      - delta:
+          - {point: gate_kind, value: or}
+        verdict: fails-scenarios
+        scenario: {name: one-true, tick: 0, port: z, expected: false, actual: true}
+      - delta:
+          - {point: gate_kind, value: xor}
+        verdict: fails-scenarios
+        scenario: {name: one-true, tick: 0, port: z, expected: false, actual: true}

@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use gatter_core::{
-    Assignment, Circuit, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, ExploreExpect, Name,
+    Assignment, Circuit, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, ExploreExpect, Name, Path,
     PropertyResult, PropertyVerdict, Refusal, RefusalWord, State, Value, evaluate,
 };
 
@@ -42,8 +42,8 @@ impl PropertyOutcome {
 /// The result of an exhaustive exploration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exploration {
-    inputs: Vec<Name>,
-    stateful: Vec<Name>,
+    inputs: Vec<Path>,
+    stateful: Vec<Path>,
     complete: bool,
     states: Vec<State>,
     properties: Vec<PropertyOutcome>,
@@ -94,7 +94,7 @@ impl Exploration {
     }
 }
 
-fn assignment(names: &[Name], values: &[Value]) -> Assignment {
+fn assignment(names: &[Path], values: &[Value]) -> Assignment {
     names
         .iter()
         .zip(values)
@@ -178,9 +178,9 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
         inputs: circuit
             .inputs()
             .iter()
-            .map(|port| port.name.clone())
+            .map(|port| Path::from(&port.name))
             .collect(),
-        stateful: circuit.stateful().map(|unit| unit.name.clone()).collect(),
+        stateful: circuit.stateful().map(|unit| unit.path.clone()).collect(),
         complete: frontier.is_empty(),
         states,
         properties,
@@ -189,7 +189,8 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
 
 /// Every port and state of `circuit` is of a finite type; else `NonFiniteType` at the first
 /// that is not, in the order of rule `explore`: exposed inputs, exposed outputs, then each
-/// instance in declaration order with its inputs, its outputs and its state.
+/// instance at every depth in the order of rule `nest` with its inputs, its outputs and, for an
+/// atom with state, its state, each named by its full instance path.
 pub fn require_finite(circuit: &Circuit) -> Result<(), Refusal> {
     let composite = circuit.name();
     let exposed = circuit
@@ -197,16 +198,18 @@ pub fn require_finite(circuit: &Circuit) -> Result<(), Refusal> {
         .iter()
         .chain(circuit.outputs())
         .map(|port| (&port.ty, format!("{composite}.{}", port.name)));
-    let inside = circuit.instances().iter().flat_map(|unit| {
-        let ports = unit
+    let inside = circuit.instances().iter().flat_map(|instance| {
+        let path = &instance.path;
+        let ports = instance
             .inputs
             .iter()
-            .chain(&unit.outputs)
-            .map(move |port| (&port.ty, format!("{composite}/{}.{}", unit.name, port.name)));
-        let state = unit
-            .state
-            .iter()
-            .map(move |state| (&state.ty, format!("{composite}/{}.state", unit.name)));
+            .chain(&instance.outputs)
+            .map(move |port| (&port.ty, format!("{composite}/{path}.{}", port.name)));
+        let state = instance
+            .unit
+            .and_then(|unit| circuit.units().get(unit))
+            .and_then(|unit| unit.state.as_ref())
+            .map(move |state| (&state.ty, format!("{composite}/{path}.state")));
         ports.chain(state)
     });
     match exposed.chain(inside).find(|(ty, _)| !ty.is_finite()) {
@@ -242,8 +245,7 @@ impl Combinations {
         let mut values = Vec::with_capacity(circuit.inputs().len());
         let mut count: u64 = 1;
         for port in circuit.inputs() {
-            let present = port.ty.values().unwrap_or_default();
-            count = count.saturating_mul(u64::try_from(present.len()).unwrap_or(u64::MAX));
+            count = count.saturating_mul(port.ty.cardinality().unwrap_or(u64::MAX));
             if count > EXPLORE_INPUT_LIMIT {
                 return Err(Refusal::new(
                     RefusalWord::ExplorationTooLarge,
@@ -256,7 +258,11 @@ impl Combinations {
                     ),
                 ));
             }
-            values.push(present);
+            values.push(
+                port.ty
+                    .values_within(EXPLORE_INPUT_LIMIT)
+                    .unwrap_or_default(),
+            );
         }
         Ok(Self {
             values,

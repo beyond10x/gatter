@@ -1,11 +1,9 @@
 //! Adversarial cases against `gatter-core`, each driven from a line of `spec/` or of the design:
 //! the reader, `check`, `step`, the scenario runner and the IO-free boundary.
 
-use std::time::{Duration, Instant};
-
 use gatter_core::{
-    Composite, Connection, RefusalWord, ScenarioFailure, State, Value, check, read, run_scenarios,
-    step,
+    Catalog, Composite, Connection, RefusalWord, ScenarioFailure, State, Value, check,
+    check_counted, read, run_scenarios, step,
 };
 
 use crate::boundary::io_uses;
@@ -308,22 +306,25 @@ fn chain(count: usize) -> String {
 }
 
 /// Design § 2 G8 names large circuits as a goal, and rule `tick` asks for "an order where every
-/// driver comes first", which a topological sort gives in time linear in the connections.
-/// `check` of 600 inverters in a chain takes seconds: the order is searched in cubic time
-/// (measured: 250 gates 0.28 s, 500 gates 1.4 s, 1,000 gates 11.6 s; declared against the
-/// signal, 150 gates 1.3 s and 400 gates over 60 s).
+/// driver comes first", which a topological sort gives in time linear in the connections. An
+/// earlier `check` searched the order in cubic time (measured: 250 gates 0.28 s, 500 gates
+/// 1.4 s, 1,000 gates 11.6 s). The work is counted in graph steps, not timed: 600 gates take at
+/// most twice the steps of 300.
 #[test]
-fn checking_a_chain_of_600_gates_takes_under_half_a_second() {
-    let composite = composite(&chain(600));
-    let start = Instant::now();
-    let circuit = check(&composite).expect("a chain is admitted");
-    let elapsed = start.elapsed();
+fn checking_a_chain_of_600_gates_is_linear() {
+    let count = |gates: usize| {
+        let (result, steps) = check_counted(&Catalog::atoms(), &composite(&chain(gates)));
+        (result.expect("a chain is admitted"), steps)
+    };
+    let (_, small) = count(300);
+    let (circuit, large) = count(600);
     let (outputs, _) = step(&circuit, &circuit.initial_state(), &[Value::True]);
     assert_eq!(outputs, [Value::True], "an even chain passes its input");
     assert!(
-        elapsed < Duration::from_millis(500),
-        "check of 600 gates took {elapsed:?}"
+        large <= 2 * small,
+        "{small} steps for 300 gates, {large} for 600"
     );
+    assert!(large <= 64 * 600, "{large} steps for 600 gates");
 }
 
 // ---------------------------------------------------------------- the IO-free boundary

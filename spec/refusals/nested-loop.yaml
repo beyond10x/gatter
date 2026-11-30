@@ -1,0 +1,39 @@
+# A cycle through a nested composite that is combinational inside: g.z -> p.x -> (inside `pass`:
+# x -> n.a -> n.z -> y) -> p.y -> g.b -> g.z. Rule `loop` gives instance `p` an edge from x to
+# y, since `pass` has a path of latency 0 from x to y; the cycle passes no element of latency 1 or
+# more. `pass` itself is admitted first (rule `check-order`). On the cycle, `p` is the first
+# instance of `ring` in declaration order and `x` its first input on it. Compare
+# spec/examples/nested.yaml, where the cycle through `t` passes a counter inside and is admitted.
+format: gatter/1
+composites:
+  - name: pass
+    summary: Negates x within the tick.
+    inputs:
+      - {name: x, type: bool}
+    outputs:
+      - {name: y, type: bool}
+    instances:
+      - {name: n, kind: not, params: {t: bool}}
+    connections:
+      - {from: x, to: n.a}
+      - {from: n.z, to: y}
+
+composite:
+  name: ring
+  summary: A gate and a nested negation feeding each other with no register between them.
+  inputs:
+    - {name: go, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: p, kind: pass}
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: go, to: g.a}
+    - {from: p.y, to: g.b}
+    - {from: g.z, to: p.x}
+    - {from: g.z, to: z}
+refuse:
+  command: check
+  word: CombinationalLoop
+  at: ring/p.x

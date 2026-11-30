@@ -49,6 +49,49 @@ fn refusals_search_too_large_is_refused_before_any_variant_is_evaluated() {
     );
 }
 
+/// `search` refuses `spec/<path>` with the word and place its `refuse` names, before any
+/// variant is evaluated; gives the refusal.
+fn refused_before_any_variant(path: &str) -> gatter_core::Refusal {
+    let document = spec_composite(path);
+    let expected = document
+        .refuse
+        .clone()
+        .expect("a refusal document names its refusal");
+    assert_eq!(expected.command, Command::Search);
+    let counting = Counting::default();
+    let refusal = match search(&document, &counting) {
+        Err(SearchError::Refused(refusal)) => refusal,
+        other => panic!("search admits spec/{path}: {other:?}"),
+    };
+    assert_eq!(
+        (refusal.word, refusal.at.as_str()),
+        (expected.word, expected.at.as_str()),
+        "{refusal}"
+    );
+    assert_eq!(
+        (counting.batches.get(), counting.evaluated.get()),
+        (0, 0),
+        "a variant was evaluated before the refusal"
+    );
+    refusal
+}
+
+/// Rule `search`: the variant that gives `g` the entry d16 has 65,537 atom instances, so the
+/// search is refused at the top composite, the detail naming the variant's delta.
+#[test]
+fn refusals_search_circuit_too_large_names_the_delta_of_its_variant() {
+    let refusal = refused_before_any_variant("refusals/search-circuit-too-large.yaml");
+    assert!(
+        refusal.detail.contains("more than 65,536") && refusal.detail.contains("k: d16"),
+        "{refusal}"
+    );
+}
+
+#[test]
+fn refusals_kind_point_params_is_refused_before_any_variant_is_evaluated() {
+    refused_before_any_variant("refusals/kind-point-params.yaml");
+}
+
 #[test]
 fn a_product_at_the_limit_is_not_refused() {
     let document = spec_composite("refusals/search-too-large.yaml");
