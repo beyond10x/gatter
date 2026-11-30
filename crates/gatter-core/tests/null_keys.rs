@@ -6,6 +6,9 @@
 //! every shape that a `gatter/1` file of `spec/` writes, and every entry of a `map<name, ...>`
 //! whose values have a shape, is written once as `null` in one document that the reader
 //! otherwise admits, and the reader must refuse that document at exactly that key.
+//!
+//! The same walk drives the leaves `integer` and `boolean` (shape `number`): a quoted value is
+//! never one of them, and neither is a scalar of another leaf.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -31,6 +34,8 @@ struct Site {
     at: String,
     steps: Vec<Step>,
     class: String,
+    /// The shape the value of the key has.
+    of: String,
 }
 
 #[derive(Clone)]
@@ -75,6 +80,7 @@ impl Walk<'_> {
                     at: at.clone(),
                     steps: steps.clone(),
                     class: class.clone(),
+                    of: value.to_owned(),
                 });
                 self.node(child, value, &at, &steps, &class);
             }
@@ -105,16 +111,17 @@ impl Walk<'_> {
                 at: at.clone(),
                 steps: steps.clone(),
                 class: class.clone(),
+                of: of.clone(),
             });
             self.node(child, of, &at, &steps, &class);
         }
     }
 }
 
-/// `node` with the value at `steps` replaced by `null`.
-fn nulled(node: &Node, steps: &[Step]) -> Node {
+/// `node` with the value at `steps` replaced by `with`.
+fn replaced(node: &Node, steps: &[Step], with: &Node) -> Node {
     let Some((first, rest)) = steps.split_first() else {
-        return Node::Null;
+        return with.clone();
     };
     match (node, first) {
         (Node::Map(entries), Step::Key(at)) => Node::Map(
@@ -123,7 +130,7 @@ fn nulled(node: &Node, steps: &[Step]) -> Node {
                 .enumerate()
                 .map(|(index, (key, value))| {
                     let value = if index == *at {
-                        nulled(value, rest)
+                        replaced(value, rest, with)
                     } else {
                         value.clone()
                     };
@@ -137,7 +144,7 @@ fn nulled(node: &Node, steps: &[Step]) -> Node {
                 .enumerate()
                 .map(|(index, item)| {
                     if index == *at {
-                        nulled(item, rest)
+                        replaced(item, rest, with)
                     } else {
                         item.clone()
                     }
@@ -253,7 +260,7 @@ fn every_key_written_as_null_is_refused_at_that_key() {
             } else {
                 RefusalWord::MalformedDocument
             };
-            match read(&text_of(&nulled(&tree, &site.steps))) {
+            match read(&text_of(&replaced(&tree, &site.steps, &Node::Null))) {
                 Ok(_) => faults.push(format!(
                     "spec/{path}: `{}: null` ({}) is admitted",
                     site.at, site.class
@@ -276,4 +283,101 @@ fn every_key_written_as_null_is_refused_at_that_key() {
         seen.len()
     );
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The value of `node` at `steps`.
+fn value_at<'a>(node: &'a Node, steps: &[Step]) -> &'a Node {
+    let Some((first, rest)) = steps.split_first() else {
+        return node;
+    };
+    let child = match (node, first) {
+        (Node::Map(entries), Step::Key(at)) => entries.get(*at).map(|(_, value)| value),
+        (Node::Seq(items), Step::Item(at)) => items.get(*at),
+        _ => None,
+    };
+    value_at(child.expect("a step that fits the tree"), rest)
+}
+
+/// A key of shape `integer` is read in a term (`mux-branch.weight`), which is read whole and
+/// refused at the key of its `structure` (shape `term`), so the walk does not reach it.
+const READ_IN_A_TERM: &[&str] = &["mux-branch.weight"];
+
+/// Shape `number`: a quoted value is never an integer or a boolean, and neither is a scalar of
+/// another leaf. Every key of shape `integer` or `boolean` that a `gatter/1` file of `spec/`
+/// writes is written once quoted with its own spelling and once as another plain scalar (for
+/// an integer a decimal and `true`, for a boolean `1`), in a document the reader otherwise
+/// admits, and the reader must refuse it as `MalformedDocument` at exactly that key. The walk
+/// must reach every such key the shapes declare.
+#[test]
+fn every_integer_and_boolean_key_refuses_a_quoted_or_other_scalar() {
+    let shapes = shapes();
+    let declared: BTreeSet<String> = shapes
+        .iter()
+        .flat_map(|shape| {
+            shape
+                .fields
+                .iter()
+                .filter(|field| field.of == "integer" || field.of == "boolean")
+                .map(move |field| format!("{}.{}", shape.name, field.name))
+        })
+        .filter(|class| !READ_IN_A_TERM.contains(&class.as_str()))
+        .collect();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut faults: Vec<String> = Vec::new();
+    for path in gatter_files() {
+        let text = spec_text(&path);
+        if read(&text).is_err() {
+            continue;
+        }
+        let tree = tree_of(&text);
+        let mut walk = Walk {
+            shapes: &shapes,
+            sites: Vec::new(),
+        };
+        walk.node(&tree, "document", "", &[], "");
+        for site in walk.sites {
+            let others = match site.of.as_str() {
+                "integer" => vec![Node::Str("0.5".to_owned()), Node::Bool(true)],
+                "boolean" => vec![Node::Int(1)],
+                _ => continue,
+            };
+            if !seen.insert(site.class.clone()) {
+                continue;
+            }
+            let spelling = match value_at(&tree, &site.steps) {
+                Node::Int(value) => value.to_string(),
+                Node::Bool(value) => value.to_string(),
+                other => {
+                    faults.push(format!(
+                        "spec/{path}: `{}` ({}) holds {other:?}, no plain {}",
+                        site.at, site.class, site.of
+                    ));
+                    continue;
+                }
+            };
+            for with in std::iter::once(Node::Str(spelling)).chain(others) {
+                let written = text_of(&with);
+                match read(&text_of(&replaced(&tree, &site.steps, &with))) {
+                    Ok(_) => faults.push(format!(
+                        "spec/{path}: `{}: {written}` ({}) is admitted",
+                        site.at, site.class
+                    )),
+                    Err(refusal)
+                        if refusal.word == RefusalWord::MalformedDocument
+                            && refusal.at == site.at => {}
+                    Err(refusal) => faults.push(format!(
+                        "spec/{path}: `{}: {written}` ({}) is refused as {refusal}",
+                        site.at, site.class
+                    )),
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    let missed: Vec<&String> = declared.difference(&seen).collect();
+    assert!(
+        missed.is_empty(),
+        "no file of spec/ writes these keys of shape integer or boolean, so the walk does not \
+         drive them: {missed:?}"
+    );
 }

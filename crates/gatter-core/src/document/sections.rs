@@ -41,6 +41,7 @@ pub struct Obligation {
 #[serde(deny_unknown_fields)]
 pub struct ExploreSection {
     /// The most ticks a trace has.
+    #[serde(deserialize_with = "crate::plain::integer")]
     pub bound: u32,
     /// The result; `None` in a refusal document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -53,13 +54,16 @@ pub struct ExploreSection {
 #[serde(deny_unknown_fields)]
 pub struct ExploreExpect {
     /// True when every reached state was explored within the bound.
+    #[serde(deserialize_with = "crate::plain::boolean")]
     pub complete: bool,
     /// The input combinations of one tick, every exposed input's value count times every
     /// opaque instance's outcome count; there exactly when the composite has an opaque
     /// instance at any depth (rule `explore`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::plain::option_integer")]
     pub combinations: Option<u64>,
     /// The number of states reached, the initial state included.
+    #[serde(deserialize_with = "crate::plain::integer")]
     pub reachable: u64,
     /// The reached states as a set; each names every instance with state.
     pub states: Vec<Assignment>,
@@ -159,6 +163,7 @@ pub enum PointKind {
 #[serde(deny_unknown_fields)]
 pub struct SearchExpect {
     /// The number of variants, stated before any is evaluated.
+    #[serde(deserialize_with = "crate::plain::integer")]
     pub product: u64,
     /// One per variant, in enumeration order.
     pub rows: Vec<SearchResultRow>,
@@ -239,6 +244,7 @@ pub struct ExpectedScenarioFailure {
     /// The scenario.
     pub name: Name,
     /// The tick, from 0.
+    #[serde(deserialize_with = "crate::plain::integer")]
     pub tick: u64,
     /// The exposed output, or `<instance>.state`.
     pub port: String,

@@ -105,18 +105,23 @@ pub struct FrontMember {
 pub struct GeneticSection {
     /// Seeds the generator of rule `prng`; default 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::plain::option_integer")]
     pub seed: Option<u64>,
     /// At least 2; default 16.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::plain::option_integer")]
     pub population: Option<u64>,
     /// At least 1; default 20.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::plain::option_integer")]
     pub generations: Option<u64>,
     /// The percent of children made by crossover, from 0 to 100; default 80.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::plain::option_integer")]
     pub crossover: Option<u64>,
     /// The percent of children that get one point mutated, from 0 to 100; default 30.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::plain::option_integer")]
     pub mutation: Option<u64>,
     /// The result these parameters must give; `None` in a refusal document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -169,10 +174,13 @@ impl GeneticParameters {
 #[serde(deny_unknown_fields)]
 pub struct GeneticExpect {
     /// The seed the run used.
+    #[serde(deserialize_with = "crate::plain::integer")]
     pub seed: u64,
     /// The distinct variants evaluated, stillborn ones and the base among them.
+    #[serde(deserialize_with = "crate::plain::integer")]
     pub evaluated: u64,
     /// Of those, the ones whose verdict is `stillborn`.
+    #[serde(deserialize_with = "crate::plain::integer")]
     pub stillborn: u64,
     /// The Pareto front of every evaluated variant, in the order of the variants.
     pub front: Vec<FrontMember>,
