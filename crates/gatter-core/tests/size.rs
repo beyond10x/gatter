@@ -146,3 +146,40 @@ fn checking_composites_nested_deep_is_linear() {
     let large = nested_steps(200);
     assert_linear((100, small), (200, large));
 }
+
+/// `count` exposed inputs folded by a chain of `and` gates into one output: each input joins
+/// the chain one gate further down. Flat, no nesting.
+fn folded(count: usize) -> String {
+    let mut text = String::from(
+        "format: gatter/1\ncomposite:\n  name: c\n  summary: A wide fold.\n  inputs:\n",
+    );
+    for index in 0..count {
+        text += &format!("    - {{name: x{index}, type: bool}}\n");
+    }
+    text += "  outputs: [{name: y, type: bool}]\n  instances:\n";
+    for index in 1..count {
+        text += &format!("    - {{name: g{index}, kind: and, params: {{t: bool}}}}\n");
+    }
+    text += "  connections:\n    - {from: x0, to: g1.a}\n";
+    for index in 1..count {
+        text += &format!("    - {{from: x{index}, to: g{index}.b}}\n");
+        if index > 1 {
+            text += &format!("    - {{from: g{}.z, to: g{index}.a}}\n", index - 1);
+        }
+    }
+    text += &format!("    - {{from: g{}.z, to: y}}\n", count - 1);
+    text
+}
+
+/// `check` of a flat composite is linear in its size (the module's claim): twice the inputs
+/// and gates, at most twice the steps. The per-input search of the pairs an instance of the
+/// composite would connect (rule `loop`) walks the rest of the chain from every input, so
+/// the work grows with the square of the inputs.
+#[test]
+fn checking_a_wide_fold_of_inputs_is_linear() {
+    let (small, admitted) = steps(&folded(200));
+    assert!(admitted);
+    let (large, admitted) = steps(&folded(400));
+    assert!(admitted);
+    assert_linear((200, small), (400, large));
+}
