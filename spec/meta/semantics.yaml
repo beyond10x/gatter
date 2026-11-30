@@ -26,8 +26,8 @@ meta:
         latency 1 (`register`, `counter`, `timer`) computes its outputs from its state at the
         start of the tick. A port a connection drives carries its driver's value read as a
         value of its own type (rule `rule-1`); an exposed output carries the value of its
-        driver. Then every atom instance with state takes its next state. Scenarios,
-        exploration and search all use this one function.
+        driver read as a value of its own type. Then every atom instance with state takes its
+        next state. Scenarios, exploration and search all use this one function.
 
     - name: absent
       text: >-
