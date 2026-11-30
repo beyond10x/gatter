@@ -549,7 +549,7 @@ entities:
         type: gatter.kernel.KindId
       - name: structure
         type: Optional<Json>
-        summary: "How the instances compose for every KPI with a rule (rule `kpi-compose`, `spec/meta/documents.yaml`, shape `term`): an instance name, or one of `series`, `parallel`, `fallback` and `mux`. Absent where no KPI reads it."
+        summary: "How the instances compose for every KPI with a rule (rule `kpi-compose`, `spec/meta/documents.yaml`, shape `term`): an instance name, or one of `series`, `parallel`, `fallback` and `mux`. Present on the top composite and on every entry exactly when the top composite has a `kpis` key."
     relations:
       # A composite is a component (design § 3.6) and declares exactly one kind, which holds its
       # exposed ports, contract and scenarios. The owner decided `owns`; ESS refuses an `owns`

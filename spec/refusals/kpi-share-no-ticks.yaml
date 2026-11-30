@@ -16,6 +16,7 @@ composite:
     - {from: x, to: g.a}
     - {from: y, to: g.b}
     - {from: g.z, to: z}
+  structure: g
   kpis:
     - name: hits
       unit: ratio

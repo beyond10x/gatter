@@ -36,7 +36,7 @@ meta:
         - {name: format, of: text, required: true, summary: "Always `gatter/1`, the first key; any other value or none is `UnsupportedFormat`."}
         - {name: kind, of: kind, required: false, summary: "A kind declaration. Exactly one of `kind`, `composite`, `meta`."}
         - {name: composite, of: composite, required: false, summary: "A composite: the top composite, the one `check`, `run`, `explore` and `search` are given."}
-        - {name: composites, of: list<composite>, required: false, summary: "Composite documents only: the composites the top composite nests, each a kind that the top composite and every later entry may instantiate by its name (rule `nest`). Default `[]`. An entry has no `scenarios`, `properties` or `kpis` key, not even an empty list; its name is no atom's, no earlier entry's and not the top composite's; the top composite reaches every entry. Else `MalformedDocument` at `composites[i].scenarios`, `composites[i].properties`, `composites[i].kpis` or `composites[i]`, the first fault in the order of rule `entries`, which also says what reaching is. An entry may have a `structure` (rule `kpi-compose`)."}
+        - {name: composites, of: list<composite>, required: false, summary: "Composite documents only: the composites the top composite nests, each a kind that the top composite and every later entry may instantiate by its name (rule `nest`). Default `[]`. An entry has no `scenarios`, `properties` or `kpis` key, not even an empty list; its name is no atom's, no earlier entry's and not the top composite's; the top composite reaches every entry. An entry has a `structure` exactly when the top composite has a `kpis` key (shape `composite`, key `structure`). Else `MalformedDocument` at `composites[i].scenarios`, `composites[i].properties`, `composites[i].kpis`, `composites[i].structure`, `composite.kpis` or `composites[i]`, the first fault in the order of rule `entries`, which also says what reaching is."}
         - {name: meta, of: meta, required: false, summary: "A part of the meta-spec."}
         - {name: check, of: check, required: false, summary: "Composite documents only: what `check` gives."}
         - {name: explore, of: explore, required: false, summary: "Composite documents only: the exploration and what it gives."}
@@ -187,7 +187,7 @@ meta:
         - {name: scenarios, of: list<composite-scenario>, required: false, summary: "Default `[]`. The top composite's only: the key on an entry of `composites` is refused, empty or not (rule `entries`)."}
         - {name: properties, of: list<property>, required: false, summary: "Default `[]`. The top composite's only: the key on an entry of `composites` is refused, empty or not (rule `entries`)."}
         - {name: kpis, of: list<kpi-declaration>, required: false, summary: "Default `[]`. The KPIs of the composite, part of its contract (design § 7.4, rule `kpi`), in the order that orders every KPI list and vector. The top composite's only: the key on an entry of `composites` is refused, empty or not (rule `entries`)."}
-        - {name: structure, of: term, required: false, summary: "How the composite's instances compose, which every KPI of a rule reads (rule `kpi-compose`): required on the top composite when a KPI has a rule other than `measured`, and on every entry an instance of which a term reaches. Absent otherwise."}
+        - {name: structure, of: term, required: false, summary: "How the composite's instances compose, which every KPI of a rule reads (rule `kpi-compose`). Present exactly when the top composite has a `kpis` key, on the top composite and on every entry of `composites` alike, also when every KPI is `measured` and no structure is read, and also for `kpis: []` (a key counts by being written). A `structure` where the top composite has no `kpis` key is `MalformedDocument` at that `structure` (`composite.structure`, `composites[i].structure`); a `kpis` key where the top composite or an entry has no `structure` is `MalformedDocument` at `composite.kpis`, the detail naming the composite with no structure. The reader holds the top composite to this once its `kpis` are read (rule `kpi`), before the entries, and each entry at fault (4) of rule `entries`."}
 
     - name: kpi-declaration
       summary: "One KPI of the top composite (design § 7.4): what it is called and measured in, which way is better, what it must stay within, how it composes and how it is measured. Rules `kpi`, `kpi-compose` and `kpi-measure` say what each key does; each fault below is `MalformedDocument` at the key named, `composite.kpis[i].<key>`, the first in the order of the keys as listed here, and for the whole list `composite.kpis[j].name` at the later of two equal names."
@@ -219,7 +219,7 @@ meta:
         - {name: share, of: predicate, required: false, summary: "That number divided by the number of ticks of all scenarios; `InvalidKpi` when there are none."}
 
     - name: number
-      summary: "A finite YAML integer or decimal; `.nan`, `.inf` and a value that does not fit a binary64 are `MalformedDocument` at the key that holds it. A value is read as an IEEE 754 binary64 (rule `kpi-compose`)."
+      summary: "A finite YAML integer or decimal, written plain; `.nan`, `.inf`, a value that does not fit a binary64 and a quoted scalar (`'2'`, `\"9\"`, a string whatever it spells) are `MalformedDocument` at the key that holds it. A value is read as an IEEE 754 binary64 (rule `kpi-compose`)."
       fields: []
 
     - name: instance
@@ -304,7 +304,7 @@ meta:
         - {name: expect, of: search-expect, required: false, summary: "The result; absent in a refusal document."}
 
     - name: genetic
-      summary: "The parameters of a genetic search (rule `genetic`). A value outside its range is `MalformedDocument` at `search.genetic.<key>`; so is `population` times `generations` plus one above the kernel constant `search_limit`, at `search.genetic.generations`."
+      summary: "The parameters of a genetic search (rule `genetic`). A value outside its range is `MalformedDocument` at `search.genetic.<key>`; so is `population` times `generations` plus one above the kernel constant `search_limit`, at `search.genetic.generations`. The first fault in the order of the keys as listed here is the refusal; the product is a fault of `generations`, checked after its range and before `crossover`."
       fields:
         - {name: seed, of: integer, required: false, summary: "From 0 to 18446744073709551615; seeds the generator of rule `prng`. Default 0. `--seed <n>` replaces it."}
         - {name: population, of: integer, required: false, summary: "At least 2; the size of the population. Default 16."}
@@ -333,7 +333,7 @@ meta:
         - {name: name, of: name, required: true, summary: "Unique in the search."}
         - {name: point, of: word<point>, required: true, summary: "`kind` or `source`."}
         - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`) of the top composite; a point never reaches into a nested composite; no two points of one search name the same place (rule `search`)."}
-        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports and the same parameters as the base instance's kind that resolves the references the document makes below the instance (rule `search`), or endpoints of outputs (`source`); the first is the base circuit's. A name that is an entry of `composites` reaches that entry (rule `entries`). Other values are refused up front (rule `search`)."}
+        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports and the same parameters as the base instance's kind that resolves the references the document makes below the instance (rule `search`), or endpoints of outputs (`source`); the first is the base circuit's. A name that is an entry of `composites` reaches that entry (rule `entries`). No value is listed twice in one point. Other values are refused up front (rule `search`)."}
 
     - name: search-expect
       summary: The result of `search`.

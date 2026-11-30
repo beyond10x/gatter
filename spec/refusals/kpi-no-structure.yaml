@@ -1,6 +1,6 @@
-# A KPI with a rule and a composite with no `structure`: the rule has nothing to compose over
-# (rule `kpi-compose`, step 2 of rule `kpi`). `check` admits the document; `kpi` refuses it as
-# `InvalidKpi` at the top composite.
+# A composite with a `kpis` key and no `structure`: the structure is there exactly when `kpis` is
+# (shape `composite`, key `structure`), so the reader refuses the document, for every command, at
+# the key that is there.
 format: gatter/1
 composite:
   name: tiny
@@ -19,6 +19,6 @@ composite:
   kpis:
     - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2}}
 refuse:
-  command: kpi
-  word: InvalidKpi
-  at: tiny
+  command: check
+  word: MalformedDocument
+  at: composite.kpis

@@ -1,7 +1,7 @@
-# The instance `e` is of the entry `pair`, which has no `structure`: its value cannot come from
-# figures, since an entry is no atom, so the entry must say how its instances compose (rule
-# `kpi-compose`, step 2 of rule `kpi`). `check` admits the document; `kpi` refuses it as
-# `InvalidKpi` at the instance of the entry.
+# The top composite has a `kpis` key and the entry `pair` has no `structure`: an entry has its
+# structure exactly when the top composite has `kpis` (shape `composite`, key `structure`; rule
+# `entries`, fault 4). The reader refuses the document, for every command, at the key that is
+# there, `composite.kpis`, the detail naming the entry.
 format: gatter/1
 composites:
   - name: pair
@@ -35,6 +35,6 @@ composite:
   kpis:
     - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2}}
 refuse:
-  command: kpi
-  word: InvalidKpi
-  at: tiny/e
+  command: check
+  word: MalformedDocument
+  at: composite.kpis

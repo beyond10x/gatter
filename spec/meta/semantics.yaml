@@ -457,10 +457,11 @@ meta:
         one entry they run in this order, and the first fault is the refusal of the document, a
         `MalformedDocument` at the path named: (1) a `scenarios` key, at `composites[i].scenarios`;
         (2) a `properties` key, at `composites[i].properties`; (3) a `kpis` key, at
-        `composites[i].kpis`; (4) a name that is an atom's; (5) a name equal to an earlier
-        entry's; (6) a name equal to the top composite's; (7) an entry that is not reached; (4)
-        to (7) at `composites[i]`. A `structure` key is no fault (rule `kpi-compose`). A key
-        counts by being written:
+        `composites[i].kpis`; (4) a `structure` that is there without the top composite's
+        `kpis` key, or missing with it, at the key that is there (shape `composite`, key
+        `structure`, which states the rule once); (5) a name that is an atom's; (6) a name
+        equal to an earlier entry's; (7) a name equal to the top composite's; (8) an entry that
+        is not reached; (5) to (8) at `composites[i]`. A key counts by being written:
         `scenarios: []` is refused like a list with scenarios in it, so that a key an entry may
         not have is refused whatever it holds. The top composite reaches an entry when an
         instance of the top composite names it, when a value of a `kind` point of the document's
@@ -560,7 +561,12 @@ meta:
         an unknown instance or port is `UnknownInstance` or `UnknownPort`; a first value that is
         not the base circuit's is `MalformedDocument`; a point that names the same place as an
         earlier one (two `kind` points at one instance, or two `source` points at one input) is
-        `MalformedDocument` at `search.points[j]`, j the later point; a value of a `kind` point
+        `MalformedDocument` at `search.points[j]`, j the later point; a value listed a second
+        time in one point (the same kind name or the same endpoint, as written) is
+        `MalformedDocument` at `search.points[i].values[j]`, j its second occurrence, for an
+        exhaustive and a genetic search alike (decided here: two equal values would make two
+        variants of one circuit, two rows of one table and two genomes of one variant); a value
+        of a `kind` point
         that is not a kind with the same ports as the base instance's kind (design § 7.2, a
         compatible contract; an unknown kind included; an entry of `composites` is a kind, and
         a value that names one reaches it, rule `entries`), or that does not take the same
@@ -724,7 +730,17 @@ meta:
         by the sum of the weights, the numerator summed left to right and the denominator an
         exact integer (decided here: the weights are written in the structure, since an
         oracle's distribution is not in v0.1, rule `oracle`). A list of one operand has the
-        value of its operand exactly. The value of an instance a term names is `figures[kind]`
+        value of its operand exactly. The constant `kpi_value_limit` bounds every value of a
+        composition, not only the figures: every running result of a sum, a product or a
+        greatest-of from left to right, every complement and running product of a `fallback`
+        of `reliability`, every weighted value wi × vi of a `mux` and every running sum of its
+        numerator, and the value of every term, each at most `kpi_value_limit` in absolute
+        value (decided here: so a composition of integer figures stays an integer below 2^53,
+        exact in binary64, a `mux` numerator included, whatever the number of instances). The
+        first value past it, in the order of the walk below and left to right within a term,
+        is `InvalidKpi` at the path of the composite whose structure is being walked
+        (`<composite>`, or `<path>/<name>` inside an entry), the detail naming the KPI and the
+        value. The value of an instance a term names is `figures[kind]`
         of the KPI for an instance of an atom or an opaque kind, and for an instance of an
         entry of `composites` the value of that entry's own `structure` under the same KPI
         (the figures are the KPI's, one table for the whole document). An instance that no term
@@ -732,12 +748,14 @@ meta:
         kind of the circuit being derived: in a variant, a `kind` point's value. Step 2 of rule
         `kpi` takes, for each KPI with a rule in KPI order, the structure of the top composite
         at path `<composite>` and walks it depth first, operands in order, the first fault being
-        the refusal: no `structure` at the path of the composite being walked is `InvalidKpi`
-        there; a name that is no instance of it is `UnknownInstance` at `<path>/<name>`; a name
+        the refusal (the reader has given every composite a `structure`, shape `composite`, key
+        `structure`): a name that is no instance of it is `UnknownInstance` at
+        `<path>/<name>`; a name
         a second time in one structure is `InvalidKpi` at `<path>/<name>`; an instance of an
         atom or opaque kind with no figure for the KPI is `InvalidKpi` at `<path>/<name>`; an
         instance of an entry is walked at once, its structure at `<path>/<name>`, so its own
-        instances are at `<path>/<name>/<instance>` (rule `nest`). The value derived is the
+        instances are at `<path>/<name>/<instance>` (rule `nest`); a value past
+        `kpi_value_limit` is `InvalidKpi` at `<path>` as said above. The value derived is the
         value of the top composite's structure. A KPI whose word is `measured` has no derived
         value and its structure is not read.
 
@@ -807,7 +825,11 @@ meta:
         `mutation` 30 (percent); the reader holds them to their ranges and
         `population` × (`generations` + 1) to `search_limit`, the most evaluations (else
         `MalformedDocument` at `search.genetic.<key>`, at `search.genetic.generations` for the
-        product). The document must declare KPIs (else `MalformedDocument` at
+        product). The faults are reported in key order, `seed`, `population`, `generations`,
+        `crossover`, `mutation`, the first being the refusal; the product is checked at
+        `generations` in that order, after the range of `generations` and before `crossover`,
+        so a `population` out of range is refused before a product past the limit, and a
+        product past the limit before a `crossover` out of range. The document must declare KPIs (else `MalformedDocument` at
         `composite.kpis`). The search first takes the steps of rule `search` that come before
         its product (the base composite, the points, the values of the kind points, the base
         circuit's KPI steps) and holds the `require` bound of rule `search`; it does not hold

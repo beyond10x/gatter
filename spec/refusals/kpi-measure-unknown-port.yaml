@@ -21,6 +21,7 @@ composite:
       ticks:
         - in: {x: true, y: true}
           out: {z: true}
+  structure: g
   kpis:
     - name: hits
       unit: ticks

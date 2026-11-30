@@ -19,7 +19,7 @@ meta:
       summary: "The most atom instances a flattened circuit has, at every depth of nesting; a larger one is refused as `CircuitTooLarge`, found by counting per composite without flattening (rule `flatten`)."
     - name: kpi_value_limit
       value: 1000000000
-      summary: "The greatest absolute value of a KPI figure, bound or tolerance a document may write; a larger one is `MalformedDocument` at its key. With at most `flatten_limit` instances a sum of figures stays below 2^53, so a sum of integers is exact in binary64 (rule `kpi-compose`)."
+      summary: "The greatest absolute value of a KPI figure, bound or tolerance a document may write, a larger one being `MalformedDocument` at its key, and of every value of a composition, every intermediate value and a `mux` numerator included, a larger one being `InvalidKpi` (rule `kpi-compose`). So a composition of integer figures stays below 2^53 and exact in binary64."
     - name: implication_limit
       value: 65536
       summary: "The most assignments over which rule 2 is decided by enumeration (design § 9.1, Q4); not used by the slice, which records every assumption as an obligation."
