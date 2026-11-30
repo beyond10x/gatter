@@ -1,10 +1,11 @@
 [package]
 name = "gatter-core"
-version = "0.0.0"
+version.workspace = true
 description = "The IO-free kernel of gatter: the gatter/1 reader, check, step, the scenario runner and KPIs"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+repository.workspace = true
 autotests = false
 
 [lib]

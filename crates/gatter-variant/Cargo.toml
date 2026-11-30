@@ -1,10 +1,11 @@
 [package]
 name = "gatter-variant"
-version = "0.0.0"
+version.workspace = true
 description = "Sparse structural variants of a gatter circuit and the exhaustive and genetic searches over them, parallel only through a host executor"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+repository.workspace = true
 autotests = false
 
 [lib]

@@ -172,7 +172,7 @@ dependencies = [
 
 [[package]]
 name = "gatter-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "gatter-core",
  "gatter-explore",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "gatter-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde-saphyr",
@@ -195,14 +195,14 @@ dependencies = [
 
 [[package]]
 name = "gatter-explore"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "gatter-core",
 ]
 
 [[package]]
 name = "gatter-modelspec"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "blake3",
  "gatter-core",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "gatter-variant"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "gatter-core",
  "gatter-explore",
@@ -222,7 +222,7 @@ dependencies = [
 
 [[package]]
 name = "gatter-xtask"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "getrandom"

@@ -34,6 +34,7 @@ const USAGE: &str = "\
 usage: gatter <command> <file> [--threads <n>] [--genetic] [--seed <n>]
                               [--weights <instance>=<file>]...
        gatter learn <file> --modelspec <path> --out <directory> [--backend cpu|vulkan]
+       gatter --version | -V
 
 Reads one gatter/1 file, hands it to the kernel and prints the result on stdout as YAML, in the
 shape of the file's own `expect` block.
@@ -59,6 +60,7 @@ commands:
                                 under the directory, run `<path> train` (modelspec 0.28.0,
                                 backend cpu unless vulkan is given); prints one line
                                 `<instance> blake3:<hex>` per node
+  --version, -V                 print `gatter <version>`
 
 run, explore, search and kpi read the checkpoint of a learned node from the file `weights`
 names, beside the document; --weights <instance>=<file> (repeatable) reads that instance's from
@@ -83,6 +85,10 @@ fn main() -> ExitCode {
     let invocation = match args::parse(std::env::args_os().skip(1)) {
         Ok(Parsed::Help) => {
             return write_or_fail(&mut std::io::stdout().lock(), USAGE, 0);
+        }
+        Ok(Parsed::Version) => {
+            let text = concat!("gatter ", env!("CARGO_PKG_VERSION"), "\n");
+            return write_or_fail(&mut std::io::stdout().lock(), text, 0);
         }
         Ok(Parsed::Invocation(invocation)) => invocation,
         Err(message) => {
