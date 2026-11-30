@@ -1,0 +1,26 @@
+# A list of up to 4 elements into a list of up to 2: a value of 3 or 4 elements does not fit,
+# so not a subtype (rule 1). The first connection is admitted: list<bool, 2> into list<tri, 4>,
+# since bool is a subtype of tri and 2 <= 4 (lists are covariant). `check` reads no list value;
+# exploration would refuse the circuit as non-finite.
+format: gatter/1
+composite:
+  name: lists
+  summary: A short bool list wired into a long tri list register, and a long list into a short one.
+  inputs:
+    - {name: short, type: {list: [bool, 2]}}
+    - {name: long, type: {list: [bool, 4]}}
+  outputs:
+    - {name: wide, type: {list: [tri, 4]}}
+    - {name: narrow, type: {list: [bool, 2]}}
+  instances:
+    - {name: a, kind: register, params: {t: {list: [tri, 4]}, init: []}}
+    - {name: b, kind: register, params: {t: {list: [bool, 2]}, init: []}}
+  connections:
+    - {from: short, to: a.d}
+    - {from: long, to: b.d}
+    - {from: a.q, to: wide}
+    - {from: b.q, to: narrow}
+refuse:
+  command: check
+  word: TypeMismatch
+  at: lists/b.d

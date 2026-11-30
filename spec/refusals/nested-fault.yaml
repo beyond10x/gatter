@@ -1,0 +1,85 @@
+# The shape of spec/examples/nested.yaml with one fault two levels down: inside `edge`, the
+# register `last` holds tri, so last.q (tri) drives was_low.a (bool), and tri is not a subtype of
+# bool (rule 1). x (bool) into last.d (tri) is admitted. By rule `check-order`, `meter` is checked
+# after its nested composites: `t` at meter/t, inside it `e` at meter/t/e, where the fault is. The
+# refusal names it by its full instance path (rule `nest`).
+format: gatter/1
+composites:
+  - name: edge
+    summary: An edge detector whose register holds tri.
+    inputs:
+      - {name: x, type: bool}
+    outputs:
+      - {name: rise, type: bool}
+    instances:
+      - {name: last, kind: register, params: {t: tri, init: false}}
+      - {name: was_low, kind: not, params: {t: bool}}
+      - {name: both, kind: and, params: {t: bool}}
+    connections:
+      - {from: x, to: last.d}
+      - {from: last.q, to: was_low.a}
+      - {from: x, to: both.a}
+      - {from: was_low.z, to: both.b}
+      - {from: both.z, to: rise}
+
+  - name: tally
+    summary: Counts the rises of x from 0 to 3 and wraps; clear returns to 0.
+    inputs:
+      - {name: x, type: bool}
+      - {name: clear, type: bool}
+    outputs:
+      - {name: count, type: {int: [0, 3]}}
+    instances:
+      - {name: e, kind: edge}
+      - {name: c, kind: counter, params: {t: {int: [0, 3]}}}
+    connections:
+      - {from: x, to: e.x}
+      - {from: e.rise, to: c.inc}
+      - {from: clear, to: c.reset}
+      - {from: c.q, to: count}
+
+composite:
+  name: meter
+  summary: The nested example with a type fault inside its innermost composite.
+  inputs:
+    - {name: x, type: bool}
+    - {name: ack, type: bool}
+  outputs:
+    - {name: level, type: {enum: [empty, some, full]}}
+  instances:
+    - name: t
+      kind: tally
+    - name: lvl
+      kind: map
+      params:
+        from: {int: [0, 3]}
+        to: {enum: [empty, some, full]}
+        table:
+          - {in: 0, out: empty}
+          - {in: 1, out: some}
+          - {in: 2, out: full}
+          - {in: 3, out: full}
+    - name: is_full
+      kind: map
+      params:
+        from: {enum: [empty, some, full]}
+        to: bool
+        table:
+          - {in: empty, out: false}
+          - {in: some, out: false}
+          - {in: full, out: true}
+    - name: done
+      kind: and
+      params: {t: bool}
+  connections:
+    - {from: x, to: t.x}
+    - {from: done.z, to: t.clear}
+    - {from: t.count, to: lvl.a}
+    - {from: lvl.z, to: level}
+    - {from: lvl.z, to: is_full.a}
+    - {from: is_full.z, to: done.a}
+    - {from: ack, to: done.b}
+refuse:
+  command: check
+  word: TypeMismatch
+  at: meter/t/e/was_low.a

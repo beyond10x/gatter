@@ -1,0 +1,56 @@
+format: gatter/1
+kind:
+  name: timer
+  summary: "Counts ticks, no wall clock: over int<0..n>, `due` is true exactly n ticks after the last tick with `start` true; state 0 is idle."
+  parameters:
+    - {name: t, sort: type, one_of: [int]}
+  inputs:
+    - {name: start, type: bool}
+  outputs:
+    - {name: due, type: bool}
+  contract:
+    latency: 1
+    state: {param: t}
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: due-after-n-ticks
+      summary: "Over int<0..2>: started at tick 0, due at tick 2, then idle."
+      params: {t: {int: [0, 2]}}
+      ticks:
+        - {in: {start: true}, out: {due: false}, next: 2}
+        - {in: {start: false}, out: {due: false}, next: 1}
+        - {in: {start: false}, out: {due: true}, next: 0}
+        - {in: {start: false}, out: {due: false}, next: 0}
+    - name: restart-postpones
+      summary: "A start while counting restarts from n: started at ticks 0 and 1, due at tick 3."
+      params: {t: {int: [0, 2]}}
+      ticks:
+        - {in: {start: true}, out: {due: false}, next: 2}
+        - {in: {start: true}, out: {due: false}, next: 2}
+        - {in: {start: false}, out: {due: false}, next: 1}
+        - {in: {start: false}, out: {due: true}, next: 0}
+    - name: due-reads-the-state
+      summary: "A start on the tick `due` is true keeps that `due` and restarts: due again two ticks later."
+      params: {t: {int: [0, 2]}}
+      ticks:
+        - {in: {start: true}, out: {due: false}, next: 2}
+        - {in: {start: false}, out: {due: false}, next: 1}
+        - {in: {start: true}, out: {due: true}, next: 2}
+        - {in: {start: false}, out: {due: false}, next: 1}
+        - {in: {start: false}, out: {due: true}, next: 0}
+    - name: one-tick
+      summary: "Over int<0..1> it is due on the tick after the start."
+      params: {t: {int: [0, 1]}}
+      ticks:
+        - {in: {start: true}, out: {due: false}, next: 1}
+        - {in: {start: false}, out: {due: true}, next: 0}
+    - name: absent-acts-as-false
+      summary: An absent `start` does not start the timer and does not stop it.
+      params: {t: {int: [0, 2]}}
+      ticks:
+        - {in: {start: absent}, out: {due: false}, next: 0}
+        - {in: {start: true}, out: {due: false}, next: 2}
+        - {in: {start: absent}, out: {due: false}, next: 1}
+        - {in: {start: absent}, out: {due: true}, next: 0}

@@ -1,0 +1,38 @@
+format: gatter/1
+kind:
+  name: merge
+  summary: "Fan-in with a declared priority: one input per name of `priority`, and `z` is the first of them that is present, absent when none is."
+  parameters:
+    - {name: t, sort: type}
+    - {name: priority, sort: names}
+  inputs:
+    - {each: priority, type: {param: t}}
+  outputs:
+    - {name: z, type: {param: t}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: first-present-wins
+      summary: "`primary` wins when present; `backup` fills in when it is absent; nothing present gives absent."
+      params: {t: bool, priority: [primary, backup]}
+      ticks:
+        - {in: {primary: true, backup: false}, out: {z: true}}
+        - {in: {primary: absent, backup: false}, out: {z: false}}
+        - {in: {primary: false, backup: true}, out: {z: false}}
+        - {in: {primary: absent, backup: absent}, out: {z: absent}}
+    - name: priority-is-declared-order
+      summary: "The order of `priority` decides, not the names: here `b` is first."
+      params: {t: {enum: [red, green]}, priority: [b, a]}
+      ticks:
+        - {in: {a: red, b: green}, out: {z: green}}
+        - {in: {a: red, b: absent}, out: {z: red}}
+    - name: three-inputs
+      summary: "With three inputs the first present one in order wins, even the last."
+      params: {t: {int: [0, 9]}, priority: [first, second, third]}
+      ticks:
+        - {in: {first: absent, second: 4, third: 7}, out: {z: 4}}
+        - {in: {first: absent, second: absent, third: 7}, out: {z: 7}}
+        - {in: {first: 1, second: absent, third: 7}, out: {z: 1}}

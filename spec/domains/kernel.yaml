@@ -33,9 +33,9 @@ types:
 
   - name: gatter.kernel.ValueText
     kind: newtype
-    of: String
+    of: Json
     naming:
-      summary: "A value as a `gatter/1` document writes it: `true` or `false` (bool and tri), `unknown` (tri), an enum variant's name, or `absent` (rule T2)."
+      summary: "A value as a `gatter/1` document writes it, read against a type (`spec/meta/documents.yaml`, shape `value`): `true` or `false` (bool and tri), `unknown` (tri), an integer (int), an enum variant's name, a string of `0` and `1` (bits), a mapping of every field (record), `none` or the held value (option), a sequence (list), or `absent` (rule T2). Json since integers, records and lists are not strings."
 
   - name: gatter.kernel.CompositeId
     kind: newtype
@@ -59,7 +59,7 @@ types:
     kind: newtype
     of: String
     naming:
-      summary: "Where a refusal or a mutation point is, from the outermost composite: `<composite>`, `<composite>.<port>`, `<composite>/<instance>` or `<composite>/<instance>.<port>` (design § 3.6). A reader refusal names the document key at fault instead (`format`)."
+      summary: "Where a refusal is, from the outermost composite (design § 3.6): the composite's name, then `/<instance>` once per level of nesting, each the name of an instance in the composite above it, then `.<port>` when it names a port: `meter`, `meter.x`, `meter/t`, `meter/t/e/was_low.a` (rule `nest`, `spec/meta/semantics.yaml`). A reader refusal names the document key at fault instead (`format`)."
 
   - name: gatter.kernel.PropertyId
     kind: newtype
@@ -150,7 +150,7 @@ types:
         type: Integer
       - name: port
         type: String
-        summary: The output port, or `<instance>.state` for a state.
+        summary: "The output port, or `<instance>.state` for a state, `<instance>` the path of an atom instance below the composite (`t/c.state`)."
       - name: expected
         type: gatter.kernel.ValueText
       - name: actual
@@ -182,8 +182,19 @@ types:
   - name: gatter.kernel.TypeForm
     kind: enum
     naming:
-      summary: The type constructors of the slice (`spec/meta/types.yaml`), and `param`, a type a kind's parameter names.
-    variants: [bool, tri, enum, text, param]
+      summary: The type constructors (`spec/meta/types.yaml`, design § 3.2 without `tensor` and `schema`), and `param`, a type a kind's parameter names.
+    variants: [bool, tri, int, enum, bits, record, option, list, text, bytes, param]
+
+  - name: gatter.kernel.RecordField
+    kind: struct
+    naming:
+      summary: "One field of a `record` type, `{name, type}`. A field whose type is an `option` is not required: rule 1 admits a record without it."
+    fields:
+      - name: name
+        type: gatter.kernel.Name
+      - name: type_id
+        type: gatter.kernel.PortTypeId
+        summary: The field's type.
 
   - name: gatter.kernel.AbsentPolicy
     kind: enum
@@ -195,7 +206,7 @@ types:
     kind: enum
     naming:
       summary: What a kind's parameter holds (`spec/meta/documents.yaml`, set `sort`).
-    variants: [type, value, ports, states, state, transitions]
+    variants: [type, value, ports, states, state, transitions, word, names, table]
 
   - name: gatter.kernel.Parameter
     kind: struct
@@ -212,11 +223,14 @@ types:
       - name: of
         type: Optional<gatter.kernel.Name>
         summary: For sort `value`, the type parameter the value is of; for sort `state`, the states parameter.
+      - name: words
+        type: List<gatter.kernel.Name>
+        summary: For sort `word`, the words the parameter admits; empty for every other sort.
 
 entities:
   - name: gatter.kernel.ComponentKind
     naming:
-      summary: A component kind (design § 3.5, § 3.7); `document.kind` of a `gatter/1` kind declaration. The five atoms of the slice are kinds.
+      summary: A component kind (design § 3.5, § 3.7); `document.kind` of a `gatter/1` kind declaration. The atoms of `spec/atoms/` are kinds, and so is every composite of a document (design § 3.6), which an instance names like an atom.
     identity:
       name: kind_id
       type: gatter.kernel.KindId
@@ -278,7 +292,7 @@ entities:
 
   - name: gatter.kernel.PortType
     naming:
-      summary: "The type of a port (design § 3.2); the `type` key of a port in a `gatter/1` document: `bool`, `tri`, `text`, `{enum: [...]}` or `{param: <name>}`."
+      summary: "The type of a port or a state (design § 3.2); the `type` key of a port in a `gatter/1` document: `bool`, `tri`, `{int: [<lo>, <hi>]}`, `{enum: [...]}`, `{bits: <n>}`, `{record: [...]}`, `{option: <type>}`, `{list: [<type>, <max>]}`, `text`, `bytes` or `{param: <name>}`. A type of `option`, `list` or `record` holds other types, each a type of its own."
     identity:
       name: type_id
       type: gatter.kernel.PortTypeId
@@ -291,6 +305,30 @@ entities:
       - name: param
         type: Optional<gatter.kernel.Name>
         summary: The kind parameter a `param` type names.
+      - name: lo
+        type: Optional<Integer>
+        summary: The least value of an `int` type; absent for every other form.
+      - name: hi
+        type: Optional<Integer>
+        summary: The greatest value of an `int` type, at least `lo`; absent for every other form.
+      - name: width
+        type: Optional<Integer>
+        summary: The number of bits of a `bits` type, 1 to 64; absent for every other form.
+      - name: max
+        type: Optional<Integer>
+        summary: The most elements of a `list` type, at least 1; absent for every other form.
+      - name: fields
+        type: List<gatter.kernel.RecordField>
+        summary: The fields of a `record` type, in declared order; empty for every other form.
+      - name: element_type_id
+        type: Optional<gatter.kernel.PortTypeId>
+        summary: The type an `option` holds or a `list` holds elements of; absent for every other form.
+    relations:
+      - name: element
+        kind: references
+        target: gatter.kernel.PortType
+        cardinality: one
+        via: element_type_id
     lifecycle:
       initial: Declared
       states: [Declared]
@@ -307,7 +345,7 @@ entities:
         type: gatter.kernel.KindId
       - name: latency
         type: Integer
-        summary: Ticks from an input to an output; 0 for a gate and an `fsm`, 1 for a `register`.
+        summary: "Ticks from an input to an output: 0 for a combinational atom and an `fsm`, 1 for `register`, `counter` and `timer`. A composite has no single latency: rule `loop` reads which of its outputs depend on which of its inputs within the tick (`spec/meta/semantics.yaml`)."
       - name: state_type_id
         type: Optional<gatter.kernel.PortTypeId>
         summary: The type of the kind's state; absent for a combinational kind.
@@ -376,7 +414,7 @@ entities:
         summary: The expected value of every output at this tick.
       - name: next
         type: Optional<Json>
-        summary: The expected state after this tick (the next state); one value in a kind declaration, a map from each sequential instance to its value in a composite.
+        summary: The expected state after this tick (the next state); one value in a kind declaration, a map in a composite from each atom instance with state, at any depth, named by its path below the composite (`held`, `t/e/last`), to its value.
     invariants:
       - index >= 0
     lifecycle:
@@ -386,7 +424,7 @@ entities:
 
   - name: gatter.kernel.Composite
     naming:
-      summary: Instances, connections and exposed ports (design § 3.6); `document.composite` of a `gatter/1` composite. Its exposed ports are its `inputs` and `outputs`; its scenarios hold it like an atom's hold the atom.
+      summary: Instances, connections and exposed ports (design § 3.6); `document.composite` of a `gatter/1` composite. Its exposed ports are its `inputs` and `outputs`; its scenarios hold it like an atom's hold the atom. A composite of a document's `composites` is a kind its later composites and the top composite instantiate; composites nest without limit.
     identity:
       name: composite_id
       type: gatter.kernel.CompositeId
@@ -429,7 +467,7 @@ entities:
 
   - name: gatter.kernel.Instance
     naming:
-      summary: One use of a kind inside a composite, with its parameter values; an entry of `instances`. Named by its instance path, `<composite>/<instance>`.
+      summary: One use of a kind inside a composite, with its parameter values; an entry of `instances`. Named by its instance path, `<composite>/<instance>`, one `/<instance>` more per level of nesting. Its kind is an atom or a composite of the same document; an instance of a composite has no parameters.
     identity:
       name: instance_id
       type: gatter.kernel.InstanceId

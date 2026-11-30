@@ -1,0 +1,25 @@
+# An option into the type it holds: `none` is no bool, so option<bool> is not a subtype of bool
+# (rule 1). The first connection, bool into option<bool>, is admitted: every bool is a value of
+# option<bool>.
+format: gatter/1
+composite:
+  name: maybe
+  summary: A bool wired into an option register, and an option wired into a bool register.
+  inputs:
+    - {name: flag, type: bool}
+    - {name: opt, type: {option: bool}}
+  outputs:
+    - {name: wrapped, type: {option: bool}}
+    - {name: plain, type: bool}
+  instances:
+    - {name: w, kind: register, params: {t: {option: bool}, init: none}}
+    - {name: p, kind: register, params: {t: bool, init: false}}
+  connections:
+    - {from: flag, to: w.d}
+    - {from: opt, to: p.d}
+    - {from: w.q, to: wrapped}
+    - {from: p.q, to: plain}
+refuse:
+  command: check
+  word: TypeMismatch
+  at: maybe/p.d

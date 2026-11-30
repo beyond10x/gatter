@@ -1,0 +1,209 @@
+# Composites nested two levels (design § 3.6, rule `nest` in spec/meta/semantics.yaml):
+# `meter` holds an instance `t` of `tally`, which holds an instance `e` of `edge`. `edge` is true in
+# the tick `x` rises; `tally` counts those rises on a counter over int<0..3>; `meter` shows the
+# count as a level and clears the tally when it is full and `ack` comes.
+#
+# The wire done.z -> t.clear closes a cycle t.count -> lvl -> is_full -> done -> t.clear. Rule
+# `loop` derives a nested composite's dependencies per pair of ports: inside `tally`, `clear`
+# reaches `count` only through the counter `c`, of latency 1, so `t` has no edge from `clear` to
+# `count` and `check` admits the cycle. A check that took `t` for one element of latency 0 would
+# refuse it as a loop.
+#
+# Every expected value below was worked out by hand from spec/atoms/ and spec/meta/semantics.yaml.
+# The step, with L the state of t/e/last, C the state of t/c, x and k = ack:
+#   t/e.rise = x and not L;  t.count = C;  level = empty (C = 0), some (C = 1), full (C >= 2)
+#   t.clear = (level = full) and k
+#   next L = x;  next C = 0 if t.clear, else (C + 1, 0 after 3) if t/e.rise, else C
+format: gatter/1
+composites:
+  - name: edge
+    summary: True in the tick x rises from false to true.
+    inputs:
+      - {name: x, type: bool}
+    outputs:
+      - {name: rise, type: bool}
+    instances:
+      - {name: last, kind: register, params: {t: bool, init: false}}
+      - {name: was_low, kind: not, params: {t: bool}}
+      - {name: both, kind: and, params: {t: bool}}
+    connections:
+      - {from: x, to: last.d}
+      - {from: last.q, to: was_low.a}
+      - {from: x, to: both.a}
+      - {from: was_low.z, to: both.b}
+      - {from: both.z, to: rise}
+
+  - name: tally
+    summary: Counts the rises of x from 0 to 3 and wraps; clear returns to 0 and wins over a rise.
+    inputs:
+      - {name: x, type: bool}
+      - {name: clear, type: bool}
+    outputs:
+      - {name: count, type: {int: [0, 3]}}
+    instances:
+      - {name: e, kind: edge}
+      - {name: c, kind: counter, params: {t: {int: [0, 3]}}}
+    connections:
+      - {from: x, to: e.x}
+      - {from: e.rise, to: c.inc}
+      - {from: clear, to: c.reset}
+      - {from: c.q, to: count}
+
+composite:
+  name: meter
+  summary: Shows how many times x rose as a level, cleared by an ack once full.
+  inputs:
+    - {name: x, type: bool}
+    - {name: ack, type: bool}
+  outputs:
+    - {name: level, type: {enum: [empty, some, full]}}
+  instances:
+    - name: t
+      kind: tally
+    - name: lvl
+      kind: map
+      params:
+        from: {int: [0, 3]}
+        to: {enum: [empty, some, full]}
+        table:
+          - {in: 0, out: empty}
+          - {in: 1, out: some}
+          - {in: 2, out: full}
+          - {in: 3, out: full}
+    - name: is_full
+      kind: map
+      params:
+        from: {enum: [empty, some, full]}
+        to: bool
+        table:
+          - {in: empty, out: false}
+          - {in: some, out: false}
+          - {in: full, out: true}
+    - name: done
+      kind: and
+      params: {t: bool}
+  connections:
+    - {from: x, to: t.x}
+    - {from: done.z, to: t.clear}
+    - {from: t.count, to: lvl.a}
+    - {from: lvl.z, to: level}
+    - {from: lvl.z, to: is_full.a}
+    - {from: is_full.z, to: done.a}
+    - {from: ack, to: done.b}
+  scenarios:
+    - name: counts-rising-edges
+      summary: "Without ack, each rise of x counts once, a held x does not, and the count wraps from 3 to 0."
+      ticks:
+        - in: {x: true, ack: false}
+          out: {level: empty}
+          next: {t/e/last: true, t/c: 1}
+        - in: {x: true, ack: false}
+          out: {level: some}
+          next: {t/e/last: true, t/c: 1}
+        - in: {x: false, ack: false}
+          out: {level: some}
+          next: {t/e/last: false, t/c: 1}
+        - in: {x: true, ack: false}
+          out: {level: some}
+          next: {t/e/last: true, t/c: 2}
+        - in: {x: false, ack: false}
+          out: {level: full}
+          next: {t/e/last: false, t/c: 2}
+        - in: {x: true, ack: false}
+          out: {level: full}
+          next: {t/e/last: true, t/c: 3}
+        - in: {x: false, ack: false}
+          out: {level: full}
+          next: {t/e/last: false, t/c: 3}
+        - in: {x: true, ack: false}
+          out: {level: full}
+          next: {t/e/last: true, t/c: 0}
+        - in: {x: false, ack: false}
+          out: {level: empty}
+          next: {t/e/last: false, t/c: 0}
+    - name: ack-clears-only-when-full
+      summary: An ack before the level is full does nothing; an ack when it is full clears the count.
+      ticks:
+        - in: {x: true, ack: true}
+          out: {level: empty}
+          next: {t/e/last: true, t/c: 1}
+        - in: {x: false, ack: true}
+          out: {level: some}
+          next: {t/e/last: false, t/c: 1}
+        - in: {x: true, ack: false}
+          out: {level: some}
+          next: {t/e/last: true, t/c: 2}
+        - in: {x: false, ack: true}
+          out: {level: full}
+          next: {t/e/last: false, t/c: 0}
+        - in: {x: false, ack: false}
+          out: {level: empty}
+          next: {t/e/last: false, t/c: 0}
+    - name: clear-beats-a-rise
+      summary: "At count 2 a rise with an ack clears to 0 instead of counting to 3: the counter's reset wins."
+      ticks:
+        - in: {x: true, ack: false}
+          out: {level: empty}
+          next: {t/e/last: true, t/c: 1}
+        - in: {x: false, ack: false}
+          out: {level: some}
+          next: {t/e/last: false, t/c: 1}
+        - in: {x: true, ack: false}
+          out: {level: some}
+          next: {t/e/last: true, t/c: 2}
+        - in: {x: false, ack: false}
+          out: {level: full}
+          next: {t/e/last: false, t/c: 2}
+        - in: {x: true, ack: true}
+          out: {level: full}
+          next: {t/e/last: true, t/c: 0}
+        - in: {x: false, ack: false}
+          out: {level: empty}
+          next: {t/e/last: false, t/c: 0}
+  properties:
+    - name: rise_only_with_x
+      summary: The edge two levels down rises only in a tick with x.
+      invariant: {any: [{eq: [t/e.rise, false]}, {eq: [x, true]}]}
+    - name: empty_means_zero
+      summary: The level is empty only when the counter inside the tally is at 0.
+      invariant: {any: [{ne: [level, empty]}, {eq: [t/c.state, 0]}]}
+    - name: never_full
+      summary: The level is never full; false, two rises fill it.
+      invariant: {ne: [level, full]}
+
+check:
+  expect:
+    obligations: []
+
+# Reached states (t/e/last, t/c), by level, inputs (x, ack) in the order ff, ft, tf, tt:
+# 0 (false, 0); 1 (true, 1); 2 (false, 1); 3 (true, 2); 4 (false, 2), (true, 0) (a rise held
+# with an ack at count 2 clears); 5 (true, 3); 6 (false, 3). Level 7 is empty, so the
+# exploration is complete at bound 8 with all eight states of the two instances.
+# never_full first fails at level 3, from (true, 2) with x false, ack false: the trace reaches
+# (true, 1) with tf, (false, 1) with ff, (true, 2) with tf, then the failing tick ff.
+explore:
+  bound: 8
+  expect:
+    complete: true
+    reachable: 8
+    states:
+      - {t/e/last: false, t/c: 0}
+      - {t/e/last: true, t/c: 1}
+      - {t/e/last: false, t/c: 1}
+      - {t/e/last: true, t/c: 2}
+      - {t/e/last: false, t/c: 2}
+      - {t/e/last: true, t/c: 0}
+      - {t/e/last: true, t/c: 3}
+      - {t/e/last: false, t/c: 3}
+    properties:
+      - name: rise_only_with_x
+        verdict: holds
+      - name: empty_means_zero
+        verdict: holds
+      - name: never_full
+        verdict: fails
+        trace:
+          - {x: true, ack: false}
+          - {x: false, ack: false}
+          - {x: true, ack: false}
+          - {x: false, ack: false}

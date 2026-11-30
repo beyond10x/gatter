@@ -1,0 +1,20 @@
+# bits<8> into bits<4>: bits are a subtype only of bits of the same width (rule 1), in either
+# direction; no atom widens or narrows. The register's output, bits<4>, into `low`, bits<4>, is
+# admitted.
+format: gatter/1
+composite:
+  name: widths
+  summary: An eight-bit word wired into a register of four bits.
+  inputs:
+    - {name: word, type: {bits: 8}}
+  outputs:
+    - {name: low, type: {bits: 4}}
+  instances:
+    - {name: r, kind: register, params: {t: {bits: 4}, init: "0000"}}
+  connections:
+    - {from: word, to: r.d}
+    - {from: r.q, to: low}
+refuse:
+  command: check
+  word: TypeMismatch
+  at: widths/r.d
