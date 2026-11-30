@@ -1,0 +1,48 @@
+# The node's model has a 3 by 3 parameter `Node.w`; the checkpoint named by `weights`,
+# 3931cca2...0d4170.msckpt beside this file, was made by `modelspec train --steps 0 --init` from a
+# model with a 3 by 2 parameter of the same path. Its BLAKE3 digest is the one `weights` states, so
+# the file is the one the document pins; its manifest is not the model's: the parameter path is
+# the same, the dtype is the same, the shape is not. `run` lifts the node before the scenario and
+# refuses it with the first difference, `shape` (rule `lifting`, step 3; modelspec's E-CKPT-003).
+format: gatter/1
+composite:
+  name: net
+  summary: A learned node whose checkpoint holds a parameter of another shape.
+  inputs:
+    - {name: x, type: {tensor: [f32, [1, 3]]}}
+    - {name: truth, type: {tensor: [f32, [1, 3]]}}
+  outputs:
+    - {name: y, type: {tensor: [f32, [1, 3]]}}
+  instances:
+    - name: brain
+      kind: learned
+      params:
+        inputs:
+          - {name: x, type: {tensor: [f32, [1, 3]]}}
+        outputs:
+          - {name: y, type: {tensor: [f32, [1, 3]]}}
+        model: |
+          param w: Tensor<f32, [3, 3]> = xavier_uniform();
+
+          fn forward(x: Tensor<f32, [1, 3]>) -> Tensor<f32, [1, 3]> {
+              return matmul(x, w);
+          }
+        weights: blake3:3931cca22009467a342cd3b5626f01103b0e9559e96076306ec32d99600d4170
+        train:
+          features: [x]
+          target: truth
+          loss: mse
+          optimizer: {sgd: {lr: 0.5}}
+          steps: 200
+          seed: 7
+  connections:
+    - {from: x, to: brain.x}
+    - {from: brain.y, to: y}
+  scenarios:
+    - name: one-tick
+      ticks:
+        - {in: {x: [[1.0, 0.0, 0.0]], truth: [[1.0, 0.0, 0.0]]}, out: {y: [[1.0, 0.0, 0.0]]}}
+refuse:
+  command: run
+  word: CheckpointMismatch
+  at: net/brain

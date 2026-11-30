@@ -1,0 +1,59 @@
+format: gatter/1
+kind:
+  name: encode
+  summary: "Turns an enum value into a tensor: the one-hot row of its variant, or its index; strict in absent."
+  parameters:
+    - {name: from, sort: type, one_of: [enum]}
+    - {name: to, sort: type, one_of: [tensor]}
+  inputs:
+    - {name: a, type: {param: from}}
+  outputs:
+    - {name: z, type: {param: to}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: strict
+  scenarios:
+    - name: one-hot-row
+      summary: "`to` is `f32[1, n]` for n variants: the variant at index i gives a row of 0.0 with 1.0 at column i, the variants taken in declared order."
+      params:
+        from: {enum: [low, mid, high]}
+        to: {tensor: [f32, [1, 3]]}
+      ticks:
+        - {in: {a: low}, out: {z: [[1.0, 0.0, 0.0]]}}
+        - {in: {a: mid}, out: {z: [[0.0, 1.0, 0.0]]}}
+        - {in: {a: high}, out: {z: [[0.0, 0.0, 1.0]]}}
+    - name: one-variant
+      summary: An enum of one variant gives the row of one column.
+      params:
+        from: {enum: [only]}
+        to: {tensor: [f32, [1, 1]]}
+      ticks:
+        - {in: {a: only}, out: {z: [[1.0]]}}
+    - name: index
+      summary: "`to` is `i32[1]`: the index of the variant in declared order, from 0."
+      params:
+        from: {enum: [low, mid, high]}
+        to: {tensor: [i32, [1]]}
+      ticks:
+        - {in: {a: low}, out: {z: [0]}}
+        - {in: {a: mid}, out: {z: [1]}}
+        - {in: {a: high}, out: {z: [2]}}
+    - name: absent-is-strict
+      summary: An absent input makes the output absent, for both forms.
+      params:
+        from: {enum: [low, mid, high]}
+        to: {tensor: [f32, [1, 3]]}
+      ticks:
+        - {in: {a: absent}, out: {z: absent}}
+        - {in: {a: mid}, out: {z: [[0.0, 1.0, 0.0]]}}
+        - {in: {a: absent}, out: {z: absent}}
+    - name: index-absent-is-strict
+      summary: "The index form is strict in absent as well."
+      params:
+        from: {enum: [low, mid, high]}
+        to: {tensor: [i32, [1]]}
+      ticks:
+        - {in: {a: absent}, out: {z: absent}}
+        - {in: {a: high}, out: {z: [2]}}

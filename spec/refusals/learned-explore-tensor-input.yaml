@@ -1,0 +1,45 @@
+# `check` admits this circuit and exploration refuses it: the exposed input `x` is a tensor, which
+# is no finite type, and the finiteness of a tensor binds exposed inputs and state (rule
+# `explore`). The first such port in the order of rule `explore` is `x`. The node itself, whose
+# tensors are on wires inside a circuit with finite exposed inputs, is explored in
+# spec/examples/learned.yaml.
+format: gatter/1
+composite:
+  name: net
+  summary: A learned node behind an exposed tensor input.
+  inputs:
+    - {name: x, type: {tensor: [f32, [1, 3]]}}
+    - {name: truth, type: {tensor: [f32, [1, 3]]}}
+  outputs:
+    - {name: y, type: {tensor: [f32, [1, 3]]}}
+  instances:
+    - name: brain
+      kind: learned
+      params:
+        inputs:
+          - {name: x, type: {tensor: [f32, [1, 3]]}}
+        outputs:
+          - {name: y, type: {tensor: [f32, [1, 3]]}}
+        model: |
+          param w: Tensor<f32, [3, 3]> = xavier_uniform();
+
+          fn forward(x: Tensor<f32, [1, 3]>) -> Tensor<f32, [1, 3]> {
+              return matmul(x, w);
+          }
+        weights: none
+        train:
+          features: [x]
+          target: truth
+          loss: mse
+          optimizer: {sgd: {lr: 0.5}}
+          steps: 200
+          seed: 7
+  connections:
+    - {from: x, to: brain.x}
+    - {from: brain.y, to: y}
+explore:
+  bound: 1
+refuse:
+  command: explore
+  word: NonFiniteType
+  at: net.x

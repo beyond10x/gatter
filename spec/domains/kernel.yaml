@@ -59,7 +59,7 @@ types:
     kind: newtype
     of: String
     naming:
-      summary: "Where a refusal is, from the outermost composite (design § 3.6): the composite's name, then `/<instance>` once per level of nesting, each the name of an instance in the composite above it, then `.<port>` when it names a port: `meter`, `meter.x`, `meter/t`, `meter/t/e/was_low.a` (rule `nest`, `spec/meta/semantics.yaml`). A reader refusal names the document key at fault instead (`format`)."
+      summary: "Where a refusal is, from the outermost composite (design § 3.6): the composite's name, then `/<instance>` once per level of nesting, each the name of an instance in the composite above it, then `.<port>` when it names a port: `meter`, `meter.x`, `meter/t`, `meter/t/e/was_low.a` (rule `nest`, `spec/meta/semantics.yaml`). A reader refusal names the document key at fault instead (`format`). One more form names a parameter, `meter/brain.train.target`, the target of a `learned` instance (rule `learned`)."
 
   - name: gatter.kernel.PropertyId
     kind: newtype
@@ -116,8 +116,8 @@ types:
   - name: gatter.kernel.Command
     kind: enum
     naming:
-      summary: The commands of the slice (design § 10.1) and `kpi` (design § 7.4).
-    variants: [check, run, explore, search, kpi]
+      summary: The commands of the slice (design § 10.1), `kpi` (design § 7.4) and `learn`, which trains the learned nodes of a composite (design § 5, rule `learn`).
+    variants: [check, run, explore, search, kpi, learn]
 
   - name: gatter.kernel.KpiId
     kind: newtype
@@ -193,7 +193,7 @@ types:
   - name: gatter.kernel.RefusalWord
     kind: enum
     naming:
-      summary: The refusal words of the slice (`spec/meta/refusals.yaml`).
+      summary: The refusal words of the slice (`spec/meta/refusals.yaml`), those of learned nodes (`UntrainedNode`, `ModelRefused`, `CheckpointMismatch`, `NoTrainingData`) included.
     variants:
       - UnsupportedFormat
       - MalformedDocument
@@ -210,6 +210,10 @@ types:
       - SearchTooLarge
       - CircuitTooLarge
       - InvalidKpi
+      - UntrainedNode
+      - ModelRefused
+      - CheckpointMismatch
+      - NoTrainingData
 
   - name: gatter.kernel.ScenarioFailure
     kind: struct
@@ -255,8 +259,43 @@ types:
   - name: gatter.kernel.TypeForm
     kind: enum
     naming:
-      summary: The type constructors (`spec/meta/types.yaml`, design § 3.2 without `tensor` and `schema`), and `param`, a type a kind's parameter names.
-    variants: [bool, tri, int, enum, bits, record, option, list, text, bytes, param]
+      summary: The type constructors (`spec/meta/types.yaml`, design § 3.2 without `schema`), and `param`, a type a kind's parameter names.
+    variants: [bool, tri, int, enum, bits, record, option, list, text, bytes, tensor, param]
+
+  - name: gatter.kernel.TensorDtype
+    kind: enum
+    naming:
+      summary: The element types of a `tensor` type (`spec/meta/types.yaml`), modelspec's `f32` and `i32`; no other dtype is in v0.1.
+    variants: [f32, i32]
+
+  - name: gatter.kernel.Loss
+    kind: enum
+    naming:
+      summary: The losses of a learned node's `train` (`spec/meta/documents.yaml`, set `loss`); `mse` only in v0.1.
+    variants: [mse]
+
+  - name: gatter.kernel.Training
+    kind: struct
+    naming:
+      summary: "The value of the `train` parameter of a `learned` node (rule `learned`, `spec/meta/semantics.yaml`): the `train` block that rule `lowering` writes. The optimizer is `sgd` with its `lr`, the one optimizer of v0.1."
+    fields:
+      - name: features
+        type: List<gatter.kernel.Name>
+        summary: Every input port of the node, in the order of the arguments of the model's `forward`.
+      - name: target
+        type: String
+        summary: "The signal the node is trained towards: the name of an exposed input of the composite that holds it, or `<instance path>.<port>` of an instance below it; of the type of the node's output port."
+      - name: loss
+        type: gatter.kernel.Loss
+      - name: lr
+        type: Binary64
+        summary: The learning rate of `sgd`, from 0.000001 to 1000.
+      - name: steps
+        type: Integer
+        summary: From 1 to 1000000.
+      - name: seed
+        type: Integer
+        summary: From 0 to 18446744073709551615.
 
   - name: gatter.kernel.RecordField
     kind: struct
@@ -291,7 +330,7 @@ types:
     kind: enum
     naming:
       summary: What a kind's parameter holds (`spec/meta/documents.yaml`, set `sort`).
-    variants: [type, value, ports, states, state, transitions, word, names, table, count]
+    variants: [type, value, ports, states, state, transitions, word, names, table, count, source, digest, training]
 
   - name: gatter.kernel.Parameter
     kind: struct
@@ -401,7 +440,7 @@ entities:
 
   - name: gatter.kernel.PortType
     naming:
-      summary: "The type of a port or a state (design § 3.2); the `type` key of a port in a `gatter/1` document: `bool`, `tri`, `{int: [<lo>, <hi>]}`, `{enum: [...]}`, `{bits: <n>}`, `{record: [...]}`, `{option: <type>}`, `{list: [<type>, <max>]}`, `text`, `bytes` or `{param: <name>}`. A type of `option`, `list` or `record` holds other types, each a type of its own."
+      summary: "The type of a port or a state (design § 3.2); the `type` key of a port in a `gatter/1` document: `bool`, `tri`, `{int: [<lo>, <hi>]}`, `{enum: [...]}`, `{bits: <n>}`, `{record: [...]}`, `{option: <type>}`, `{list: [<type>, <max>]}`, `text`, `bytes`, `{tensor: [<dtype>, [<dim>, ...]]}` or `{param: <name>}`. A type of `option`, `list` or `record` holds other types, each a type of its own."
     identity:
       name: type_id
       type: gatter.kernel.PortTypeId
@@ -432,6 +471,12 @@ entities:
       - name: element_type_id
         type: Optional<gatter.kernel.PortTypeId>
         summary: The type an `option` holds or a `list` holds elements of; absent for every other form.
+      - name: dtype
+        type: Optional<gatter.kernel.TensorDtype>
+        summary: The element type of a `tensor` type; absent for every other form.
+      - name: dims
+        type: List<Integer>
+        summary: The shape of a `tensor` type, outermost dimension first, one to four dimensions of 1 to 4096; empty for every other form.
     relations:
       - name: element
         kind: references
