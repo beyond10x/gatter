@@ -1,0 +1,19 @@
+# int<0..7> into int<0..3>: the range 0..7 is not inside 0..3, so not a subtype (rule 1). The
+# reverse direction, r.q (int<0..3>) into `last` (int<0..7>), is admitted.
+format: gatter/1
+composite:
+  name: ranges
+  summary: A wider int wired into a register of a narrower one.
+  inputs:
+    - {name: level, type: {int: [0, 7]}}
+  outputs:
+    - {name: last, type: {int: [0, 7]}}
+  instances:
+    - {name: r, kind: register, params: {t: {int: [0, 3]}, init: 0}}
+  connections:
+    - {from: level, to: r.d}
+    - {from: r.q, to: last}
+refuse:
+  command: check
+  word: TypeMismatch
+  at: ranges/r.d

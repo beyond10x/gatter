@@ -2,9 +2,9 @@ format: gatter/1
 meta:
   name: refusals
   summary: >-
-    The refusal words of the slice (design § 3.4: words in the form of the declared refusal
+    The refusal words (design § 3.4: words in the form of the declared refusal
     vocabulary the design cites, `SchemaMismatch`). `SchemaMismatch` itself is kept for
-    `schema<id>` ports when they come; a mismatch of the slice's types is `TypeMismatch`. A
+    `schema<id>` ports when they come; a mismatch of every other type is `TypeMismatch`. A
     command gives one refusal: the first in the order of rule `check-order`
     (`spec/meta/semantics.yaml`).
   refusals:
@@ -17,41 +17,41 @@ meta:
       commands: [check, run, explore, search]
       rule: "spec/meta/documents.yaml"
       at: The document key at fault.
-      summary: "A key the shapes do not list, a missing required key, a value of the wrong shape, a name twice where it must be unique, a value a port's or state's type does not have, or a mutation point whose first value is not the base circuit's."
+      summary: "A key the shapes do not list, a missing required key, a value of the wrong shape, a name twice where it must be unique, a value a port's or state's type does not have, a mutation point whose first value is not the base circuit's, or an entry of `composites` with `scenarios` or `properties`, with the name of an atom, of an earlier entry or of the top composite, or that the top composite does not reach (rule `nest`)."
     - word: UnknownKind
       commands: [check, run, explore, search]
       rule: "design § 3.5"
-      at: "`<composite>/<instance>`"
-      summary: An instance names a kind that is not declared.
+      at: "The instance's full path, `<composite>/<instance>` at the top"
+      summary: An instance names a kind that is not declared, or an entry of `composites` that is not declared before the composite that holds the instance (rule `nest`).
     - word: InvalidParameter
       commands: [check, run, explore, search]
       rule: "the kind's `parameters`"
-      at: "`<composite>/<instance>`"
-      summary: "A parameter is missing, unknown or not of its sort: a type its `one_of` does not admit, a value not of its type, an fsm state not in `states`, a transition whose `out` does not name every output."
+      at: "The instance's full path, `<composite>/<instance>` at the top"
+      summary: "A parameter is missing, unknown or not of its sort: a type its `one_of` does not admit, a value not of its type, an fsm state not in `states`, a transition whose `out` does not name every output, a word not in its `words`, a `names` list empty or with a name twice, a `map` table that is not one row per value of a finite `from`, a `timer` type that is not `int<0..n>` with n at least 1, a parameter that makes two ports of one name (`mux`, `pack`, `unpack`, `merge`), or any parameter on an instance of a composite."
     - word: UnknownInstance
       commands: [check, run, explore, search]
       rule: "design § 3.6"
-      at: "`<composite>/<instance>`, the name as written"
+      at: "`<path>/<instance>`, the name as written, `<path>` the full path of the composite whose connection names it"
       summary: An endpoint or a mutation point names an instance the composite does not have.
     - word: UnknownPort
       commands: [check, run, explore, search]
       rule: "design § 3.4"
-      at: "`<composite>/<instance>.<port>` or `<composite>.<port>`, as written"
+      at: "`<path>/<instance>.<port>` or `<path>.<port>`, as written, `<path>` the full path of the composite whose connection names it"
       summary: "An endpoint names a port that is not there: a `from` that is no exposed input and no instance output, a `to` that is no exposed output and no instance input."
     - word: UnmergedFanIn
       commands: [check, run, explore, search]
       rule: "design § 3.4 rule 3"
-      at: The input.
+      at: The input, by its full path.
       summary: Two or more connections drive one instance input or one exposed output; fan-in needs a `merge` atom.
     - word: UndrivenInput
       commands: [check, run, explore, search]
       rule: "design § 3.4, § 3.6"
-      at: The input.
+      at: The input, by its full path.
       summary: No connection drives an instance input or an exposed output.
     - word: TypeMismatch
       commands: [check, run, explore, search]
       rule: "design § 3.4 rule 1"
-      at: "The connection's `to`."
+      at: "The connection's `to`, by its full path."
       summary: "The type of the connection's `from` is not a subtype of the type of its `to`."
     - word: CombinationalLoop
       commands: [check, run, explore, search]

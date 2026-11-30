@@ -4,7 +4,9 @@ meta:
   summary: >-
     The shapes of a gatter/1 document (design § 9.1, Q1). A document is YAML; its first key is
     `format: gatter/1` and it holds exactly one of `kind`, `composite` or `meta`. A composite
-    document may add `check`, `explore` and `search`, each with the results the composite must
+    document may add `composites`, the composites its `composite` (the top composite) nests
+    (design § 3.6, rule `nest` in `spec/meta/semantics.yaml`), and `check`, `explore` and
+    `search`, each with the results the top composite must
     produce under `expect`, and `refuse`, which makes it a refusal document: a document a command
     must refuse with the word and instance path it names. Every key is listed here; a key not
     listed is refused (`MalformedDocument`). The names are those of the ESS domain
@@ -19,7 +21,8 @@ meta:
       fields:
         - {name: format, of: text, required: true, summary: "Always `gatter/1`, the first key; any other value or none is `UnsupportedFormat`."}
         - {name: kind, of: kind, required: false, summary: "A kind declaration. Exactly one of `kind`, `composite`, `meta`."}
-        - {name: composite, of: composite, required: false, summary: "A composite."}
+        - {name: composite, of: composite, required: false, summary: "A composite: the top composite, the one `check`, `run`, `explore` and `search` are given."}
+        - {name: composites, of: list<composite>, required: false, summary: "Composite documents only: the composites the top composite nests, each a kind that the top composite and every later entry may instantiate by its name (rule `nest`). Default `[]`. An entry has no `scenarios` and no `properties`; its name is no atom's, no earlier entry's and not the top composite's; every entry is instantiated by the top composite or by an entry the top composite reaches. Else `MalformedDocument` at `composites[i]`."}
         - {name: meta, of: meta, required: false, summary: "A part of the meta-spec."}
         - {name: check, of: check, required: false, summary: "Composite documents only: what `check` gives."}
         - {name: explore, of: explore, required: false, summary: "Composite documents only: the exploration and what it gives."}
@@ -27,31 +30,37 @@ meta:
         - {name: refuse, of: refusal, required: false, summary: "Composite documents only: the refusal a command must give; such a document carries no `expect`."}
 
     - name: name
-      summary: "A name of a kind, port, parameter, instance, scenario, property, point, state or enum variant: a lower-case letter, then lower-case letters, digits, `_` and `-`. A port is never named `state`; an enum variant is never named `absent`."
+      summary: "A name of a kind, composite, port, parameter, instance, scenario, property, point, state, enum variant, record field or parameter word: a lower-case letter, then lower-case letters, digits, `_` and `-`. A port is never named `state`; an enum variant is never named `absent`."
       fields: []
 
     - name: type
-      summary: "A type (`spec/meta/types.yaml`): `bool`, `tri`, `text`, `{enum: [<name>, ...]}`, or in a kind declaration `{param: <name>}`, the type a parameter of sort `type` holds, or the enum of the names a parameter of sort `states` holds."
+      summary: "A type (`spec/meta/types.yaml`): `bool`, `tri`, `{int: [<lo>, <hi>]}`, `{enum: [<name>, ...]}`, `{bits: <n>}`, `{record: [<record-field>, ...]}`, `{option: <type>}`, `{list: [<type>, <max>]}`, `text`, `bytes`, or in a kind declaration `{param: <name>}`, the type a parameter of sort `type` holds, or the enum of the names a parameter of sort `states` holds. A `{param: <name>}` appears only at the top of a type, never inside a constructor."
       fields: []
 
+    - name: record-field
+      summary: "One field of a `record` type."
+      fields:
+        - {name: name, of: name, required: true, summary: "Unique in the record."}
+        - {name: type, of: type, required: true, summary: "Its type; a field of an `option` type is not required (rule 1, `spec/meta/types.yaml`)."}
+
     - name: value
-      summary: "A value, read against the type of the port or state it is for: `true` and `false` (YAML booleans) for `bool` and `tri`, `unknown` for `tri`, a variant's name for an enum, and `absent` for every type (rule T2). A `text` value other than `absent` has no spelling in the slice."
+      summary: "A value, read against the type of the port or state it is for: `true` and `false` (YAML booleans) for `bool` and `tri`, `unknown` for `tri`, a YAML integer inside the range for `int`, a variant's name for an enum, a quoted string of exactly n characters `0` and `1` for `bits<n>` (`\"0110\"`), a mapping that names every field once with a value of its type for a `record` (`{active: true, level: 2}`), `none` or a value of the held type for an `option`, a YAML sequence of at most max values of the element type for a `list` (`[]`, `[true, false]`), and `absent` for every type (rule T2). `absent` is never inside another value: a field, a held value or an element is present. A `text` or `bytes` value other than `absent` has no spelling in v0.1."
       fields: []
 
     - name: predicate
-      summary: "A two-valued test: `{all: [<predicate>, ...]}` (true when every one is; `{all: []}` is true), `{any: [...]}` (true when one is), `{not: <predicate>}`, `{eq: [<reference>, <value>]}` (true when the referenced value equals the value; `absent` equals only `absent`) and `{ne: [<reference>, <value>]}` (its negation). A reference in a kind declaration is a port of the kind; in a composite it is an exposed port (`ack`), an instance's port (`held.q`) or an instance's state at the start of the tick (`ctl.state`)."
+      summary: "A two-valued test: `{all: [<predicate>, ...]}` (true when every one is; `{all: []}` is true), `{any: [...]}` (true when one is), `{not: <predicate>}`, `{eq: [<reference>, <value>]}` (true when the referenced value equals the value; `absent` equals only `absent`) and `{ne: [<reference>, <value>]}` (its negation). The value is read against the referenced port's or state's type. A reference in a kind declaration is a port of the kind; in a composite it is an exposed port (`ack`), an instance's port (`held.q`) or an instance's state at the start of the tick (`ctl.state`), the instance named by its path below the composite at any depth (`t/e.rise`, `t/c.state`, rule `nest`)."
       fields: []
 
     - name: endpoint
-      summary: "A place inside one composite: `<port>` for an exposed port, `<instance>` for an instance, `<instance>.<port>` for an instance's port."
+      summary: "A place inside one composite: `<port>` for an exposed port, `<instance>` for an instance, `<instance>.<port>` for an instance's port; the port of an instance of a composite is an exposed port of that composite. An endpoint never reaches into a nested composite."
       fields: []
 
     - name: path
-      summary: "An instance path (design § 3.6): `<composite>`, `<composite>.<port>`, `<composite>/<instance>` or `<composite>/<instance>.<port>`. A reader refusal names the document key at fault instead (`format`, `composite.instances[2].kind`)."
+      summary: "An instance path (design § 3.6, rule `nest`): the top composite's name, then `/<instance>` per level of nesting, each an instance of the composite above it, then `.<port>` when it names a port: `<composite>`, `<composite>.<port>`, `<composite>/<instance>`, `<composite>/<instance>.<port>`, `<composite>/<instance>/<instance>.<port>`, and so on. A reader refusal names the document key at fault instead (`format`, `composite.instances[2].kind`, `composites[1]`)."
       fields: []
 
     - name: kind
-      summary: A component kind (design § 3.5, § 3.7). The five atoms are kind declarations.
+      summary: A component kind (design § 3.5, § 3.7). Every atom of `spec/atoms/` is a kind declaration.
       fields:
         - {name: name, of: name, required: true, summary: "The kind's name, by which an instance names it."}
         - {name: summary, of: text, required: true, summary: "One line."}
@@ -63,8 +72,19 @@ meta:
         - {name: scenarios, of: list<kind-scenario>, required: true, summary: "The conformance scenarios (design § 3.8)."}
 
     - name: ports
-      summary: "Either a list of `port`, or `{param: <name>}`: the ports a parameter of sort `ports` holds."
+      summary: "Either `{param: <name>}`, the ports a parameter of sort `ports` holds, or a list whose entries are each a `port`, a `port-each` or a `port-fields`, the ports in list order. Two ports of one name among the inputs and outputs of an instance are `InvalidParameter`."
       fields: []
+
+    - name: port-each
+      summary: "In a kind declaration: one port per name a parameter holds, named by that name, in its order, each of one type."
+      fields:
+        - {name: each, of: name, required: true, summary: "A parameter of sort `names` (its names) or of sort `type` holding an enum (its variants)."}
+        - {name: type, of: type, required: true, summary: "The type of every one of these ports."}
+
+    - name: port-fields
+      summary: "In a kind declaration: one port per field of the record a parameter of sort `type` holds, named by the field and of its type, in field order."
+      fields:
+        - {name: fields, of: name, required: true, summary: "The parameter."}
 
     - name: port
       summary: A typed port.
@@ -79,6 +99,13 @@ meta:
         - {name: sort, of: word<sort>, required: true, summary: "What it holds."}
         - {name: one_of, of: list<name>, required: false, summary: "Sort `type` only: the type constructors it admits; absent admits every type."}
         - {name: of, of: name, required: false, summary: "Sort `value`: the `type` parameter the value is of. Sort `state`: the `states` parameter the state is one of."}
+        - {name: words, of: list<name>, required: false, summary: "Sort `word` only, and required there: the words the parameter admits."}
+
+    - name: table-row
+      summary: One row of a parameter of sort `table` (the `table` of a `map`).
+      fields:
+        - {name: in, of: value, required: true, summary: "A present value of the type of the kind's one input."}
+        - {name: out, of: value, required: true, summary: "A value of the type of the kind's one output; `absent` is admitted."}
 
     - name: contract
       summary: Assume/guarantee over ports (design § 3.3).
@@ -86,7 +113,7 @@ meta:
         - {name: latency, of: integer, required: true, summary: "Ticks from an input to an output: 0 makes every output depend on every input within the tick (rule T1); 1 or more makes none."}
         - {name: state, of: type, required: false, summary: "The type of the kind's state; absent for a kind without state."}
         - {name: assume, of: list<predicate>, required: false, summary: "Over inputs. Default `[]`."}
-        - {name: guarantee, of: list<predicate>, required: false, summary: "Over outputs, inputs and `state`. Default `[]`. The slice's atoms state their function by scenarios over every input row and leave it empty."}
+        - {name: guarantee, of: list<predicate>, required: false, summary: "Over outputs, inputs and `state`. Default `[]`. The atoms state their function by scenarios over the input rows and leave it empty."}
 
     - name: transition
       summary: One transition of an `fsm` (the value of its parameter `transitions` is a list of these).
@@ -114,7 +141,7 @@ meta:
     - name: composite
       summary: Instances, connections and exposed ports (design § 3.6).
       fields:
-        - {name: name, of: name, required: true, summary: "The first segment of every instance path inside it."}
+        - {name: name, of: name, required: true, summary: "Of the top composite: the first segment of every instance path. Of an entry of `composites`: the kind name its instances give."}
         - {name: summary, of: text, required: true, summary: "One line."}
         - {name: inputs, of: list<port>, required: true, summary: "Exposed input ports."}
         - {name: outputs, of: list<port>, required: true, summary: "Exposed output ports."}
@@ -127,8 +154,8 @@ meta:
       summary: One use of a kind.
       fields:
         - {name: name, of: name, required: true, summary: "Unique in the composite."}
-        - {name: kind, of: name, required: true, summary: "The kind; an unknown one is `UnknownKind`."}
-        - {name: params, of: "map<name, any>", required: false, summary: "One value per parameter of the kind, of its sort. Default `{}`."}
+        - {name: kind, of: name, required: true, summary: "The kind: an atom, or an entry of the document's `composites` declared before the composite that holds this instance (the top composite may name every entry); any other name is `UnknownKind`."}
+        - {name: params, of: "map<name, any>", required: false, summary: "One value per parameter of the kind, of its sort; an instance of a composite has none. Default `{}`."}
 
     - name: connection
       summary: A wire (design § 3.4).
@@ -148,7 +175,7 @@ meta:
       fields:
         - {name: in, of: "map<name, value>", required: true, summary: "Every exposed input's value."}
         - {name: out, of: "map<name, value>", required: true, summary: "Every exposed output's expected value."}
-        - {name: next, of: "map<name, value>", required: false, summary: "The expected state of every instance with state after the tick."}
+        - {name: next, of: "map<name, value>", required: false, summary: "The expected state after the tick of every atom instance with state, at any depth, keyed by its path below the composite (`held`, `t/e/last`)."}
 
     - name: property
       summary: An invariant (design § 7.1).
@@ -165,7 +192,7 @@ meta:
     - name: check-expect
       summary: The result of `check`.
       fields:
-        - {name: obligations, of: list<obligation>, required: true, summary: "Connections admitted with an obligation (design § 3.4 rule 2), in connection order."}
+        - {name: obligations, of: list<obligation>, required: true, summary: "Connections admitted with an obligation (design § 3.4 rule 2), in the order of rule `nest`: the composites an instance nests first, in instance order, then the composite's own connections in order."}
 
     - name: obligation
       summary: A connection into an input whose kind assumes something of it.
@@ -183,7 +210,7 @@ meta:
       fields:
         - {name: complete, of: boolean, required: true, summary: "True when every reached state was explored within the bound."}
         - {name: reachable, of: integer, required: true, summary: "The number of states reached, the initial state included."}
-        - {name: states, of: "list<map<name, value>>", required: true, summary: "The reached states as a set; each names every instance with state."}
+        - {name: states, of: "list<map<name, value>>", required: true, summary: "The reached states as a set; each names every atom instance with state, at any depth, by its path below the composite."}
         - {name: properties, of: list<property-result>, required: true, summary: "One per property of the composite, in its order."}
 
     - name: property-result
@@ -206,7 +233,7 @@ meta:
       fields:
         - {name: name, of: name, required: true, summary: "Unique in the search."}
         - {name: point, of: word<point>, required: true, summary: "`kind` or `source`."}
-        - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`); no two points of one search name the same place (rule `search`)."}
+        - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`) of the top composite; a point never reaches into a nested composite; no two points of one search name the same place (rule `search`)."}
         - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports as the base instance's kind, or endpoints of outputs (`source`); the first is the base circuit's. Other values are refused up front (rule `search`)."}
 
     - name: search-expect
@@ -235,7 +262,7 @@ meta:
       fields:
         - {name: name, of: name, required: true, summary: "The scenario."}
         - {name: tick, of: integer, required: true, summary: "The tick, from 0."}
-        - {name: port, of: text, required: true, summary: "The exposed output, or `<instance>.state`."}
+        - {name: port, of: text, required: true, summary: "The exposed output, or `<instance>.state` with the instance's path below the composite (`t/c.state`)."}
         - {name: expected, of: value, required: true, summary: "What the scenario states."}
         - {name: actual, of: value, required: true, summary: "What the variant gave."}
 
@@ -298,7 +325,7 @@ meta:
         - {name: name, of: name, required: true, summary: "The constructor."}
         - {name: summary, of: text, required: true, summary: "What it is."}
         - {name: form, of: text, required: true, summary: "How a document writes a type of it."}
-        - {name: finite, of: boolean, required: true, summary: "Whether exhaustive exploration admits a port of it."}
+        - {name: finite, of: boolean, required: true, summary: "Whether exhaustive exploration admits a port of it; for a constructor that holds other types (`record`, `option`), true means: when every type it holds is finite."}
         - {name: values, of: text, required: true, summary: "Its values, in the order exploration enumerates them."}
         - {name: subtype, of: text, required: true, summary: "When a type of it is a subtype of another (rule 1)."}
 
@@ -334,6 +361,9 @@ meta:
         - {word: states, summary: "A list of state names; the first is not special."}
         - {word: state, summary: "One name of the `states` parameter named by `of`."}
         - {word: transitions, summary: "A list of `transition`."}
+        - {word: word, summary: "One of the parameter's `words`."}
+        - {word: names, summary: "A list of at least one name, no name twice."}
+        - {word: table, summary: "A list of `table-row` with one row for each present value of the type of the kind's one input, in any order; that type is finite."}
     - set: absent
       summary: What a kind does with `absent` (rule T2; rule `absent` in `spec/meta/semantics.yaml`).
       words:

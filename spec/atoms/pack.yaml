@@ -1,0 +1,37 @@
+format: gatter/1
+kind:
+  name: pack
+  summary: "Builds a record from one input per field; strict in absent, while an option field's `none` is a present value."
+  parameters:
+    - {name: t, sort: type, one_of: [record]}
+  inputs:
+    - {fields: t}
+  outputs:
+    - {name: z, type: {param: t}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: strict
+  scenarios:
+    - name: packs-fields
+      summary: The record holds each input's value under its field.
+      params:
+        t: {record: [{name: active, type: bool}, {name: level, type: {int: [0, 3]}}]}
+      ticks:
+        - {in: {active: true, level: 2}, out: {z: {active: true, level: 2}}}
+        - {in: {active: false, level: 0}, out: {z: {active: false, level: 0}}}
+    - name: option-field
+      summary: "`none` on an option field is a present value: the record is built."
+      params:
+        t: {record: [{name: id, type: {enum: [a, b]}}, {name: note, type: {option: bool}}]}
+      ticks:
+        - {in: {id: a, note: none}, out: {z: {id: a, note: none}}}
+        - {in: {id: b, note: true}, out: {z: {id: b, note: true}}}
+    - name: absent-is-strict
+      summary: One absent field input makes the output absent.
+      params:
+        t: {record: [{name: active, type: bool}, {name: level, type: {int: [0, 3]}}]}
+      ticks:
+        - {in: {active: absent, level: 1}, out: {z: absent}}
+        - {in: {active: true, level: absent}, out: {z: absent}}
