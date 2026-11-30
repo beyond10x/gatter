@@ -1,0 +1,24 @@
+# g1.b <- g2.z <- g2.a <- g1.z <- g1.b: a cycle through two gates of latency 0 (rule T1).
+# g1 is the first instance on it; g1.a is driven by `x` only and is not on it, so the refusal
+# names g1.b.
+format: gatter/1
+composite:
+  name: loop
+  summary: Two gates feeding each other with no register between them.
+  inputs:
+    - {name: x, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: g1, kind: and, params: {t: bool}}
+    - {name: g2, kind: or, params: {t: bool}}
+  connections:
+    - {from: x, to: g1.a}
+    - {from: g2.z, to: g1.b}
+    - {from: g1.z, to: g2.a}
+    - {from: x, to: g2.b}
+    - {from: g2.z, to: y}
+refuse:
+  command: check
+  word: CombinationalLoop
+  at: loop/g1.b

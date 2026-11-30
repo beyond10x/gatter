@@ -1,0 +1,172 @@
+# A request confirmed by an acknowledgement on a later tick. `held` remembers last tick's request,
+# `both` sees an ack after it, `no_req` sees no request, and `ctl` arms on a request, fires on
+# `go`, disarms when the request drops, and returns to idle after firing.
+#
+# The scenarios leave one case out on purpose: `ctl` armed while the request is still held and no
+# ack comes. The search below shows the gap: the variant `or` with `req` passes every scenario
+# and only exploration of `fire_needs_ack` finds it (design § 7.3, "is this test suite strong").
+#
+# Every expected value below was worked out by hand from spec/atoms/ and spec/meta/semantics.yaml.
+# The composite's step, with h the state of `held`, s the state of `ctl`, r = req and k = ack:
+#   no_req.z = not r;  both.z = h and k;  next h = r
+#   s = idle:  r -> armed (mode armed, fire false);  else idle (idle, false)
+#   s = armed: h and k -> fired (fired, true);  else not r -> idle (idle, false);
+#              else armed (armed, false)
+#   s = fired: -> idle (idle, false)
+format: gatter/1
+composite:
+  name: confirm
+  summary: Fire once a request is acknowledged on a later tick; disarm when the request drops first.
+  inputs:
+    - {name: req, type: bool}
+    - {name: ack, type: bool}
+  outputs:
+    - {name: mode, type: {enum: [idle, armed, fired]}}
+    - {name: fire, type: bool}
+  instances:
+    - name: held
+      kind: register
+      params: {t: bool, init: false}
+    - name: both
+      kind: and
+      params: {t: bool}
+    - name: no_req
+      kind: not
+      params: {t: bool}
+    - name: ctl
+      kind: fsm
+      params:
+        inputs: [{name: go, type: bool}, {name: quiet, type: bool}]
+        outputs: [{name: mode, type: {enum: [idle, armed, fired]}}, {name: fire, type: bool}]
+        states: [idle, armed, fired]
+        initial: idle
+        transitions:
+          - {from: idle, when: {eq: [quiet, false]}, to: armed, out: {mode: armed, fire: false}}
+          - {from: idle, to: idle, out: {mode: idle, fire: false}}
+          - {from: armed, when: {eq: [go, true]}, to: fired, out: {mode: fired, fire: true}}
+          - {from: armed, when: {eq: [quiet, true]}, to: idle, out: {mode: idle, fire: false}}
+          - {from: armed, to: armed, out: {mode: armed, fire: false}}
+          - {from: fired, to: idle, out: {mode: idle, fire: false}}
+  connections:
+    - {from: req, to: held.d}
+    - {from: held.q, to: both.a}
+    - {from: ack, to: both.b}
+    - {from: req, to: no_req.a}
+    - {from: both.z, to: ctl.go}
+    - {from: no_req.z, to: ctl.quiet}
+    - {from: ctl.mode, to: mode}
+    - {from: ctl.fire, to: fire}
+  scenarios:
+    - name: ack-without-request-stays-idle
+      summary: An ack with no request before it does nothing.
+      ticks:
+        - in: {req: false, ack: false}
+          out: {mode: idle, fire: false}
+          next: {held: false, ctl: idle}
+        - in: {req: false, ack: true}
+          out: {mode: idle, fire: false}
+          next: {held: false, ctl: idle}
+    - name: request-then-ack-fires
+      summary: A request, then an ack on the next tick with the request dropped, fires once.
+      ticks:
+        - in: {req: true, ack: false}
+          out: {mode: armed, fire: false}
+          next: {held: true, ctl: armed}
+        - in: {req: false, ack: true}
+          out: {mode: fired, fire: true}
+          next: {held: false, ctl: fired}
+        - in: {req: false, ack: false}
+          out: {mode: idle, fire: false}
+          next: {held: false, ctl: idle}
+    - name: dropped-request-disarms
+      summary: A request dropped before any ack disarms.
+      ticks:
+        - in: {req: true, ack: false}
+          out: {mode: armed, fire: false}
+          next: {held: true, ctl: armed}
+        - in: {req: false, ack: false}
+          out: {mode: idle, fire: false}
+          next: {held: false, ctl: idle}
+  properties:
+    - name: fire_needs_ack
+      summary: The circuit fires only in a tick with an ack.
+      invariant: {any: [{eq: [fire, false]}, {eq: [ack, true]}]}
+    - name: fire_needs_req
+      summary: The circuit fires only in a tick with a request; false, it fires when the request has dropped.
+      invariant: {any: [{eq: [fire, false]}, {eq: [req, true]}]}
+
+check:
+  expect:
+    obligations: []
+
+# Reached states, by level: 0 {held false, ctl idle}; 1 {true, armed}; 2 {false, fired},
+# {true, fired}; 3 {true, idle}. {held false, ctl armed} is not reachable: ctl arms only on a
+# tick with req, which sets held. Level 4 is empty, so the exploration is complete at bound 8.
+# fire_needs_req first fails at level 1 from {true, armed} with req false, ack true.
+explore:
+  bound: 8
+  expect:
+    complete: true
+    reachable: 5
+    states:
+      - {held: false, ctl: idle}
+      - {held: true, ctl: armed}
+      - {held: false, ctl: fired}
+      - {held: true, ctl: fired}
+      - {held: true, ctl: idle}
+    properties:
+      - name: fire_needs_ack
+        verdict: holds
+      - name: fire_needs_req
+        verdict: fails
+        trace:
+          - {req: true, ack: false}
+          - {req: false, ack: true}
+
+# Six variants: `both` as and/or times `both.a` driven by held.q/req/ctl.fire.
+# With `both.a` from ctl.fire, both.z -> ctl.go -> ctl.fire -> both.a is a cycle through `both`
+# and `ctl`, both of latency 0: a combinational loop at the first instance on it, `both`, and its
+# first input on it, `a`.
+search:
+  mode: exhaustive
+  require: [fire_needs_ack]
+  points:
+    - name: gate_kind
+      point: kind
+      at: both
+      values: [and, or]
+    - name: gate_a_source
+      point: source
+      at: both.a
+      values: [held.q, req, ctl.fire]
+  expect:
+    product: 6
+    rows:
+      - delta: []
+        verdict: passes
+      - delta:
+          - {point: gate_a_source, value: req}
+        verdict: fails-scenarios
+        scenario: {name: request-then-ack-fires, tick: 1, port: mode, expected: fired, actual: idle}
+      - delta:
+          - {point: gate_a_source, value: ctl.fire}
+        verdict: stillborn
+        refusal: {command: check, word: CombinationalLoop, at: confirm/both.a}
+      - delta:
+          - {point: gate_kind, value: or}
+        verdict: fails-scenarios
+        scenario: {name: dropped-request-disarms, tick: 1, port: mode, expected: idle, actual: fired}
+      - delta:
+          - {point: gate_kind, value: or}
+          - {point: gate_a_source, value: req}
+        verdict: fails-property
+        property:
+          name: fire_needs_ack
+          trace:
+            - {req: true, ack: false}
+            - {req: true, ack: false}
+      - delta:
+          - {point: gate_kind, value: or}
+          - {point: gate_a_source, value: ctl.fire}
+        verdict: stillborn
+        refusal: {command: check, word: CombinationalLoop, at: confirm/both.a}

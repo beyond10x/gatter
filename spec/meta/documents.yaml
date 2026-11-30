@@ -1,0 +1,369 @@
+format: gatter/1
+meta:
+  name: documents
+  summary: >-
+    The shapes of a gatter/1 document (design § 9.1, Q1). A document is YAML; its first key is
+    `format: gatter/1` and it holds exactly one of `kind`, `composite` or `meta`. A composite
+    document may add `check`, `explore` and `search`, each with the results the composite must
+    produce under `expect`, and `refuse`, which makes it a refusal document: a document a command
+    must refuse with the word and instance path it names. Every key is listed here; a key not
+    listed is refused (`MalformedDocument`). The names are those of the ESS domain
+    `gatter.kernel` (`spec/domains/kernel.yaml`). `of` names a shape of this file, a word set
+    (`word<set>`), `list<...>` or `map<key, value>`, or one of the leaves `name`, `text`,
+    `integer`, `boolean`, `type`, `value`, `predicate`, `endpoint` and `path`, each described by
+    a shape of the same name.
+
+  shapes:
+    - name: document
+      summary: A whole file.
+      fields:
+        - {name: format, of: text, required: true, summary: "Always `gatter/1`, the first key; any other value or none is `UnsupportedFormat`."}
+        - {name: kind, of: kind, required: false, summary: "A kind declaration. Exactly one of `kind`, `composite`, `meta`."}
+        - {name: composite, of: composite, required: false, summary: "A composite."}
+        - {name: meta, of: meta, required: false, summary: "A part of the meta-spec."}
+        - {name: check, of: check, required: false, summary: "Composite documents only: what `check` gives."}
+        - {name: explore, of: explore, required: false, summary: "Composite documents only: the exploration and what it gives."}
+        - {name: search, of: search, required: false, summary: "Composite documents only: the search and what it gives."}
+        - {name: refuse, of: refusal, required: false, summary: "Composite documents only: the refusal a command must give; such a document carries no `expect`."}
+
+    - name: name
+      summary: "A name of a kind, port, parameter, instance, scenario, property, point, state or enum variant: a lower-case letter, then lower-case letters, digits, `_` and `-`. A port is never named `state`; an enum variant is never named `absent`."
+      fields: []
+
+    - name: type
+      summary: "A type (`spec/meta/types.yaml`): `bool`, `tri`, `text`, `{enum: [<name>, ...]}`, or in a kind declaration `{param: <name>}`, the type a parameter of sort `type` holds, or the enum of the names a parameter of sort `states` holds."
+      fields: []
+
+    - name: value
+      summary: "A value, read against the type of the port or state it is for: `true` and `false` (YAML booleans) for `bool` and `tri`, `unknown` for `tri`, a variant's name for an enum, and `absent` for every type (rule T2). A `text` value other than `absent` has no spelling in the slice."
+      fields: []
+
+    - name: predicate
+      summary: "A two-valued test: `{all: [<predicate>, ...]}` (true when every one is; `{all: []}` is true), `{any: [...]}` (true when one is), `{not: <predicate>}`, `{eq: [<reference>, <value>]}` (true when the referenced value equals the value; `absent` equals only `absent`) and `{ne: [<reference>, <value>]}` (its negation). A reference in a kind declaration is a port of the kind; in a composite it is an exposed port (`ack`), an instance's port (`held.q`) or an instance's state at the start of the tick (`ctl.state`)."
+      fields: []
+
+    - name: endpoint
+      summary: "A place inside one composite: `<port>` for an exposed port, `<instance>` for an instance, `<instance>.<port>` for an instance's port."
+      fields: []
+
+    - name: path
+      summary: "An instance path (design § 3.6): `<composite>`, `<composite>.<port>`, `<composite>/<instance>` or `<composite>/<instance>.<port>`. A reader refusal names the document key at fault instead (`format`, `composite.instances[2].kind`)."
+      fields: []
+
+    - name: kind
+      summary: A component kind (design § 3.5, § 3.7). The five atoms are kind declarations.
+      fields:
+        - {name: name, of: name, required: true, summary: "The kind's name, by which an instance names it."}
+        - {name: summary, of: text, required: true, summary: "One line."}
+        - {name: parameters, of: list<parameter>, required: false, summary: "Default `[]`."}
+        - {name: inputs, of: ports, required: true, summary: "The input ports."}
+        - {name: outputs, of: ports, required: true, summary: "The output ports."}
+        - {name: contract, of: contract, required: true, summary: "Assume/guarantee, state and latency."}
+        - {name: absent, of: word<absent>, required: true, summary: "What the kind does with `absent` (rule T2)."}
+        - {name: scenarios, of: list<kind-scenario>, required: true, summary: "The conformance scenarios (design § 3.8)."}
+
+    - name: ports
+      summary: "Either a list of `port`, or `{param: <name>}`: the ports a parameter of sort `ports` holds."
+      fields: []
+
+    - name: port
+      summary: A typed port.
+      fields:
+        - {name: name, of: name, required: true, summary: "Unique among the inputs and outputs of its kind or composite."}
+        - {name: type, of: type, required: true, summary: "Its type."}
+
+    - name: parameter
+      summary: A parameter of a kind; an instance gives its value under `params`.
+      fields:
+        - {name: name, of: name, required: true, summary: "Its name."}
+        - {name: sort, of: word<sort>, required: true, summary: "What it holds."}
+        - {name: one_of, of: list<name>, required: false, summary: "Sort `type` only: the type constructors it admits; absent admits every type."}
+        - {name: of, of: name, required: false, summary: "Sort `value`: the `type` parameter the value is of. Sort `state`: the `states` parameter the state is one of."}
+
+    - name: contract
+      summary: Assume/guarantee over ports (design § 3.3).
+      fields:
+        - {name: latency, of: integer, required: true, summary: "Ticks from an input to an output: 0 makes every output depend on every input within the tick (rule T1); 1 or more makes none."}
+        - {name: state, of: type, required: false, summary: "The type of the kind's state; absent for a kind without state."}
+        - {name: assume, of: list<predicate>, required: false, summary: "Over inputs. Default `[]`."}
+        - {name: guarantee, of: list<predicate>, required: false, summary: "Over outputs, inputs and `state`. Default `[]`. The slice's atoms state their function by scenarios over every input row and leave it empty."}
+
+    - name: transition
+      summary: One transition of an `fsm` (the value of its parameter `transitions` is a list of these).
+      fields:
+        - {name: from, of: name, required: true, summary: "The state it leaves."}
+        - {name: when, of: predicate, required: false, summary: "Its guard over the fsm's inputs; absent is always enabled."}
+        - {name: to, of: name, required: true, summary: "The state it enters."}
+        - {name: out, of: "map<name, value>", required: true, summary: "The value of every output of the fsm at the tick it is taken."}
+
+    - name: kind-scenario
+      summary: A scenario of one instance of a kind, its ports exposed directly.
+      fields:
+        - {name: name, of: name, required: true, summary: "Unique in the kind."}
+        - {name: summary, of: text, required: false, summary: "One line."}
+        - {name: params, of: "map<name, any>", required: false, summary: "The instance's parameter values. Default `{}`."}
+        - {name: ticks, of: list<kind-tick>, required: true, summary: "Ticks 0, 1, ... from the initial state."}
+
+    - name: kind-tick
+      summary: One tick of a kind scenario.
+      fields:
+        - {name: in, of: "map<name, value>", required: true, summary: "Every input's value."}
+        - {name: out, of: "map<name, value>", required: true, summary: "Every output's expected value."}
+        - {name: next, of: value, required: false, summary: "The expected state after the tick; required when the kind has state, refused when it has none."}
+
+    - name: composite
+      summary: Instances, connections and exposed ports (design § 3.6).
+      fields:
+        - {name: name, of: name, required: true, summary: "The first segment of every instance path inside it."}
+        - {name: summary, of: text, required: true, summary: "One line."}
+        - {name: inputs, of: list<port>, required: true, summary: "Exposed input ports."}
+        - {name: outputs, of: list<port>, required: true, summary: "Exposed output ports."}
+        - {name: instances, of: list<instance>, required: true, summary: "In declaration order, which decides the order of states and of refusals."}
+        - {name: connections, of: list<connection>, required: true, summary: "Wires."}
+        - {name: scenarios, of: list<composite-scenario>, required: false, summary: "Default `[]`."}
+        - {name: properties, of: list<property>, required: false, summary: "Default `[]`."}
+
+    - name: instance
+      summary: One use of a kind.
+      fields:
+        - {name: name, of: name, required: true, summary: "Unique in the composite."}
+        - {name: kind, of: name, required: true, summary: "The kind; an unknown one is `UnknownKind`."}
+        - {name: params, of: "map<name, any>", required: false, summary: "One value per parameter of the kind, of its sort. Default `{}`."}
+
+    - name: connection
+      summary: A wire (design § 3.4).
+      fields:
+        - {name: from, of: endpoint, required: true, summary: "An exposed input or an instance's output."}
+        - {name: to, of: endpoint, required: true, summary: "An exposed output or an instance's input."}
+
+    - name: composite-scenario
+      summary: A scenario of a composite.
+      fields:
+        - {name: name, of: name, required: true, summary: "Unique in the composite."}
+        - {name: summary, of: text, required: false, summary: "One line."}
+        - {name: ticks, of: list<composite-tick>, required: true, summary: "Ticks 0, 1, ... from the initial state."}
+
+    - name: composite-tick
+      summary: One tick of a composite scenario.
+      fields:
+        - {name: in, of: "map<name, value>", required: true, summary: "Every exposed input's value."}
+        - {name: out, of: "map<name, value>", required: true, summary: "Every exposed output's expected value."}
+        - {name: next, of: "map<name, value>", required: false, summary: "The expected state of every instance with state after the tick."}
+
+    - name: property
+      summary: An invariant (design § 7.1).
+      fields:
+        - {name: name, of: name, required: true, summary: "Unique in the composite."}
+        - {name: summary, of: text, required: true, summary: "One line."}
+        - {name: invariant, of: predicate, required: true, summary: "True at every tick."}
+
+    - name: check
+      summary: What `check` gives for an admitted composite.
+      fields:
+        - {name: expect, of: check-expect, required: true, summary: "The result."}
+
+    - name: check-expect
+      summary: The result of `check`.
+      fields:
+        - {name: obligations, of: list<obligation>, required: true, summary: "Connections admitted with an obligation (design § 3.4 rule 2), in connection order."}
+
+    - name: obligation
+      summary: A connection into an input whose kind assumes something of it.
+      fields:
+        - {name: at, of: path, required: true, summary: "The input."}
+
+    - name: explore
+      summary: Exhaustive exploration (design § 7.1).
+      fields:
+        - {name: bound, of: integer, required: true, summary: "The most ticks a trace has."}
+        - {name: expect, of: explore-expect, required: false, summary: "The result; absent in a refusal document."}
+
+    - name: explore-expect
+      summary: The result of `explore`.
+      fields:
+        - {name: complete, of: boolean, required: true, summary: "True when every reached state was explored within the bound."}
+        - {name: reachable, of: integer, required: true, summary: "The number of states reached, the initial state included."}
+        - {name: states, of: "list<map<name, value>>", required: true, summary: "The reached states as a set; each names every instance with state."}
+        - {name: properties, of: list<property-result>, required: true, summary: "One per property of the composite, in its order."}
+
+    - name: property-result
+      summary: The verdict of one property.
+      fields:
+        - {name: name, of: name, required: true, summary: "The property."}
+        - {name: verdict, of: word<property-verdict>, required: true, summary: "`holds` or `fails`."}
+        - {name: trace, of: "list<map<name, value>>", required: false, summary: "`fails` only: the shortest failing trace, every exposed input's value per tick from the initial state; the property fails at the last tick."}
+
+    - name: search
+      summary: A search over variants (design § 7.2, § 7.3).
+      fields:
+        - {name: mode, of: word<mode>, required: true, summary: "`exhaustive`."}
+        - {name: require, of: list<name>, required: true, summary: "The properties a variant must hold to pass, explored with the bound of `explore`."}
+        - {name: points, of: list<point>, required: true, summary: "The mutation points, in the order that orders the variants."}
+        - {name: expect, of: search-expect, required: false, summary: "The result; absent in a refusal document."}
+
+    - name: point
+      summary: A mutation point.
+      fields:
+        - {name: name, of: name, required: true, summary: "Unique in the search."}
+        - {name: point, of: word<point>, required: true, summary: "`kind` or `source`."}
+        - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`)."}
+        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`) or endpoints of outputs (`source`); the first is the base circuit's."}
+
+    - name: search-expect
+      summary: The result of `search`.
+      fields:
+        - {name: product, of: integer, required: true, summary: "The number of variants, stated before any is evaluated."}
+        - {name: rows, of: list<row>, required: true, summary: "One per variant, in enumeration order."}
+
+    - name: row
+      summary: One variant and its verdict.
+      fields:
+        - {name: delta, of: list<edit>, required: true, summary: "The points whose value is not the base value, in point order; `[]` is the base circuit."}
+        - {name: verdict, of: word<verdict>, required: true, summary: "The verdict."}
+        - {name: refusal, of: refusal, required: false, summary: "`stillborn` only."}
+        - {name: scenario, of: scenario-failure, required: false, summary: "`fails-scenarios` only."}
+        - {name: property, of: property-failure, required: false, summary: "`fails-property` only."}
+
+    - name: edit
+      summary: One edit of a delta.
+      fields:
+        - {name: point, of: name, required: true, summary: "The mutation point."}
+        - {name: value, of: text, required: true, summary: "Its value in this variant."}
+
+    - name: scenario-failure
+      summary: The first failing tick of a scenario run.
+      fields:
+        - {name: name, of: name, required: true, summary: "The scenario."}
+        - {name: tick, of: integer, required: true, summary: "The tick, from 0."}
+        - {name: port, of: text, required: true, summary: "The exposed output, or `<instance>.state`."}
+        - {name: expected, of: value, required: true, summary: "What the scenario states."}
+        - {name: actual, of: value, required: true, summary: "What the variant gave."}
+
+    - name: property-failure
+      summary: A failing required property.
+      fields:
+        - {name: name, of: name, required: true, summary: "The property."}
+        - {name: trace, of: "list<map<name, value>>", required: true, summary: "Its shortest failing trace, as in `property-result`."}
+
+    - name: refusal
+      summary: A refusal (`spec/meta/refusals.yaml`).
+      fields:
+        - {name: command, of: word<command>, required: true, summary: "The command that gives it."}
+        - {name: word, of: word<refusal>, required: true, summary: "The refusal word."}
+        - {name: at, of: path, required: true, summary: "Where."}
+
+    - name: meta
+      summary: A part of the meta-spec; every list but `name` and `summary` may be absent.
+      fields:
+        - {name: name, of: name, required: true, summary: "Its name."}
+        - {name: summary, of: text, required: true, summary: "What it declares."}
+        - {name: shapes, of: list<shape>, required: false, summary: "Document shapes."}
+        - {name: words, of: list<word-set>, required: false, summary: "Closed word sets."}
+        - {name: types, of: list<type-constructor>, required: false, summary: "Type constructors."}
+        - {name: constants, of: list<constant>, required: false, summary: "Kernel constants."}
+        - {name: refusals, of: list<refusal-word>, required: false, summary: "Refusal words."}
+        - {name: rules, of: list<rule>, required: false, summary: "Evaluation rules."}
+
+    - name: shape
+      summary: An entry of `shapes`.
+      fields:
+        - {name: name, of: name, required: true, summary: "Its name."}
+        - {name: summary, of: text, required: true, summary: "What it is."}
+        - {name: fields, of: list<field>, required: true, summary: "Its keys; `[]` for a leaf."}
+
+    - name: field
+      summary: A key of a shape.
+      fields:
+        - {name: name, of: name, required: true, summary: "The key."}
+        - {name: of, of: text, required: true, summary: "Its shape."}
+        - {name: required, of: boolean, required: true, summary: "Whether it must be present."}
+        - {name: summary, of: text, required: true, summary: "What it holds."}
+
+    - name: word-set
+      summary: An entry of `words`.
+      fields:
+        - {name: set, of: name, required: true, summary: "The set's name, as in `word<set>`."}
+        - {name: summary, of: text, required: true, summary: "What it decides."}
+        - {name: words, of: list<word>, required: true, summary: "Its words."}
+
+    - name: word
+      summary: One word of a set.
+      fields:
+        - {name: word, of: text, required: true, summary: "The word."}
+        - {name: summary, of: text, required: true, summary: "What it means."}
+
+    - name: type-constructor
+      summary: An entry of `types`.
+      fields:
+        - {name: name, of: name, required: true, summary: "The constructor."}
+        - {name: summary, of: text, required: true, summary: "What it is."}
+        - {name: form, of: text, required: true, summary: "How a document writes a type of it."}
+        - {name: finite, of: boolean, required: true, summary: "Whether exhaustive exploration admits a port of it."}
+        - {name: values, of: text, required: true, summary: "Its values, in the order exploration enumerates them."}
+        - {name: subtype, of: text, required: true, summary: "When a type of it is a subtype of another (rule 1)."}
+
+    - name: constant
+      summary: An entry of `constants`.
+      fields:
+        - {name: name, of: name, required: true, summary: "Its name."}
+        - {name: value, of: integer, required: true, summary: "Its value."}
+        - {name: summary, of: text, required: true, summary: "What it bounds."}
+
+    - name: refusal-word
+      summary: An entry of `refusals`.
+      fields:
+        - {name: word, of: text, required: true, summary: "The word."}
+        - {name: commands, of: list<word<command>>, required: true, summary: "The commands that give it."}
+        - {name: rule, of: text, required: true, summary: "The rule it enforces."}
+        - {name: at, of: text, required: true, summary: "The path it names."}
+        - {name: summary, of: text, required: true, summary: "What is wrong."}
+
+    - name: rule
+      summary: An entry of `rules`.
+      fields:
+        - {name: name, of: name, required: true, summary: "Its name."}
+        - {name: text, of: text, required: true, summary: "The rule."}
+
+  words:
+    - set: sort
+      summary: What a kind parameter holds.
+      words:
+        - {word: type, summary: "A type."}
+        - {word: value, summary: "A value of the type parameter named by `of`, or `absent`."}
+        - {word: ports, summary: "A list of ports."}
+        - {word: states, summary: "A list of state names; the first is not special."}
+        - {word: state, summary: "One name of the `states` parameter named by `of`."}
+        - {word: transitions, summary: "A list of `transition`."}
+    - set: absent
+      summary: What a kind does with `absent` (rule T2; rule `absent` in `spec/meta/semantics.yaml`).
+      words:
+        - {word: strict, summary: "When any input is absent at a tick, every output is absent at that tick."}
+        - {word: value, summary: "`absent` is one more value: the kind stores it, passes it on and tests it like any other."}
+    - set: command
+      summary: The commands of the slice.
+      words:
+        - {word: check, summary: "Reads a document and checks a composite."}
+        - {word: run, summary: "Runs a document's scenarios."}
+        - {word: explore, summary: "Explores a composite exhaustively."}
+        - {word: search, summary: "Searches the variants of a composite."}
+    - set: property-verdict
+      summary: The verdict of a property in an exploration.
+      words:
+        - {word: holds, summary: "No explored tick fails it."}
+        - {word: fails, summary: "An explored tick fails it."}
+    - set: mode
+      summary: Search modes.
+      words:
+        - {word: exhaustive, summary: "Every combination of point values."}
+    - set: point
+      summary: Mutation point forms.
+      words:
+        - {word: kind, summary: "Varies an instance's kind among kinds with the same ports; parameters are kept."}
+        - {word: source, summary: "Varies which output drives one instance input."}
+    - set: verdict
+      summary: "A variant's verdict, the first that applies in this order."
+      words:
+        - {word: stillborn, summary: "`check` refuses the variant."}
+        - {word: fails-scenarios, summary: "A scenario of the composite fails on the variant."}
+        - {word: fails-property, summary: "A required property fails in the variant's exploration."}
+        - {word: passes, summary: "None of the above."}

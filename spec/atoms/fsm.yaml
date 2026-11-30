@@ -1,0 +1,68 @@
+format: gatter/1
+kind:
+  name: fsm
+  summary: "A Mealy machine: states, guarded transitions in priority order, outputs per transition; a Moore machine is one whose outputs ignore the input."
+  parameters:
+    - {name: inputs, sort: ports}
+    - {name: outputs, sort: ports}
+    - {name: states, sort: states}
+    - {name: initial, sort: state, of: states}
+    - {name: transitions, sort: transitions}
+  inputs: {param: inputs}
+  outputs: {param: outputs}
+  contract:
+    latency: 0
+    state: {param: states}
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: turnstile-mealy
+      summary: "A Mealy output: `open` reads `push` in the tick it is pushed; the first enabled transition wins (tick 3)."
+      params:
+        inputs: [{name: coin, type: bool}, {name: push, type: bool}]
+        outputs: [{name: open, type: bool}]
+        states: [locked, unlocked]
+        initial: locked
+        transitions:
+          - {from: locked, when: {eq: [coin, true]}, to: unlocked, out: {open: false}}
+          - {from: locked, to: locked, out: {open: false}}
+          - {from: unlocked, when: {eq: [push, true]}, to: locked, out: {open: true}}
+          - {from: unlocked, to: unlocked, out: {open: false}}
+      ticks:
+        - {in: {coin: true, push: false}, out: {open: false}, next: unlocked}
+        - {in: {coin: false, push: true}, out: {open: true}, next: locked}
+        - {in: {coin: false, push: true}, out: {open: false}, next: locked}
+        - {in: {coin: true, push: true}, out: {open: false}, next: unlocked}
+    - name: lamp-moore
+      summary: "A Moore machine: `glow` depends only on the state at the start of the tick."
+      params:
+        inputs: [{name: toggle, type: bool}]
+        outputs: [{name: glow, type: bool}]
+        states: [dark, light]
+        initial: dark
+        transitions:
+          - {from: dark, when: {eq: [toggle, true]}, to: light, out: {glow: false}}
+          - {from: dark, to: dark, out: {glow: false}}
+          - {from: light, when: {eq: [toggle, true]}, to: dark, out: {glow: true}}
+          - {from: light, to: light, out: {glow: true}}
+      ticks:
+        - {in: {toggle: true}, out: {glow: false}, next: light}
+        - {in: {toggle: false}, out: {glow: true}, next: light}
+        - {in: {toggle: true}, out: {glow: true}, next: dark}
+        - {in: {toggle: false}, out: {glow: false}, next: dark}
+    - name: no-enabled-transition
+      summary: "With no enabled transition the state stays and every output is absent; an absent input enables only a transition without `when`."
+      params:
+        inputs: [{name: go, type: bool}]
+        outputs: [{name: signal, type: {enum: [quiet, ring]}}]
+        states: [waiting, finished]
+        initial: waiting
+        transitions:
+          - {from: waiting, when: {eq: [go, true]}, to: finished, out: {signal: ring}}
+          - {from: finished, to: finished, out: {signal: quiet}}
+      ticks:
+        - {in: {go: false}, out: {signal: absent}, next: waiting}
+        - {in: {go: absent}, out: {signal: absent}, next: waiting}
+        - {in: {go: true}, out: {signal: ring}, next: finished}
+        - {in: {go: absent}, out: {signal: quiet}, next: finished}

@@ -1,0 +1,45 @@
+format: gatter/1
+kind:
+  name: and
+  summary: "Conjunction of two inputs over bool, or over tri by Kleene's strong rule; strict in absent."
+  parameters:
+    - {name: t, sort: type, one_of: [bool, tri]}
+  inputs:
+    - {name: a, type: {param: t}}
+    - {name: b, type: {param: t}}
+  outputs:
+    - {name: z, type: {param: t}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: strict
+  scenarios:
+    - name: bool-rows
+      summary: Every row over bool.
+      params: {t: bool}
+      ticks:
+        - {in: {a: false, b: false}, out: {z: false}}
+        - {in: {a: false, b: true}, out: {z: false}}
+        - {in: {a: true, b: false}, out: {z: false}}
+        - {in: {a: true, b: true}, out: {z: true}}
+    - name: tri-rows
+      summary: Every row over tri; false wins, then unknown.
+      params: {t: tri}
+      ticks:
+        - {in: {a: false, b: false}, out: {z: false}}
+        - {in: {a: false, b: unknown}, out: {z: false}}
+        - {in: {a: false, b: true}, out: {z: false}}
+        - {in: {a: unknown, b: false}, out: {z: false}}
+        - {in: {a: unknown, b: unknown}, out: {z: unknown}}
+        - {in: {a: unknown, b: true}, out: {z: unknown}}
+        - {in: {a: true, b: false}, out: {z: false}}
+        - {in: {a: true, b: unknown}, out: {z: unknown}}
+        - {in: {a: true, b: true}, out: {z: true}}
+    - name: absent-is-strict
+      summary: An absent input makes the output absent, even beside false.
+      params: {t: bool}
+      ticks:
+        - {in: {a: false, b: absent}, out: {z: absent}}
+        - {in: {a: absent, b: true}, out: {z: absent}}
+        - {in: {a: absent, b: absent}, out: {z: absent}}
