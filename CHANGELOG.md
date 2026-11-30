@@ -25,3 +25,4 @@ date when the release is cut.
 - `gatter --version` prints `gatter <version>`
 - The kernel crates do no IO; a boundary test holds it, and `gatter-cli` is the one crate that reads files, starts threads and runs processes
 - A release workflow that builds `gatter` for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-unknown-linux-musl` (static) into `gatter-<version>-<target>.tar.gz` archives with `SHA256SUMS`
+- A documentation site at https://beyond10x.github.io/gatter/: getting started, concepts, the commands with recorded sessions, and one page per example with its circuit, exploration and search drawn from the kernel's own runs

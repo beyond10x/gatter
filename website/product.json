@@ -1,0 +1,156 @@
+{
+  "format": "b10x-product-landing/1",
+  "product": {
+    "name": "gatter",
+    "mark": "G",
+    "eyebrow": "IO-free specification kernel · v0.1",
+    "promise": [
+      "Describe behaviour as a circuit.",
+      "Check it, run it, explore it, search its variants."
+    ],
+    "lede": "Gatter describes behaviour as a circuit: small components with typed inputs and outputs, wired together when their contracts fit, from logic gates up to state machines and behaviour trees. Some parts are deterministic; some are dynamic, an LLM call or a harness run, and are declared by their possible outcomes; some are small models trained through modelspec. The kernel does no IO: it takes text and values and returns text and values, and a host supplies time, randomness, files, threads and GPUs.",
+    "description": "An IO-free Rust kernel and CLI that checks circuits of typed components, runs their scenarios tick by tick, explores their states and searches their variants.",
+    "actions": [
+      {
+        "label": "Get started",
+        "href": "/docs/getting-started",
+        "kind": "primary"
+      },
+      {
+        "label": "Concepts",
+        "href": "/docs/concepts"
+      },
+      {
+        "label": "Commands",
+        "href": "/docs/commands"
+      },
+      {
+        "label": "The confirm example",
+        "href": "/docs/examples/confirm"
+      }
+    ],
+    "meta": "Rust kernel and one binary · no release yet · Apache-2.0",
+    "art": {
+      "kind": "terminal",
+      "session": "data/landing/hero.json",
+      "caption": "Recorded from the gatter binary over spec/examples/confirm.yaml"
+    },
+    "kpis": [
+      "shipped",
+      "decided",
+      "planned"
+    ]
+  },
+  "sections": [
+    {
+      "kind": "flow",
+      "eyebrow": "How it works",
+      "title": "One document, four commands.",
+      "lede": "A gatter/1 file holds a composite, its scenarios, its properties, its mutation points and what each command must print.",
+      "steps": [
+        {
+          "label": "check",
+          "title": "Admit the circuit",
+          "description": "Every port typed, every connection admitted by rule 1, every input driven once, no combinational loop."
+        },
+        {
+          "label": "run",
+          "title": "Play the scenarios",
+          "description": "Tick by tick from the initial state; the first difference names the scenario, the tick, the port and both values."
+        },
+        {
+          "label": "explore",
+          "title": "Reach every state",
+          "description": "Breadth-first over every input combination; each invariant is checked on every tick, and a failure comes with its shortest trace."
+        },
+        {
+          "label": "search",
+          "title": "Try sparse variants",
+          "description": "Every combination of mutation points, or a seeded genetic search; a variant check refuses is stillborn."
+        }
+      ]
+    },
+    {
+      "kind": "features",
+      "eyebrow": "What is built",
+      "title": "From logic gates to learned nodes.",
+      "lede": "Shipped means on main and covered by tests.",
+      "items": [
+        {
+          "title": "Typed composites, nested",
+          "description": "bool, tri, int, enum, bits, record, option, list, text, bytes and tensor; composites nest to any depth, up to 65,536 atom instances.",
+          "status": "shipped",
+          "href": "/docs/concepts#types"
+        },
+        {
+          "title": "23 atoms",
+          "description": "Gates, mux, compare, map, records, merge, register, counter, timer, fsm, the six behaviour-tree atoms, encode, decode and learned.",
+          "status": "shipped",
+          "href": "/docs/concepts#atoms"
+        },
+        {
+          "title": "Oracles",
+          "description": "harness_node and llm_node take one answer per tick from the host; exploration enumerates every outcome.",
+          "status": "shipped",
+          "href": "/docs/concepts#oracles"
+        },
+        {
+          "title": "Exhaustive exploration",
+          "description": "Reachable states level by level, invariants on every tick, the shortest failing trace.",
+          "status": "shipped",
+          "href": "/docs/commands#gatter-explore"
+        },
+        {
+          "title": "Search and KPIs",
+          "description": "Exhaustive and genetic search over sparse deltas; KPIs derived and measured side by side, with a Pareto front.",
+          "status": "shipped",
+          "href": "/docs/commands#gatter-search"
+        },
+        {
+          "title": "Learned nodes",
+          "description": "Lowered to modelspec .mspec, trained by modelspec train, lifted from a checkpoint and evaluated on the CPU.",
+          "status": "shipped",
+          "href": "/docs/concepts#learned-nodes"
+        }
+      ]
+    },
+    {
+      "kind": "status",
+      "eyebrow": "Status",
+      "title": "What exists and what does not.",
+      "lede": "Shipped means on main and covered by tests. Decided means settled in the design and not built. Planned means named in the design and not built.",
+      "items": "data/status.json"
+    },
+    {
+      "kind": "related",
+      "eyebrow": "Related tools",
+      "title": "Where gatter sits.",
+      "lede": "Gatter says what a circuit computes; these say the rest.",
+      "tools": [
+        {
+          "name": "modelspec",
+          "description": "The model language, compiler and trainer a learned node is lowered to and lifted from.",
+          "href": "https://beyond10x.github.io/modelspec/"
+        },
+        {
+          "id": "ess",
+          "relation": "specified-by"
+        },
+        {
+          "id": "canon",
+          "relation": "beside"
+        },
+        {
+          "name": "inference",
+          "description": "A typed streaming pipeline; a gatter composite is meant to run inside it as one node.",
+          "href": "https://beyond10x.github.io/inference/"
+        },
+        {
+          "name": "slot",
+          "description": "The shared build pool every build and test of this repository runs through.",
+          "href": "https://beyond10x.github.io/slot/"
+        }
+      ]
+    }
+  ]
+}

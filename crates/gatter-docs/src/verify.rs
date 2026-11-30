@@ -109,11 +109,12 @@ pub fn verify_build(root: &Path, build: &Path) -> Result<Vec<Mount>, Vec<String>
     }
 }
 
-/// The mounts in the HTML `text` of `page`, in document order.
+/// The mounts in the HTML `text` of `page`, in document order. An attribute value may be in
+/// double quotes, in single quotes or bare, as a minifier writes it.
 pub fn mounts_in(page: &str, text: &str) -> Vec<Mount> {
     let mut found = Vec::new();
     let mut rest = text;
-    while let Some(at) = rest.find("data-gatter-animation=\"") {
+    while let Some(at) = rest.find(" data-gatter-animation=") {
         let tag_start = rest[..at].rfind('<').unwrap_or(0);
         let tag_end = rest[at..].find('>').map_or(rest.len(), |end| at + end);
         let tag = &rest[tag_start..tag_end];
@@ -129,12 +130,25 @@ pub fn mounts_in(page: &str, text: &str) -> Vec<Mount> {
     found
 }
 
-/// The value of the attribute `name` in the start tag `tag`, written `name="value"`.
+/// The value of the attribute `name` in the start tag `tag`: `name="value"`, `name='value'` or
+/// `name=value`, a bare value ending at white space or the end of the tag.
 fn attribute(tag: &str, name: &str) -> Option<String> {
-    let key = format!(" {name}=\"");
+    let key = format!(" {name}=");
     let start = tag.find(&key)? + key.len();
-    let end = tag[start..].find('"')? + start;
-    Some(unescape(&tag[start..end]))
+    let value = &tag[start..];
+    let raw = match value.chars().next()? {
+        quote @ ('"' | '\'') => {
+            let inner = &value[1..];
+            &inner[..inner.find(quote)?]
+        }
+        _ => {
+            let end = value
+                .find(|c: char| c.is_ascii_whitespace() || c == '>')
+                .unwrap_or(value.len());
+            value[..end].trim_end_matches('/')
+        }
+    };
+    Some(unescape(raw))
 }
 
 fn unescape(value: &str) -> String {

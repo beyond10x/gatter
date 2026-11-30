@@ -1,2 +1,5 @@
 .engineering/drafts/
 /target/
+/website/build/
+/website/node_modules/
+/website/.docusaurus/

@@ -145,3 +145,24 @@ fn a_mount_is_read_from_its_start_tag() {
     assert_eq!(mounts[0].animation, "explore");
     assert_eq!(mounts[0].src.as_deref(), Some("data/a&b.json"));
 }
+
+#[test]
+fn a_mount_is_read_from_a_minified_start_tag() {
+    let html = "<figure class=\"gatter-animation gatter-circuit\" data-gatter-animation=circuit \
+                data-src=data/examples/confirm/circuit.json aria-label=\"The circuit\">\
+                <figure data-gatter-animation='search' data-src='data/s.json'>\
+                <figure data-gatter-animation=explore data-src=data/e.json>";
+    let mounts = mounts_in("p.html", html);
+    let read: Vec<(&str, Option<&str>)> = mounts
+        .iter()
+        .map(|mount| (mount.animation.as_str(), mount.src.as_deref()))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("circuit", Some("data/examples/confirm/circuit.json")),
+            ("search", Some("data/s.json")),
+            ("explore", Some("data/e.json")),
+        ]
+    );
+}

@@ -1,0 +1,61 @@
+---
+title: confirm
+description: A request confirmed by an acknowledgement on a later tick; its circuit, its exploration and its search, drawn from the kernel's runs.
+---
+
+import CircuitPlayer from '@site/src/components/CircuitPlayer';
+import ExploreGraph from '@site/src/components/ExploreGraph';
+import SearchTable from '@site/src/components/SearchTable';
+import ExampleSource from '@site/src/components/ExampleSource';
+import circuit from '@site/data/examples/confirm/circuit.json';
+import explore from '@site/data/examples/confirm/explore.json';
+import search from '@site/data/examples/confirm/search.json';
+import session from '@site/data/examples/confirm/session.json';
+import source from '@site/data/examples/confirm/source.json';
+
+# confirm
+
+`spec/examples/confirm.yaml`: fire once a request is acknowledged on a later tick; disarm when the
+request drops first. It is the example of the vertical slice: one small composite through every
+layer.
+
+- `held`, a `register`, remembers last tick's request.
+- `both`, an `and`, sees an ack after a request.
+- `no_req`, a `not`, sees no request.
+- `ctl`, an `fsm`, arms on a request, fires on `go`, disarms when the request drops, and returns to
+  idle after firing.
+
+## The circuit, tick by tick
+
+Each scenario played through the kernel's own evaluation. A wire takes the colour of the value it
+carries; under each box with state, its state at the start of the tick and after it.
+
+<CircuitPlayer data={circuit} src="data/examples/confirm/circuit.json" />
+
+## The exploration
+
+The scenarios leave one case out on purpose: `ctl` armed while the request is still held and no
+ack comes. Exploration reaches five states: `{held false, ctl armed}` is not reachable, since
+`ctl` arms only on a tick with a request, which sets `held`. Level 4 is empty, so the walk is
+complete within the bound 8. `fire_needs_ack` holds. `fire_needs_req` fails at level 1, from
+`{held true, ctl armed}` with the request dropped and an ack: the circuit fires after the request
+has gone.
+
+<ExploreGraph data={explore} src="data/examples/confirm/explore.json" />
+
+## The search
+
+Six variants: `both` as `and` or `or`, times `both.a` driven by `held.q`, `req` or `ctl.fire`.
+With `both.a` from `ctl.fire`, the wires `both.z → ctl.go → ctl.fire → both.a` close a cycle
+through `both` and `ctl`, both of latency 0: `check` refuses the variant as `CombinationalLoop`
+and it is stillborn. The variant `or` with `req` passes every scenario; only the exploration of
+`fire_needs_ack` finds it. That is the question "is this test suite strong", answered by the
+same engine that searches for a better circuit.
+
+<SearchTable data={search} src="data/examples/confirm/search.json" />
+
+## The commands
+
+<Terminal animate session={session} />
+
+<ExampleSource data={source} />

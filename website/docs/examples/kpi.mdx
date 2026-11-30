@@ -1,0 +1,61 @@
+---
+title: kpi
+description: Four KPIs derived and measured side by side, an exhaustive search and a genetic search with their Pareto front.
+---
+
+import CircuitPlayer from '@site/src/components/CircuitPlayer';
+import SearchTable from '@site/src/components/SearchTable';
+import GeneticFront from '@site/src/components/GeneticFront';
+import ExampleSource from '@site/src/components/ExampleSource';
+import circuit from '@site/data/examples/kpi/circuit.json';
+import search from '@site/data/examples/kpi/search.json';
+import genetic from '@site/data/examples/kpi/genetic.json';
+import session from '@site/data/examples/kpi/session.json';
+import source from '@site/data/examples/kpi/source.json';
+
+# kpi
+
+`spec/examples/kpi.yaml`: a request screened on a quick path or a deep path, as `lane` says. `q`
+is a gate on `a` and `b`; `d` is a two-input check on `c` and `e` built of three gates; `pick`
+selects the one the lane names. Four [KPIs](../concepts.md#kpis), each with its unit, its
+direction, its bounds and how it composes: `cost`, `depth`, `rate` and `alerts`.
+
+The structure says how the instances compose, which no wiring says: the lane makes `q` and `d`
+alternatives weighted 3 to 1 (a `mux`), and `pick` follows in series. Every number is dyadic, so
+binary64 holds each one exactly.
+
+## The circuit, tick by tick
+
+<CircuitPlayer data={circuit} src="data/examples/kpi/circuit.json" />
+
+## The KPIs
+
+The base circuit has `cost` 5, `depth` 2.25 and `rate` 0.7998046875 derived. Measured over the
+four ticks of the scenarios, `rate` is 0.5 and `alerts` 1; `alerts` has no rule, so it has no
+derived value. The gap of `rate`, 0.2998046875, is above its tolerance 0.125: one finding. No
+value is outside its bounds.
+
+## The search
+
+Three mutation points give 3 × 2 × 2 = 12 variants. A `pick.deep` driven by `pick.z` is a loop
+through the `mux`: 6 variants are stillborn. The gate `xor` gives false for two true inputs, so
+2 variants fail their scenarios. Of the other 4, `or` with `strict` (rate 0.7060546875) and `or`
+with `loose` (0.73828125) break the lower bound 0.75 of `rate`. The two that pass do not dominate
+one another: the base is cheaper, shallower and has fewer alerts, `loose` has the higher rate.
+They are the front.
+
+<SearchTable data={search} src="data/examples/kpi/search.json" />
+
+## The genetic search
+
+Seed 7, a population of 12, 4 generations. The first batch of distinct genomes is every variant,
+whatever the seed, so the genetic search evaluates the same 12 variants, 6 of them stillborn,
+and reaches the same front.
+
+<GeneticFront data={genetic} src="data/examples/kpi/genetic.json" />
+
+## The commands
+
+<Terminal animate session={session} />
+
+<ExampleSource data={source} />

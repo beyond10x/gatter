@@ -10,6 +10,8 @@ against scenarios, explores what it can reach, and searches over slightly change
 The kernel does no IO. It takes text and values and returns text and values; a host program
 supplies time, randomness, files, threads and GPUs.
 
+Documentation: https://beyond10x.github.io/gatter/
+
 **Status:** the vertical slice runs end to end (design § 10.1). The `gatter` command checks,
 runs, explores and searches composites of the 20 atoms of `spec/atoms/`, over every type of
 `spec/meta/types.yaml`, with composites nested inside composites; the behaviour-tree atoms

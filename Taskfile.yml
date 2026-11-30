@@ -14,7 +14,20 @@ tasks:
       - task: spec
       - task: fmt
       - task: clippy
+      - task: docs
       - task: test
+
+  docs:
+    desc: 'The data of the docs site under website/data are what gatter-docs generates from spec/examples/ and the release workflow, with the gatter binary of this commit'
+    cmds:
+      - cargo build --quiet --locked -p gatter-cli -p gatter-docs
+      - cargo run --quiet --locked -p gatter-docs -- generate --check
+
+  docs-generate:
+    desc: 'Writes the data of the docs site under website/data from spec/examples/ and the release workflow'
+    cmds:
+      - cargo build --quiet --locked -p gatter-cli -p gatter-docs
+      - cargo run --quiet --locked -p gatter-docs -- generate
 
   files:
     desc: The required files exist and CLAUDE.md points to AGENTS.md

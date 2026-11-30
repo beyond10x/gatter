@@ -1,10 +1,12 @@
 [package]
 name = "gatter-docs"
-version = "0.0.0"
+version.workspace = true
 description = "The generator of the documentation site's data: recorded gatter runs, circuit traces, state graphs, search tables and the download section; a tool crate that does IO (not a kernel crate)"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+repository.workspace = true
+license.workspace = true
 autotests = false
 
 [lib]

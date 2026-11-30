@@ -1,0 +1,36 @@
+---
+title: kind-point-params
+description: A kind mutation point over three gates that take the base instance's parameters.
+---
+
+import CircuitPlayer from '@site/src/components/CircuitPlayer';
+import SearchTable from '@site/src/components/SearchTable';
+import ExampleSource from '@site/src/components/ExampleSource';
+import circuit from '@site/data/examples/kind-point-params/circuit.json';
+import search from '@site/data/examples/kind-point-params/search.json';
+import session from '@site/data/examples/kind-point-params/session.json';
+import source from '@site/data/examples/kind-point-params/source.json';
+
+# kind-point-params
+
+`spec/examples/kind-point-params.yaml`: a `kind` point whose values take the parameters of the
+base instance. `and`, `or` and `xor` each take the one parameter `t`, so the instance's
+`params: {t: bool}` are valid for every value. The counterexample, an entry with no parameters as
+a value, is refused, in `spec/refusals/kind-point-params.yaml`.
+
+## The circuit, tick by tick
+
+<CircuitPlayer data={circuit} src="data/examples/kind-point-params/circuit.json" />
+
+## The search
+
+The scenario `one-true` drives `a` true and `b` false and expects `z` false. `and` gives false and
+passes; `or` and `xor` give true, so those rows fail their scenarios at tick 0, port `z`.
+
+<SearchTable data={search} src="data/examples/kind-point-params/search.json" />
+
+## The commands
+
+<Terminal animate session={session} />
+
+<ExampleSource data={source} />

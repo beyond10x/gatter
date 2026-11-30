@@ -1,0 +1,22 @@
+---
+title: flatten-at-limit
+description: Exactly 65,536 atom instances, counted per entry without flattening, and admitted.
+---
+
+import ExampleSource from '@site/src/components/ExampleSource';
+import session from '@site/data/examples/flatten-at-limit/session.json';
+import source from '@site/data/examples/flatten-at-limit/source.json';
+
+# flatten-at-limit
+
+`spec/examples/flatten-at-limit.yaml`: exactly 65,536 atom instances, the flatten limit of
+`spec/meta/constants.yaml`, and admitted. Each entry `d<k>` holds two instances of `d<k-1>` and
+`d00` holds one `not`, so `d<k>` has 2^k atom instances, counted per entry without flattening.
+The top composite holds one instance of `d16`: 2^16 = 65,536, which is not more than the limit.
+One more atom is refused as `CircuitTooLarge`, in `spec/refusals/circuit-too-large-by-one.yaml`.
+
+## The commands
+
+<Terminal animate session={session} />
+
+<ExampleSource data={source} />
