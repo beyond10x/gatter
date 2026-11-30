@@ -1,0 +1,30 @@
+# A KPI with a rule and a `measure` keeps a derived and a measured value side by side, and the gap
+# between them is judged against a declared `tolerance` (rule `kpi`). Without one the reader
+# refuses the KPI, for every command, at the `tolerance`.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate, with a derived and a measured KPI and no tolerance.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure: g
+  kpis:
+    - name: rate
+      unit: probability
+      better: higher
+      compose: reliability
+      figures: {and: 0.5}
+      measure: {share: {eq: [z, true]}}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.kpis[0].tolerance

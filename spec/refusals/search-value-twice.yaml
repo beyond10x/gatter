@@ -1,0 +1,31 @@
+# The kind point `g_kind` lists `or` twice: two equal values would be two variants of one circuit,
+# two rows of one table and two genomes of one variant (rule `search`). An exhaustive and a genetic
+# search alike refuse it up front, before any variant is evaluated, as `MalformedDocument` at the
+# second occurrence. `check` admits the document.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate that the search may exchange for or, listed twice.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure: g
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2, or: 1, xor: 3}}
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {name: g_kind, point: kind, at: g, values: [and, or, xor, or]}
+refuse:
+  command: search
+  word: MalformedDocument
+  at: search.points[0].values[3]

@@ -1,0 +1,26 @@
+# A structure that names the instance `g` twice: an instance is one block of the diagram, and a
+# second mention would count it twice (rule `kpi-compose`, step 2 of rule `kpi`). `check` admits the
+# document; `kpi` refuses the second mention as `InvalidKpi`.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate, named twice in its structure.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure:
+    series: [g, g]
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2}}
+refuse:
+  command: kpi
+  word: InvalidKpi
+  at: tiny/g

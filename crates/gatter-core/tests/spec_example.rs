@@ -1,7 +1,7 @@
 //! The examples of `spec/examples/`: `check` admits each with the obligations it states, and
 //! every scenario passes through `step`.
 
-use gatter_core::{check, check_document, run_scenario};
+use gatter_core::{check, check_document, kpi_document, run_scenario};
 
 use crate::support::spec_composite;
 
@@ -172,6 +172,21 @@ fn examples_behaviour_tree() {
             "blocked-walk-fails"
         ]
     );
+}
+
+/// Four KPIs of one composite (design § 7.4): `check` admits it, every scenario passes, and
+/// the KPI phase gives each KPI's derived and measured value and the one `gap` finding the file
+/// states (rules `kpi`, `kpi-compose`, `kpi-measure`).
+#[test]
+fn examples_kpi() {
+    admitted_with_its_scenarios("examples/kpi.yaml");
+    let document = spec_composite("examples/kpi.yaml");
+    let expected = document
+        .kpi
+        .clone()
+        .and_then(|section| section.expect)
+        .expect("kpi.yaml states what kpi gives");
+    assert_eq!(kpi_document(&document), Ok(expected));
 }
 
 /// The base circuit of a kind point whose values take the base's parameters.

@@ -11,7 +11,8 @@ use crate::document::{
 use crate::instance::{self, Unit};
 use crate::name::Name;
 use crate::refusal::{Refusal, RefusalWord};
-use crate::step::step;
+use crate::state::State;
+use crate::step::{Evaluation, evaluate};
 use crate::types::{Literal, Value};
 
 /// A scenario bound to a circuit: per tick, the inputs, the expected outputs and the expected
@@ -69,6 +70,16 @@ pub struct ScenarioFailure {
 /// Runs one scenario from the initial state; the first difference, outputs in declared order
 /// before states, ends the run.
 pub fn run_scenario(circuit: &Circuit, scenario: &Scenario) -> Result<(), ScenarioFailure> {
+    run_observed(circuit, scenario, &mut |_, _| {})
+}
+
+/// [`run_scenario`], handing `observe` every tick taken, with every signal of the tick and the
+/// state at its start, before the tick is compared.
+pub(crate) fn run_observed(
+    circuit: &Circuit,
+    scenario: &Scenario,
+    observe: &mut dyn FnMut(&Evaluation, &State),
+) -> Result<(), ScenarioFailure> {
     let mut state = circuit.initial_state();
     for (tick, expected) in scenario.ticks.iter().enumerate() {
         let given: Vec<Value> = expected
@@ -77,7 +88,9 @@ pub fn run_scenario(circuit: &Circuit, scenario: &Scenario) -> Result<(), Scenar
             .chain(&expected.answers)
             .cloned()
             .collect();
-        let (outputs, next) = step(circuit, &state, &given);
+        let evaluation = evaluate(circuit, &state, &given);
+        observe(&evaluation, &state);
+        let (outputs, next) = evaluation.into_parts();
         let failure = |port: String, expected: &Value, actual: &Value| ScenarioFailure {
             name: scenario.name.clone(),
             tick,
@@ -221,6 +234,8 @@ fn single_instance(
         connections: inputs.chain(outputs).collect(),
         scenarios: Vec::new(),
         properties: Vec::new(),
+        structure: None,
+        kpis: Vec::new(),
     }
 }
 

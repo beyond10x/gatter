@@ -1,0 +1,37 @@
+# KPIs belong to the top composite: an entry of `composites` has a `structure` and no `kpis`, not
+# even an empty list (rule `entries`, fault 3). The reader refuses it at the key.
+format: gatter/1
+composites:
+  - name: pair
+    summary: One gate that declares a KPI of its own, which an entry may not.
+    inputs:
+      - {name: p, type: bool}
+      - {name: r, type: bool}
+    outputs:
+      - {name: z, type: bool}
+    instances:
+      - {name: g, kind: and, params: {t: bool}}
+    connections:
+      - {from: p, to: g.a}
+      - {from: r, to: g.b}
+      - {from: g.z, to: z}
+    structure: g
+    kpis: []
+composite:
+  name: tiny
+  summary: One entry in use.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: e, kind: pair}
+  connections:
+    - {from: x, to: e.p}
+    - {from: y, to: e.r}
+    - {from: e.z, to: z}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composites[0].kpis

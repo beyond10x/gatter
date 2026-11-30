@@ -3,8 +3,9 @@
 
 use gatter_core::{
     AbsentPolicy, Command, Document, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, FLATTEN_LIMIT,
-    IMPLICATION_LIMIT, Meta, Name, ParameterSort, PointKind, PropertyVerdict, RecordField,
-    RefusalWord, SEARCH_LIMIT, SearchMode, Type, TypeForm, Verdict,
+    FindingKind, IMPLICATION_LIMIT, KPI_VALUE_LIMIT, KpiBetter, KpiCompose, Meta, Name,
+    ParameterSort, PointKind, PropertyVerdict, RecordField, RefusalWord, SEARCH_LIMIT, SearchMode,
+    Type, TypeForm, Verdict,
 };
 use serde::Serialize;
 
@@ -64,7 +65,8 @@ fn meta_documents() {
             Command::Check,
             Command::Run,
             Command::Explore,
-            Command::Search
+            Command::Search,
+            Command::Kpi
         ])
     );
     assert_eq!(
@@ -79,12 +81,30 @@ fn meta_documents() {
             Verdict::Stillborn,
             Verdict::FailsScenarios,
             Verdict::FailsProperty,
+            Verdict::OutOfBounds,
             Verdict::Passes
         ])
     );
     assert_eq!(
+        set("kpi-better"),
+        spelled(&[KpiBetter::Lower, KpiBetter::Higher])
+    );
+    assert_eq!(
+        set("kpi-compose"),
+        spelled(&[
+            KpiCompose::Additive,
+            KpiCompose::Critical,
+            KpiCompose::Reliability,
+            KpiCompose::Measured
+        ])
+    );
+    assert_eq!(
+        set("finding"),
+        spelled(&[FindingKind::Gap, FindingKind::OutOfBounds])
+    );
+    assert_eq!(
         documents.words.len(),
-        7,
+        10,
         "a word set was added: give it a kernel type here"
     );
 }
@@ -180,7 +200,13 @@ fn meta_semantics() {
             "check-order",
             "scenario",
             "explore",
-            "search"
+            "search",
+            "kpi",
+            "kpi-compose",
+            "kpi-measure",
+            "front",
+            "prng",
+            "genetic"
         ]
     );
 }
@@ -213,5 +239,6 @@ fn meta_constants() {
     assert_eq!(value("explore_state_limit"), Some(EXPLORE_STATE_LIMIT));
     assert_eq!(value("flatten_limit"), Some(FLATTEN_LIMIT));
     assert_eq!(value("implication_limit"), Some(IMPLICATION_LIMIT));
-    assert_eq!(constants.constants.len(), 5);
+    assert_eq!(value("kpi_value_limit"), Some(KPI_VALUE_LIMIT));
+    assert_eq!(constants.constants.len(), 6);
 }

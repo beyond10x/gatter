@@ -1,0 +1,40 @@
+# The top composite has a `kpis` key and the entry `pair` has no `structure`: an entry has its
+# structure exactly when the top composite has `kpis` (shape `composite`, key `structure`; rule
+# `entries`, fault 4). The reader refuses the document, for every command, at the key that is
+# there, `composite.kpis`, the detail naming the entry.
+format: gatter/1
+composites:
+  - name: pair
+    summary: One gate, with no structure.
+    inputs:
+      - {name: p, type: bool}
+      - {name: r, type: bool}
+    outputs:
+      - {name: z, type: bool}
+    instances:
+      - {name: g, kind: and, params: {t: bool}}
+    connections:
+      - {from: p, to: g.a}
+      - {from: r, to: g.b}
+      - {from: g.z, to: z}
+composite:
+  name: tiny
+  summary: One entry in use.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: e, kind: pair}
+  connections:
+    - {from: x, to: e.p}
+    - {from: y, to: e.r}
+    - {from: e.z, to: z}
+  structure: e
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2}}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.kpis

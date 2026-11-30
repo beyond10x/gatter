@@ -1,0 +1,26 @@
+# A structure that names `h`, which the composite does not have (rule `kpi-compose`, step 2 of rule
+# `kpi`). `check` admits the document; `kpi` refuses it as `UnknownInstance`, at the name as
+# written below the composite's path.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate, and a structure that names another.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure:
+    series: [g, h]
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2}}
+refuse:
+  command: kpi
+  word: UnknownInstance
+  at: tiny/h

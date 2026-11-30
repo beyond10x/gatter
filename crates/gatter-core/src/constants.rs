@@ -19,3 +19,7 @@ pub const IMPLICATION_LIMIT: u64 = 65536;
 /// The most atom instances a flattened circuit has, at every depth of nesting; a larger one is
 /// `CircuitTooLarge`, found by counting per composite without flattening (rule `flatten`).
 pub const FLATTEN_LIMIT: u64 = 65536;
+
+/// The greatest absolute value of a KPI figure, bound or tolerance a document may write; a larger
+/// one is `MalformedDocument` at its key (rule `kpi`).
+pub const KPI_VALUE_LIMIT: u64 = 1_000_000_000;

@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:llm-route-selection-circuit
 kind: story
-status: active
+status: implemented
 title: The LLM route-selection composite
 summary: 'Design story 7: harness_node and llm_node as opaque kinds; the route choice as the first consumer circuit.'
 relations:
@@ -15,10 +15,11 @@ scope:
   path: crates/gatter-explore
 - confidence: inferred
   path: spec
-revision: 5
+revision: 6
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"review_outcome":1}}}
 - {from: "proposed", to: "active", at: "2026-11-30T05:19:04Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":1}}}
+- {from: "active", to: "implemented", at: "2026-11-30T06:33:01Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"test_result":1,"review_outcome":1}}}
 ---
 # The LLM route-selection composite
 

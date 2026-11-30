@@ -1,0 +1,29 @@
+# A `share` is a count over the ticks of the scenarios, and this composite has none: the share of
+# no ticks is no number (rule `kpi-measure`, step 3 of rule `kpi`). `check` admits the document;
+# `kpi` refuses it as `InvalidKpi` at the top composite.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate, no scenario, and a measured share.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure: g
+  kpis:
+    - name: hits
+      unit: ratio
+      better: higher
+      compose: measured
+      measure: {share: {eq: [z, true]}}
+refuse:
+  command: kpi
+  word: InvalidKpi
+  at: tiny

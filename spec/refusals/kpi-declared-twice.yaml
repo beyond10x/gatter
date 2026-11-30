@@ -1,0 +1,25 @@
+# Two KPIs named `cost`: a name is unique among the KPIs of a composite (rule `kpi`). The reader
+# refuses the later one, for every command, at its `name`.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate, with two KPIs of one name.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure: g
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2}}
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 3}}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.kpis[1].name
