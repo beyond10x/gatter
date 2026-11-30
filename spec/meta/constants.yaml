@@ -14,6 +14,9 @@ meta:
     - name: explore_state_limit
       value: 65536
       summary: "The most states exhaustive exploration stores, the initial one included; reaching one more is refused as `ExplorationTooLarge` before that state is stored (design § 7.1)."
+    - name: flatten_limit
+      value: 65536
+      summary: "The most atom instances a flattened circuit has, at every depth of nesting; a larger one is refused as `CircuitTooLarge`, found by counting per composite without flattening (rule `flatten`)."
     - name: implication_limit
       value: 65536
       summary: "The most assignments over which rule 2 is decided by enumeration (design § 9.1, Q4); not used by the slice, which records every assumption as an obligation."
