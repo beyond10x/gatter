@@ -7,14 +7,17 @@
 # Unlike `llm_node`, the account may be a subscription: the harness's own client sends its own
 # credential, and a pass-through route forwards it (rule `account`).
 #
-# UNMAPPED: design § 6.6 gives the node a task in and events and a result out. v0.1 has no `text`
-# value and no stream type, so the contract here is route and account in and the close reason out;
-# a task port and the event stream wait for the owner's decision on their types.
-# UNMAPPED: design § 6.6 says a harness on its own subscription login uses a pass-through route
-# and says nothing of a subscription account on a `translate` route or of `pass_through` on an
-# API key. Both are admitted here; no `assume` states a pairing. Open question for the owner.
-# UNMAPPED: design § 4 lets an oracle declare a distribution over its outcomes and a cost (tokens,
-# money, ticks); no document form states them in v0.1.
+# The contract is route and account in and the close reason out:
+# v0.1 leaves out the task port of design § 6.6: there is no task type in v0.1 (a `text` port
+# holds no value a document can write).
+# v0.1 leaves out the event stream of design § 6.6: there is no stream type in v0.1.
+# v0.1 leaves out the outcome distribution and the cost (tokens, money, ticks) of design § 4: there
+# is no distribution or cost type in v0.1.
+#
+# The kind admits every route with every account; which pairs reach it is the circuit's to state.
+# Design § 6.6 has subscription use only inside a harness on a pass-through route, and an API key
+# on an ordinary route: spec/examples/llm-route.yaml holds that as its property
+# `subscription_only_passes_through`.
 format: gatter/1
 kind:
   name: harness_node

@@ -176,6 +176,13 @@ composite:
     - name: no_subscription_on_llm_node
       summary: A subscription account is never served by the model node.
       invariant: {not: {all: [{eq: [account, subscription]}, {eq: [node, llm_node]}]}}
+    - name: subscription_only_passes_through
+      summary: "A subscription account takes the pass-through route or none, never `translate` (design § 6.6: subscription use only inside a harness on a pass-through route)."
+      invariant:
+        any:
+          - {ne: [account, subscription]}
+          - {eq: [route, pass_through]}
+          - {eq: [route, absent]}
     - name: route_and_node_agree
       summary: The route and the node are both chosen or both absent.
       invariant:
@@ -200,7 +207,9 @@ check:
 # no input alone reaches it.
 # no_subscription_on_llm_node and route_and_node_agree hold: the model node is selected only for a
 # direct caller on an API key or none, and the route and the node are absent together, only for
-# (direct, subscription). routed_request_is_served fails at level 0, at the first combination in
+# (direct, subscription). subscription_only_passes_through holds: the route depends on the inputs
+# alone, and the two rows of `route_of` for a subscription give pass_through (harness) and absent
+# (direct); no answer of either oracle changes it. routed_request_is_served fails at level 0, at the first combination in
 # order that serves nothing: inputs harness, api_key, then the harness answers in declared order;
 # `completed` serves under every answer of `llm` (four combinations that pass), and `budget` with
 # the first model answer, `answer`, does not: route translate, served false.
@@ -216,6 +225,8 @@ explore:
       - {last: false}
     properties:
       - name: no_subscription_on_llm_node
+        verdict: holds
+      - name: subscription_only_passes_through
         verdict: holds
       - name: route_and_node_agree
         verdict: holds

@@ -5,11 +5,11 @@
 # `account` is the credential kind of the call. Its enum has no `subscription`, so check refuses a
 # wire from any source that can carry one (rule `account`, spec/refusals/llm-node-subscription.yaml).
 #
-# UNMAPPED: design § 6.6 gives the node a request record (or `schema<id>`) in and an answer out.
-# v0.1 has no `text` or `bytes` value and no `schema<id>` type, so the contract here is the
-# account in and the outcome class out. A request port waits for the owner's decision on its type.
-# UNMAPPED: design § 4 lets an oracle declare a distribution over its outcomes and a cost (tokens,
-# money, ticks); no document form states them in v0.1.
+# The contract is the account in and the outcome class out:
+# v0.1 leaves out the request port (a request record, or `schema<id>`) of design § 6.6: there is no
+# `schema<id>` type in v0.1 (a `text` or `bytes` port holds no value a document can write).
+# v0.1 leaves out the outcome distribution and the cost (tokens, money, ticks) of design § 4: there
+# is no distribution or cost type in v0.1.
 format: gatter/1
 kind:
   name: llm_node
