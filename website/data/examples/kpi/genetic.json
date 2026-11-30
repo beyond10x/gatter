@@ -1,0 +1,275 @@
+{
+  "format": "gatter-docs-genetic/1",
+  "source": "spec/examples/kpi.yaml",
+  "composite": "screen",
+  "parameters": {
+    "seed": 7,
+    "population": 12,
+    "generations": 4,
+    "crossover": 80,
+    "mutation": 30
+  },
+  "kpis": [
+    {
+      "name": "cost",
+      "unit": "units",
+      "better": "lower",
+      "max": 6
+    },
+    {
+      "name": "depth",
+      "unit": "levels",
+      "better": "lower",
+      "max": 3
+    },
+    {
+      "name": "rate",
+      "unit": "probability",
+      "better": "higher",
+      "min": 0.75
+    },
+    {
+      "name": "alerts",
+      "unit": "ticks",
+      "better": "lower"
+    }
+  ],
+  "evaluated": 12,
+  "stillborn": 6,
+  "front": [
+    {
+      "delta": [],
+      "kpis": {
+        "cost": 5,
+        "depth": 2.25,
+        "rate": 0.7998046875,
+        "alerts": 1
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "deep_kind",
+          "value": "loose"
+        }
+      ],
+      "kpis": {
+        "cost": 5.25,
+        "depth": 2.5,
+        "rate": 0.83203125,
+        "alerts": 2
+      }
+    }
+  ],
+  "variants": [
+    {
+      "delta": [],
+      "verdict": "passes",
+      "kpis": {
+        "cost": 5,
+        "depth": 2.25,
+        "rate": 0.7998046875,
+        "alerts": 1
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "deep_source",
+          "value": "pick.z"
+        }
+      ],
+      "verdict": "stillborn",
+      "refusal": {
+        "command": "check",
+        "word": "CombinationalLoop",
+        "at": "screen/pick.deep"
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "deep_kind",
+          "value": "loose"
+        }
+      ],
+      "verdict": "passes",
+      "kpis": {
+        "cost": 5.25,
+        "depth": 2.5,
+        "rate": 0.83203125,
+        "alerts": 2
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "deep_kind",
+          "value": "loose"
+        },
+        {
+          "point": "deep_source",
+          "value": "pick.z"
+        }
+      ],
+      "verdict": "stillborn",
+      "refusal": {
+        "command": "check",
+        "word": "CombinationalLoop",
+        "at": "screen/pick.deep"
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "quick_kind",
+          "value": "or"
+        }
+      ],
+      "verdict": "out-of-bounds",
+      "kpis": {
+        "cost": 5,
+        "depth": 2.25,
+        "rate": 0.7060546875,
+        "alerts": 1
+      },
+      "broken": "rate"
+    },
+    {
+      "delta": [
+        {
+          "point": "quick_kind",
+          "value": "or"
+        },
+        {
+          "point": "deep_source",
+          "value": "pick.z"
+        }
+      ],
+      "verdict": "stillborn",
+      "refusal": {
+        "command": "check",
+        "word": "CombinationalLoop",
+        "at": "screen/pick.deep"
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "quick_kind",
+          "value": "or"
+        },
+        {
+          "point": "deep_kind",
+          "value": "loose"
+        }
+      ],
+      "verdict": "out-of-bounds",
+      "kpis": {
+        "cost": 5.25,
+        "depth": 2.5,
+        "rate": 0.73828125,
+        "alerts": 2
+      },
+      "broken": "rate"
+    },
+    {
+      "delta": [
+        {
+          "point": "quick_kind",
+          "value": "or"
+        },
+        {
+          "point": "deep_kind",
+          "value": "loose"
+        },
+        {
+          "point": "deep_source",
+          "value": "pick.z"
+        }
+      ],
+      "verdict": "stillborn",
+      "refusal": {
+        "command": "check",
+        "word": "CombinationalLoop",
+        "at": "screen/pick.deep"
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "quick_kind",
+          "value": "xor"
+        }
+      ],
+      "verdict": "fails-scenarios",
+      "scenario": {
+        "name": "quick-lane",
+        "tick": 0,
+        "port": "ok",
+        "expected": true,
+        "actual": false
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "quick_kind",
+          "value": "xor"
+        },
+        {
+          "point": "deep_source",
+          "value": "pick.z"
+        }
+      ],
+      "verdict": "stillborn",
+      "refusal": {
+        "command": "check",
+        "word": "CombinationalLoop",
+        "at": "screen/pick.deep"
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "quick_kind",
+          "value": "xor"
+        },
+        {
+          "point": "deep_kind",
+          "value": "loose"
+        }
+      ],
+      "verdict": "fails-scenarios",
+      "scenario": {
+        "name": "quick-lane",
+        "tick": 0,
+        "port": "ok",
+        "expected": true,
+        "actual": false
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "quick_kind",
+          "value": "xor"
+        },
+        {
+          "point": "deep_kind",
+          "value": "loose"
+        },
+        {
+          "point": "deep_source",
+          "value": "pick.z"
+        }
+      ],
+      "verdict": "stillborn",
+      "refusal": {
+        "command": "check",
+        "word": "CombinationalLoop",
+        "at": "screen/pick.deep"
+      }
+    }
+  ]
+}

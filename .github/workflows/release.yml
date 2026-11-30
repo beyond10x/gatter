@@ -1,0 +1,236 @@
+name: Release
+
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The workspace version to build as a dry run; no tag and no release is made
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/scripts/**
+      - CHANGELOG.md
+      - Cargo.toml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  NEXTEST_PROFILE: ci
+  EVENT: ${{ github.event_name }}
+
+jobs:
+  gate:
+    name: Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: The version, the workspace version and the changelog agree
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+          INPUT: ${{ inputs.version }}
+        run: |
+          set -eu
+          case $EVENT in
+            push) version=$TAG; sh .github/scripts/release-check.sh "$version" ;;
+            workflow_dispatch) version=$INPUT; sh .github/scripts/release-check.sh --dry-run "$version" ;;
+            pull_request)
+              version=$(sh .github/scripts/release-package.sh version)
+              sh .github/scripts/release-check.sh --dry-run "$version"
+              ;;
+            *) echo "release.yml runs on a tag, a dispatch or a pull request, not on $EVENT" >&2; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install the compiler pinned in rust-toolchain.toml
+        run: rustup toolchain install
+
+      - name: Install go-task
+        env:
+          TASK_VERSION: "3.54.0"
+          TASK_SHA256: 680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/task.tar.gz" \
+            "https://github.com/go-task/task/releases/download/v$TASK_VERSION/task_linux_amd64.tar.gz"
+          echo "$TASK_SHA256  $RUNNER_TEMP/task.tar.gz" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/task-bin"
+          tar -xzf "$RUNNER_TEMP/task.tar.gz" -C "$RUNNER_TEMP/task-bin" task
+          echo "$RUNNER_TEMP/task-bin" >> "$GITHUB_PATH"
+
+      - name: Install cargo-nextest
+        env:
+          NEXTEST_VERSION: "0.9.143"
+          NEXTEST_SHA256: 66786b9abe23920d022a182d1416b1bbc8130dd4872a9553d76985a1708dcd1e
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/nextest.tar.gz" \
+            "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$NEXTEST_VERSION/cargo-nextest-$NEXTEST_VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$NEXTEST_SHA256  $RUNNER_TEMP/nextest.tar.gz" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/nextest-bin"
+          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$RUNNER_TEMP/nextest-bin" cargo-nextest
+          echo "$RUNNER_TEMP/nextest-bin" >> "$GITHUB_PATH"
+
+      - name: Install ess, the release spec/ess-inputs.yaml pins
+        env:
+          ESS_VERSION: "0.99.22"
+          ESS_SHA256: a561a64e2a5651ffb31ca35442b09de15ae9920f8e0ab55b7d0b309ef9105cb5
+        run: |
+          set -euo pipefail
+          asset="ess-$ESS_VERSION-x86_64-unknown-linux-gnu"
+          base="https://github.com/beyond10x/ess/releases/download/$ESS_VERSION"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/SHA256SUMS" "$base/SHA256SUMS"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$asset.tar.gz" "$base/$asset.tar.gz"
+          grep --quiet --fixed-strings --line-regexp "$ESS_SHA256  $asset.tar.gz" "$RUNNER_TEMP/SHA256SUMS" \
+            || { echo "the pinned digest is not the release's SHA256SUMS entry for $asset.tar.gz" >&2; exit 1; }
+          echo "$ESS_SHA256  $RUNNER_TEMP/$asset.tar.gz" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/ess-bin"
+          tar -xzf "$RUNNER_TEMP/$asset.tar.gz" -C "$RUNNER_TEMP/ess-bin" --strip-components=1 "$asset/ess"
+          echo "$RUNNER_TEMP/ess-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/ess-bin/ess" --version
+
+      - name: Run the repository gate
+        run: task check
+
+  package:
+    name: Package ${{ matrix.target }}
+    needs: gate
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Read the rustc pinned in rust-toolchain.toml
+        id: rustc
+        run: |
+          set -eu
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249
+        with:
+          toolchain: ${{ steps.rustc.outputs.channel }}
+          targets: ${{ matrix.target }}
+
+      - name: Show the rustc the package builds with
+        env:
+          CHANNEL: ${{ steps.rustc.outputs.channel }}
+        run: |
+          set -eu
+          rustc --version
+          rustc --version | grep -F "rustc $CHANNEL "
+
+      - name: Install the C compiler of musl
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: sudo apt-get install --yes --no-install-recommends musl-tools
+
+      - name: Build gatter
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          RUSTFLAGS="--remap-path-prefix=$HOME=/cargo-home --remap-path-prefix=$PWD=/src"
+          case ${CARGO_HOME:-} in
+            "" | "$HOME" | "$HOME"/*) ;;
+            *) RUSTFLAGS="--remap-path-prefix=$CARGO_HOME=/cargo $RUSTFLAGS" ;;
+          esac
+          export RUSTFLAGS
+          cargo build --locked --release --bin gatter --target "$TARGET"
+          sh .github/scripts/no-home-path.sh "target/$TARGET/release/gatter"
+
+      - name: Prove the musl binary is static and runs in Alpine
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        env:
+          TARGET: ${{ matrix.target }}
+          ALPINE_VERSION: "3.24.4"
+          ALPINE_SHA256: f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+        run: |
+          set -eu
+          binary="target/$TARGET/release/gatter"
+          sh .github/scripts/static-check.sh "$binary"
+          printed=$(docker run --rm --network none --volume "$PWD/$binary:/gatter:ro" \
+            "alpine:$ALPINE_VERSION@sha256:$ALPINE_SHA256" /gatter --version)
+          echo "$printed"
+          test "$printed" = "gatter $VERSION"
+
+      - name: Write the archive gatter-<version>-<target>.tar.gz
+        env:
+          TARGET: ${{ matrix.target }}
+        run: sh .github/scripts/release-package.sh archive "$VERSION" "$TARGET" "target/$TARGET/release/gatter" dist
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/gatter-${{ env.VERSION }}-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  bundle:
+    name: Bundle the release assets
+    needs: [gate, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Write SHA256SUMS and the notes
+        run: |
+          set -eu
+          sh .github/scripts/release-package.sh sums "$VERSION" dist
+          if [ "$EVENT" = push ]; then
+            sh .github/scripts/release-package.sh notes "$VERSION" CHANGELOG.md > dist/notes.md
+          else
+            sh .github/scripts/release-package.sh notes --dry-run "$VERSION" CHANGELOG.md > dist/notes.md
+          fi
+          cat dist/SHA256SUMS dist/notes.md
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gatter-${{ env.VERSION }}-release
+          path: |
+            dist/gatter-${{ env.VERSION }}-*.tar.gz
+            dist/SHA256SUMS
+            dist/notes.md
+          if-no-files-found: error

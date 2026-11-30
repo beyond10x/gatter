@@ -1,6 +1,6 @@
 //! Both sides of the path list CI uses to skip the build for planning and prose changes.
 
-use gatter_xtask::classify::{Class, classify, is_planning_path};
+use gatter_xtask::classify::{Class, classify, is_docs_site_path, is_planning_path};
 
 #[test]
 fn a_planning_only_set_classifies_as_planning_only() {
@@ -66,6 +66,58 @@ fn paths_that_are_not_planning_or_prose() {
             "{path} must not be a planning or prose path"
         );
     }
+}
+
+#[test]
+fn docs_site_paths() {
+    for path in [
+        "website/docs/concepts.md",
+        "website/docs/examples/confirm.mdx",
+        "website/src/components/CircuitPlayer.tsx",
+        "website/data/examples/confirm/circuit.json",
+        "website/package.json",
+    ] {
+        assert!(is_docs_site_path(path), "{path} must be a docs-site path");
+        assert!(
+            !is_planning_path(path),
+            "{path} must not be a planning or prose path"
+        );
+    }
+    for path in [
+        "README.md",
+        ".engineering/planning/story/x.md",
+        "crates/gatter-docs/src/lib.rs",
+        "websites/x.md",
+        "website",
+    ] {
+        assert!(
+            !is_docs_site_path(path),
+            "{path} must not be a docs-site path"
+        );
+    }
+}
+
+#[test]
+fn a_set_with_a_docs_site_path_and_no_code_is_docs_site() {
+    let paths = [
+        ".engineering/planning/story/x.md",
+        "README.md",
+        "website/docs/index.md",
+    ];
+    assert_eq!(classify(paths), Class::DocsSite);
+    assert_eq!(classify(paths).as_str(), "docs-site");
+    assert_eq!(classify(["website/src/pages/index.tsx"]), Class::DocsSite);
+}
+
+#[test]
+fn a_set_with_a_docs_site_path_and_code_is_code() {
+    let paths = ["website/docs/index.md", "crates/gatter-docs/src/site.rs"];
+    assert_eq!(classify(paths), Class::Code);
+    let paths = [
+        "spec/examples/confirm.yaml",
+        "website/data/examples/confirm/circuit.json",
+    ];
+    assert_eq!(classify(paths), Class::Code);
 }
 
 #[test]

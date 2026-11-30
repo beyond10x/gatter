@@ -1,0 +1,84 @@
+{
+  "format": "gatter-docs-circuit/1",
+  "source": "spec/examples/kind-point-params.yaml",
+  "composite": "pick",
+  "summary": "One gate, which the search may exchange for another that takes t.",
+  "layers": 3,
+  "inputs": [
+    {
+      "name": "a",
+      "type": "bool"
+    },
+    {
+      "name": "b",
+      "type": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "z",
+      "type": "bool"
+    }
+  ],
+  "instances": [
+    {
+      "name": "gate",
+      "kind": "and",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "bool"
+        },
+        {
+          "name": "b",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": "a",
+      "to": "gate.a"
+    },
+    {
+      "from": "b",
+      "to": "gate.b"
+    },
+    {
+      "from": "gate.z",
+      "to": "z"
+    }
+  ],
+  "stateful": [],
+  "scenarios": [
+    {
+      "name": "one-true",
+      "summary": "One input true and the other false gives false.",
+      "ticks": [
+        {
+          "values": {
+            "a": "true",
+            "b": "false",
+            "gate.a": "true",
+            "gate.b": "false",
+            "gate.z": "false",
+            "z": "false"
+          },
+          "state": {},
+          "next": {}
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+name: Documentation validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      class: ${{ steps.classify.outputs.class }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install the compiler pinned in rust-toolchain.toml
+        run: rustup toolchain install
+
+      - name: Classify the changed paths
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          if [ "$EVENT_NAME" != pull_request ]; then
+            class=code
+          else
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-paths"
+            echo "changed paths:"
+            sed 's/^/  /' "$RUNNER_TEMP/changed-paths"
+            class=$(cargo run --quiet -p gatter-xtask -- classify-paths < "$RUNNER_TEMP/changed-paths")
+          fi
+          case "$class" in
+            code | docs-site | planning-only) ;;
+            *) echo "the classifier answered '$class', not code, docs-site or planning-only" >&2; exit 1 ;;
+          esac
+          echo "class=$class" >> "$GITHUB_OUTPUT"
+          echo "changed paths classified: $class"
+
+      - name: Check the generated site data are current
+        if: steps.classify.outputs.class != 'planning-only'
+        run: |
+          set -euo pipefail
+          cargo build --locked -p gatter-cli -p gatter-docs
+          cargo run --locked -p gatter-docs -- generate --check
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: steps.classify.outputs.class != 'planning-only'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Build the Docusaurus site
+        if: steps.classify.outputs.class != 'planning-only'
+        run: npm --prefix website ci && npm --prefix website run build
+
+      - name: Refuse a site that holds a machine path
+        if: steps.classify.outputs.class != 'planning-only'
+        run: |
+          set -euo pipefail
+          if grep -rIl -e '/home/' -e '/Users/' website/build; then echo "website/build holds a machine path"; exit 1; fi
+
+      - name: Check the built site mounts its animations over the generated data
+        if: steps.classify.outputs.class != 'planning-only'
+        run: cargo run --locked -p gatter-docs -- verify-build website/build
+
+      - name: Declare what was built
+        if: steps.classify.outputs.class != 'planning-only'
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          case "$COMMIT" in *[!0-9a-f]*|'') exit 1 ;; esac
+          test "${#COMMIT}" -eq 40
+          test -f website/build/index.html
+          mkdir -p website/build/.well-known
+          jq -n --arg commit "$COMMIT" \
+            '{schema: "b10x-project-site/v1", repository: "gatter", commit: $commit, baseUrl: "/gatter/"}' \
+            > website/build/.well-known/b10x-site.json
+          cat website/build/.well-known/b10x-site.json
+
+      - name: Upload the exact built site
+        if: steps.classify.outputs.class != 'planning-only' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: b10x-project-site
+          path: website/build
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: error

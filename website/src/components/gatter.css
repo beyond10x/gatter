@@ -1,0 +1,320 @@
+/* The animations of the gatter site: circuit, exploration, search and front. Colours come from
+   the docs-system tokens, so light and dark mode follow the theme. */
+
+.gatter-animation {
+  margin: 1.5rem 0 2rem;
+  padding: 1rem;
+  border: 1px solid var(--b10x-color-line, var(--ifm-color-emphasis-300));
+  border-radius: 10px;
+  background: var(--b10x-color-surface, var(--ifm-background-surface-color));
+}
+
+.gatter-animation__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.gatter-animation__title {
+  font-weight: 600;
+  margin: 0;
+}
+
+.gatter-animation__caption {
+  color: var(--b10x-color-muted, var(--ifm-color-emphasis-700));
+  font-size: 0.9rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.gatter-animation__scroll {
+  overflow-x: auto;
+}
+
+.gatter-animation svg {
+  display: block;
+  font-family: var(--b10x-font-mono, var(--ifm-font-family-monospace));
+  font-size: 11px;
+}
+
+.gatter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.gatter-tabs button,
+.gatter-controls button {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--b10x-color-line, var(--ifm-color-emphasis-300));
+  background: var(--b10x-color-panel, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.gatter-tabs button[aria-pressed='true'] {
+  border-color: var(--b10x-color-accent, var(--ifm-color-primary));
+  box-shadow: inset 0 0 0 1px var(--b10x-color-accent, var(--ifm-color-primary));
+}
+
+.gatter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+.gatter-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.gatter-controls__label {
+  color: var(--b10x-color-muted, var(--ifm-color-emphasis-700));
+  font-size: 0.85rem;
+  margin-left: 0.4rem;
+}
+
+/* Values: true, false, unknown, absent, any other value. */
+.gatter-v--true { --gatter-v: var(--b10x-truth-true, #139e6f); }
+.gatter-v--false { --gatter-v: var(--b10x-truth-false, #ac312a); }
+.gatter-v--unknown { --gatter-v: var(--b10x-truth-unknown, #c98500); }
+.gatter-v--absent { --gatter-v: var(--b10x-color-muted, #888); }
+.gatter-v--value { --gatter-v: var(--b10x-color-accent, #3b82f6); }
+
+.gatter-wire {
+  fill: none;
+  stroke: var(--gatter-v);
+  stroke-width: 2;
+  transition: stroke 300ms ease;
+}
+
+.gatter-wire.gatter-v--absent {
+  stroke-dasharray: 4 4;
+}
+
+.gatter-wire-label {
+  fill: var(--gatter-v);
+  font-weight: 600;
+}
+
+.gatter-box {
+  fill: var(--b10x-color-panel, var(--ifm-background-color));
+  stroke: var(--b10x-color-line, #999);
+  stroke-width: 1.2;
+}
+
+.gatter-box--stateful {
+  stroke: var(--b10x-color-accent, #3b82f6);
+}
+
+.gatter-box--oracle {
+  stroke-dasharray: 5 3;
+}
+
+.gatter-box-title {
+  fill: var(--b10x-color-heading, currentColor);
+  font-weight: 700;
+}
+
+.gatter-port {
+  fill: var(--b10x-color-muted, #888);
+}
+
+.gatter-port-dot {
+  fill: var(--gatter-v);
+  transition: fill 300ms ease;
+}
+
+.gatter-pin {
+  fill: var(--b10x-color-panel, transparent);
+  stroke: var(--gatter-v);
+  stroke-width: 2;
+  transition: stroke 300ms ease;
+}
+
+.gatter-pin-text {
+  fill: currentColor;
+}
+
+.gatter-state {
+  fill: var(--b10x-color-accent, #3b82f6);
+}
+
+.gatter-muted {
+  fill: var(--b10x-color-muted, #888);
+}
+
+/* Exploration graph. */
+.gatter-node {
+  fill: var(--b10x-color-panel, var(--ifm-background-color));
+  stroke: var(--b10x-color-line, #999);
+  stroke-width: 1.2;
+  transition: opacity 400ms ease, stroke 300ms ease;
+}
+
+.gatter-node--initial {
+  stroke: var(--b10x-color-accent, #3b82f6);
+  stroke-width: 2;
+}
+
+.gatter-node--trace {
+  stroke: var(--b10x-truth-false, #ac312a);
+  stroke-width: 2.4;
+}
+
+.gatter-edge {
+  fill: none;
+  stroke: var(--b10x-color-muted, #888);
+  stroke-width: 1.3;
+  opacity: 0.75;
+  transition: opacity 400ms ease, stroke 300ms ease;
+}
+
+.gatter-edge--trace {
+  stroke: var(--b10x-truth-false, #ac312a);
+  stroke-width: 2.6;
+  opacity: 1;
+}
+
+.gatter-arrow {
+  fill: var(--b10x-color-muted, #888);
+}
+
+.gatter-arrow--trace {
+  fill: var(--b10x-truth-false, #ac312a);
+}
+
+.gatter-hidden {
+  opacity: 0 !important;
+  stroke: none;
+}
+
+.gatter-level-label {
+  fill: var(--b10x-color-muted, #888);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Verdict chips and the search table. */
+.gatter-chip {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid var(--gatter-v);
+  color: var(--gatter-v);
+}
+
+.gatter-search table {
+  display: table;
+  width: 100%;
+  font-size: 0.85rem;
+}
+
+.gatter-search td,
+.gatter-search th {
+  vertical-align: top;
+}
+
+.gatter-search tr {
+  transition: opacity 400ms ease;
+}
+
+.gatter-search tr.gatter-row--pending {
+  opacity: 0;
+}
+
+.gatter-search tr.gatter-row--new td {
+  background: var(--b10x-color-surface-muted, rgba(127, 127, 127, 0.08));
+}
+
+.gatter-delta {
+  font-family: var(--b10x-font-mono, var(--ifm-font-family-monospace));
+  font-size: 0.8rem;
+}
+
+.gatter-point {
+  fill: var(--gatter-v);
+  stroke: var(--b10x-color-canvas, #fff);
+  stroke-width: 1;
+  transition: opacity 400ms ease;
+}
+
+.gatter-point--front {
+  fill: none;
+  stroke: var(--b10x-color-accent, #3b82f6);
+  stroke-width: 2.5;
+}
+
+.gatter-axis {
+  stroke: var(--b10x-color-line, #999);
+  stroke-width: 1;
+}
+
+.gatter-bound {
+  stroke: var(--b10x-truth-false, #ac312a);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.2;
+}
+
+.gatter-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--b10x-color-muted, var(--ifm-color-emphasis-700));
+  margin-top: 0.5rem;
+}
+
+.gatter-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  margin-right: 0.3rem;
+  vertical-align: -0.05rem;
+  background: var(--gatter-v);
+}
+
+.gatter-trace {
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.gatter-live {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+
+.gatter-live h2 {
+  margin-top: 0;
+}
+
+.gatter-download table code {
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gatter-wire,
+  .gatter-port-dot,
+  .gatter-pin,
+  .gatter-node,
+  .gatter-edge,
+  .gatter-search tr,
+  .gatter-point {
+    transition: none;
+  }
+}

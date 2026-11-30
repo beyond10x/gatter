@@ -1,0 +1,116 @@
+---
+title: Commands
+description: gatter check, run, explore, search, search --genetic, kpi and learn, each with a recorded session, and the exit codes.
+---
+
+import check from '@site/data/commands/check.json';
+import run from '@site/data/commands/run.json';
+import explore from '@site/data/commands/explore.json';
+import search from '@site/data/commands/search.json';
+import genetic from '@site/data/commands/search-genetic.json';
+import kpi from '@site/data/commands/kpi.json';
+import learn from '@site/data/commands/learn.json';
+
+# Commands
+
+```text
+gatter <command> <file> [--threads <n>] [--genetic] [--seed <n>] [--weights <instance>=<file>]...
+gatter learn <file> --modelspec <path> --out <directory> [--backend cpu|vulkan]
+gatter --version
+```
+
+Each command reads one `gatter/1` file, hands its text to the kernel, and prints the result on
+standard output as YAML, in the shape of the file's own `expect` block. A refusal or a failing
+scenario prints nothing on standard output and its YAML on standard error. Every session on this
+page was recorded by running `gatter` from the repository root when the site was generated.
+
+## Exit codes
+
+| code | meaning |
+|---|---|
+| 0 | done; the result is on standard output. A KPI finding is a result. |
+| 1 | refused; standard error holds `refused` (command, word, at) and `detail` |
+| 2 | usage error |
+| 3 | a scenario failed (`run`, or `kpi` measuring a KPI); standard error holds `failed` (name, tick, port, expected, actual) |
+| 4 | gatter could not finish: the file could not be read, the output could not be written, the search's executor broke its contract, modelspec could not evaluate a learned node, or `learn` could not run modelspec, write its files, or saw `modelspec train` fail |
+
+## `gatter check`
+
+Checks the composite and prints its `obligations`, or the first refusal in the order of the
+[refusal words](concepts.md#contracts-and-compatibility).
+
+<Terminal animate session={check} />
+
+## `gatter run`
+
+Runs the scenarios of a composite, or of a kind declaration, tick by tick from the initial state,
+and prints the names of those that passed. The first difference ends the run with exit 3, naming
+the scenario, the tick, the port (an output, or `<instance>.state`), the expected and the actual
+value.
+
+<Terminal animate session={run} />
+
+## `gatter explore`
+
+Explores the composite exhaustively with the bound of the file's `explore`: breadth-first from
+the initial state, every combination of the exposed inputs' present values and of every oracle's
+outcomes at every tick. It prints whether the walk was `complete` (no state first reached at the
+bound), the number of `reachable` states, the states in the order first reached, and each
+property's verdict with its shortest failing trace. A circuit with a port that is not finite is
+refused as `NonFiniteType`; more than 4,096 input combinations per tick, or more than 65,536
+states, as `ExplorationTooLarge`.
+
+<Terminal animate session={explore} />
+
+The [confirm example](examples/confirm.mdx) draws this exploration as a graph, level by level.
+
+## `gatter search`
+
+Searches the variants of the file's `search`: every combination of the values of its mutation
+points, a `kind` point exchanging an instance's kind for one with the same ports, a `source`
+point rewiring one input. The product is refused over 4,096 before any variant exists. Each
+variant is the base composite plus a sparse delta and goes through `check` again: one that check
+refuses is `stillborn` with the refusal. Otherwise it runs the scenarios (`fails-scenarios`
+names the first failure), explores the required properties (`fails-property` gives the trace),
+holds the KPI bounds (`out-of-bounds`), or `passes`. The rows come in enumeration order, the
+same for every `--threads`; with KPIs the Pareto `front` follows. The fit mode of the design,
+hill climbing over a fitness, is not built.
+
+<Terminal animate session={search} />
+
+## `gatter search --genetic`
+
+Searches the same variants with a seeded genetic algorithm: a genome is a delta, crossover takes
+the edits of two parents at disjoint mutation points, mutation changes one point. The parameters
+are the file's `search.genetic` (`seed`, `population`, `generations`, `crossover`, `mutation`);
+`--seed` replaces the seed. The generator is SplitMix64, drawn on one thread, so the result is
+the same for every thread count. It prints the `seed`, the variants `evaluated`, the `stillborn`
+ones and the `front`.
+
+<Terminal animate session={genetic} />
+
+## `gatter kpi`
+
+Derives and measures the KPIs of the composite and prints each one's `derived` and `measured`
+value, then the `findings`: a `gap` beyond the tolerance, or a value `out-of-bounds`. A finding
+exits 0. See [KPIs](concepts.md#kpis).
+
+<Terminal animate session={kpi} />
+
+## `gatter learn`
+
+```text
+gatter learn <file> --modelspec <path> --out <directory> [--backend cpu|vulkan]
+```
+
+Trains each learned node of the file, one at a time: lowers it to
+`<directory>/<instance>.mspec`, records its features and its target from the scenarios into
+`<directory>/<instance>.data`, runs `<path> train` (modelspec 0.28.0; backend `cpu` unless
+`vulkan` is given), lifts the checkpoint it made, and prints one line `<instance> blake3:<hex>`,
+the digest to write into the node's `weights`. The command never edits the document.
+
+`learn` runs modelspec, so it is not recorded here. What a trained checkpoint is for is: `run`,
+`explore`, `search` and `kpi` read the checkpoint `weights` names beside the document, or the
+file `--weights <instance>=<file>` gives, and evaluate the node on modelspec's CPU interpreter.
+
+<Terminal animate session={learn} />

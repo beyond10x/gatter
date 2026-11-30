@@ -1,0 +1,40 @@
+---
+title: kind-point-entry
+description: A kind mutation point whose value is an entry of composites that no instance names.
+---
+
+import CircuitPlayer from '@site/src/components/CircuitPlayer';
+import SearchTable from '@site/src/components/SearchTable';
+import ExampleSource from '@site/src/components/ExampleSource';
+import circuit from '@site/data/examples/kind-point-entry/circuit.json';
+import search from '@site/data/examples/kind-point-entry/search.json';
+import session from '@site/data/examples/kind-point-entry/session.json';
+import source from '@site/data/examples/kind-point-entry/source.json';
+
+# kind-point-entry
+
+`spec/examples/kind-point-entry.yaml`: an entry of `composites` that no instance names, only a
+value of a `kind` mutation point of the search: `either`. That counts as reached, so the reader
+admits the document; `keep`, which the top composite instantiates, is reached by that instance.
+An entry nobody names at all is refused, in `spec/refusals/unreached-entry.yaml`.
+
+Both entries have the ports `a`, `b` and `z` of `bool`, so `either` is a kind with the same ports
+as `keep`.
+
+## The circuit, tick by tick
+
+<CircuitPlayer data={circuit} src="data/examples/kind-point-entry/circuit.json" />
+
+## The search
+
+The scenario `and-row` drives `a` true and `b` false and expects `z` false. The base circuit
+(`keep`, an `and`) gives false and passes; the variant with `either` (an `or`) gives true, so its
+row fails its scenarios at tick 0, port `z`.
+
+<SearchTable data={search} src="data/examples/kind-point-entry/search.json" />
+
+## The commands
+
+<Terminal animate session={session} />
+
+<ExampleSource data={source} />

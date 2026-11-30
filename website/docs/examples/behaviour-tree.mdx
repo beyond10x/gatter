@@ -1,0 +1,43 @@
+---
+title: behaviour-tree
+description: One behaviour tree built from every behaviour-tree atom, every node an instance and every child a wire.
+---
+
+import CircuitPlayer from '@site/src/components/CircuitPlayer';
+import ExampleSource from '@site/src/components/ExampleSource';
+import circuit from '@site/data/examples/behaviour-tree/circuit.json';
+import session from '@site/data/examples/behaviour-tree/session.json';
+import source from '@site/data/examples/behaviour-tree/source.json';
+
+# behaviour-tree
+
+`spec/examples/behaviour-tree.yaml`: one behaviour tree built from the behaviour-tree atoms,
+every node an instance and every child a wire.
+
+```text
+root     sequence [safe, door, walk]
+  safe   parallel 2 of [cond_a, cond_b, scan]
+  door   fallback [is_open, tries]
+           tries   decorator retry 2 over unlock
+  walk   decorator timeout 2 over step
+flip     decorator invert over safe       the output alarm
+```
+
+Each node outputs a status, success, failure or running. A `condition` is success when its bool
+is true; an `action` is failure when its failure input is true, else success when its done input
+is, else running. `safe` succeeds with two successes of three and fails with two failures.
+`tries` turns a first failure of `unlock` into running and gives up on the second. `walk` fails
+on the third tick of running in a row. The behaviour-tree atoms compile to `fsm`, so `tries`,
+`walk` and `flip` are the instances that hold state.
+
+## The circuit, tick by tick
+
+A status takes the colour of its truth: success as true, failure as false, running as unknown.
+
+<CircuitPlayer data={circuit} src="data/examples/behaviour-tree/circuit.json" />
+
+## The commands
+
+<Terminal animate session={session} />
+
+<ExampleSource data={source} />

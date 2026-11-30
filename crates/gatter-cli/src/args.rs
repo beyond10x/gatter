@@ -13,6 +13,8 @@ use gatter_core::Command;
 pub enum Parsed {
     /// `--help`, `-h` or `help`: print [`crate::USAGE`].
     Help,
+    /// `--version` or `-V`, alone: print `gatter <version>`.
+    Version,
     /// A command over a file.
     Invocation(Invocation),
 }
@@ -56,6 +58,12 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Parsed, String>
     let first = args.next().ok_or("no command given")?;
     let command = match first.to_str() {
         Some("-h" | "--help" | "help") => return Ok(Parsed::Help),
+        Some("-V" | "--version") => {
+            return match args.next() {
+                None => Ok(Parsed::Version),
+                Some(extra) => Err(format!("--version takes no argument; {extra:?} is one")),
+            };
+        }
         Some("check") => Command::Check,
         Some("run") => Command::Run,
         Some("explore") => Command::Explore,

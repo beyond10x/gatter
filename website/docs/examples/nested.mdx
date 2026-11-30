@@ -1,0 +1,45 @@
+---
+title: nested
+description: Composites nested two levels deep, and a cycle through a nested counter that check admits.
+---
+
+import CircuitPlayer from '@site/src/components/CircuitPlayer';
+import ExploreGraph from '@site/src/components/ExploreGraph';
+import ExampleSource from '@site/src/components/ExampleSource';
+import circuit from '@site/data/examples/nested/circuit.json';
+import explore from '@site/data/examples/nested/explore.json';
+import session from '@site/data/examples/nested/session.json';
+import source from '@site/data/examples/nested/source.json';
+
+# nested
+
+`spec/examples/nested.yaml`: `meter` holds an instance `t` of `tally`, which holds an instance `e`
+of `edge`. `edge` is true in the tick `x` rises; `tally` counts those rises on a counter over
+`int<0..3>`; `meter` shows the count as a level and clears the tally when it is full and `ack`
+comes.
+
+The wire `done.z → t.clear` closes a cycle `t.count → lvl → is_full → done → t.clear`. The
+latency of a nested composite is derived per pair of ports: inside `tally`, `clear` reaches
+`count` only through the counter `c`, of latency 1, so `t` has no edge from `clear` to `count`
+and `check` admits the cycle. A check that took `t` for one element of latency 0 would refuse it
+as a loop.
+
+## The circuit, tick by tick
+
+The boxes are the instances of `meter`; the state of `t` is the state of `t/e/last` and `t/c`
+inside it.
+
+<CircuitPlayer data={circuit} src="data/examples/nested/circuit.json" />
+
+## The exploration
+
+With the bound 8 the walk is complete and reaches 8 states, every pair of `t/e/last` and `t/c`.
+`rise_only_with_x` and `empty_means_zero` hold. `never_full` fails: two rises fill the level.
+
+<ExploreGraph data={explore} src="data/examples/nested/explore.json" />
+
+## The commands
+
+<Terminal animate session={session} />
+
+<ExampleSource data={source} />

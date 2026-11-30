@@ -1,10 +1,12 @@
 [package]
 name = "gatter-modelspec"
-version = "0.0.0"
+version.workspace = true
 description = "Learned nodes of gatter and modelspec: lowering to .mspec text, lifting a checkpoint into a node, evaluation on modelspec's CPU interpreter; IO-free"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+repository.workspace = true
+license.workspace = true
 autotests = false
 
 [lib]

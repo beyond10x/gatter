@@ -1,0 +1,33 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter / kind-point-entry",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter check spec/examples/kind-point-entry.yaml",
+      "output": "obligations: []",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter run spec/examples/kind-point-entry.yaml",
+      "output": "scenarios:\n- and-row",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter search spec/examples/kind-point-entry.yaml --threads 4",
+      "output": "product: 2\nrows:\n- delta: []\n  verdict: passes\n- delta:\n  - point: gate_kind\n    value: either\n  verdict: fails-scenarios\n  scenario:\n    name: and-row\n    tick: 0\n    port: z\n    expected: false\n    actual: true",
+      "exitCode": 0
+    }
+  ]
+}

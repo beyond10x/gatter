@@ -1,0 +1,128 @@
+{
+  "format": "gatter-docs-search/1",
+  "source": "spec/examples/confirm.yaml",
+  "composite": "confirm",
+  "mode": "exhaustive",
+  "require": [
+    "fire_needs_ack"
+  ],
+  "points": [
+    {
+      "name": "gate_kind",
+      "point": "kind",
+      "at": "both",
+      "values": [
+        "and",
+        "or"
+      ]
+    },
+    {
+      "name": "gate_a_source",
+      "point": "source",
+      "at": "both.a",
+      "values": [
+        "held.q",
+        "req",
+        "ctl.fire"
+      ]
+    }
+  ],
+  "kpis": [],
+  "product": 6,
+  "rows": [
+    {
+      "delta": [],
+      "verdict": "passes"
+    },
+    {
+      "delta": [
+        {
+          "point": "gate_a_source",
+          "value": "req"
+        }
+      ],
+      "verdict": "fails-scenarios",
+      "scenario": {
+        "name": "request-then-ack-fires",
+        "tick": 1,
+        "port": "mode",
+        "expected": "fired",
+        "actual": "idle"
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "gate_a_source",
+          "value": "ctl.fire"
+        }
+      ],
+      "verdict": "stillborn",
+      "refusal": {
+        "command": "check",
+        "word": "CombinationalLoop",
+        "at": "confirm/both.a"
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "gate_kind",
+          "value": "or"
+        }
+      ],
+      "verdict": "fails-scenarios",
+      "scenario": {
+        "name": "dropped-request-disarms",
+        "tick": 1,
+        "port": "mode",
+        "expected": "idle",
+        "actual": "fired"
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "gate_kind",
+          "value": "or"
+        },
+        {
+          "point": "gate_a_source",
+          "value": "req"
+        }
+      ],
+      "verdict": "fails-property",
+      "property": {
+        "name": "fire_needs_ack",
+        "trace": [
+          {
+            "req": true,
+            "ack": false
+          },
+          {
+            "req": true,
+            "ack": false
+          }
+        ]
+      }
+    },
+    {
+      "delta": [
+        {
+          "point": "gate_kind",
+          "value": "or"
+        },
+        {
+          "point": "gate_a_source",
+          "value": "ctl.fire"
+        }
+      ],
+      "verdict": "stillborn",
+      "refusal": {
+        "command": "check",
+        "word": "CombinationalLoop",
+        "at": "confirm/both.a"
+      }
+    }
+  ]
+}
