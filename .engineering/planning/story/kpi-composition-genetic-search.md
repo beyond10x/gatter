@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:kpi-composition-genetic-search
 kind: story
-status: active
+status: implemented
 title: KPIs, their composition, and a genetic search
 summary: 'Design story 8: derived and measured KPIs side by side; a seeded genetic search over sparse deltas.'
 relations:
@@ -19,10 +19,11 @@ scope:
   path: crates/gatter-variant
 - confidence: inferred
   path: spec
-revision: 7
+revision: 8
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:04Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"review_outcome":2}}}
 - {from: "proposed", to: "active", at: "2026-11-30T06:33:01Z", actor: "human:operator", revision: 7, decided_on: {"recorded":{"review_outcome":3}}}
+- {from: "active", to: "implemented", at: "2026-11-30T08:22:54Z", actor: "human:operator", revision: 8, decided_on: {"recorded":{"test_result":1,"review_outcome":3}}}
 ---
 # KPIs, their composition, and a genetic search
 
