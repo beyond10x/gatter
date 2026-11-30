@@ -7,16 +7,20 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: Checks of a design-only repository
+    desc: The gate, the same locally and in CI
     cmds:
       - task: files
       - task: no-python
+      - task: fmt
+      - task: clippy
+      - task: test
 
   files:
     desc: The required files exist and CLAUDE.md points to AGENTS.md
     cmds:
       - |
-        for f in README.md AGENTS.md CLAUDE.md docs/design/gatter-v0.1.md; do
+        for f in README.md AGENTS.md CLAUDE.md docs/design/gatter-v0.1.md \
+          Cargo.toml Cargo.lock rust-toolchain.toml .config/nextest.toml; do
           test -s "$f" || { echo "missing: $f"; exit 1; }
         done
       - grep -q 'AGENTS.md' CLAUDE.md
@@ -26,3 +30,27 @@ tasks:
     cmds:
       - |
         test -z "$(git ls-files '*.py')" || { git ls-files '*.py'; exit 1; }
+
+  fmt:
+    desc: The code is formatted
+    cmds:
+      - cargo fmt --all --check
+
+  clippy:
+    desc: No lint warning in any target
+    cmds:
+      - cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    desc: 'The test step: cargo nextest run under a 120 s deadline, tests killed at 60 s, ten slowest printed (profile: NEXTEST_PROFILE, else default)'
+    cmds:
+      - cargo run --quiet --locked -p gatter-xtask -- test
+
+  slow:
+    desc: 'The slow lane: full regenerations, run only when their sources change (none yet)'
+    cmds: []
+
+  budget-proof:
+    desc: 'Shows that a test past 60 s is killed and that the test step fails on its deadline (over 60 s, not in check)'
+    cmds:
+      - slot --timeout 5m cargo run --quiet --locked -p gatter-xtask -- budget-proof

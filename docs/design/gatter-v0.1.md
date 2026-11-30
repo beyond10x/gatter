@@ -84,8 +84,12 @@ SCADE): at each tick every input has a value (or `absent`), the combinational pa
 topological order, then every sequential element takes its next state. A run is a sequence of
 ticks. Every circuit is deterministic given its inputs, its oracle answers and its seed.
 
-- Rule T1: a cycle in the connection graph must pass through a sequential element (a register or
-  a state machine). A combinational loop is refused at check time, as in hardware.
+- Rule T1: a cycle in the connection graph must pass through an element of latency 1 or more,
+  whose outputs at a tick do not read its inputs at that tick (a register). A combinational loop
+  is refused at check time, as in hardware. A Mealy `fsm` reads its inputs in the tick it emits
+  its outputs, so its latency is 0 and a cycle through it alone is a combinational loop
+  (amended 2026-11-30: the first wording named every state machine as a break, which holds only
+  for a Moore machine).
 - Rule T2: absence is a value. A port that carries nothing at a tick carries `absent`; a stream is
   the sequence of present values. Event streams and sampled signals share one model.
 - Asynchrony lives in the host: a host maps its events (an inference envelope, an HTTP request, a
