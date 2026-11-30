@@ -83,7 +83,8 @@ fn kind_document(kind: &ComponentKind) -> Result<(), Refusal> {
 }
 
 /// `min` and `max` of a parameter: both required on sort `count`, `min` at most `max`; on sort
-/// `names` each optional, `max` at least `min` (default 1); on every other sort refused.
+/// `names` each optional, `min` at least 1 and `max` at least `min` (default 1); on every other
+/// sort refused.
 fn bounds(parameter: &Parameter, index: usize) -> Result<(), Refusal> {
     let at = |key: &str| format!("kind.parameters[{index}].{key}");
     match parameter.sort {
@@ -99,6 +100,12 @@ fn bounds(parameter: &Parameter, index: usize) -> Result<(), Refusal> {
             }
         }
         ParameterSort::Names => {
+            if parameter.min.is_some_and(|min| min < 1) {
+                return Err(malformed(
+                    at("min"),
+                    "the `min` of `names` is at least 1: an empty `names` list is never valid",
+                ));
+            }
             if let Some(max) = parameter.max
                 && max < parameter.min.unwrap_or(1)
             {
@@ -121,8 +128,8 @@ fn bounds(parameter: &Parameter, index: usize) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `only_for` names another parameter of the kind, of sort `word`, and at least one of its
-/// words, each one of them.
+/// `only_for` names another parameter of the kind, of sort `word` and with no `only_for` of its
+/// own, and at least one of its words, each one of them.
 fn decided_by(
     kind: &ComponentKind,
     parameter: &Parameter,
@@ -133,6 +140,12 @@ fn decided_by(
         .iter()
         .find(|other| other.name == only_for.param && other.name != parameter.name)
         .ok_or_else(|| format!("`{}` is no other parameter of the kind", only_for.param))?;
+    if decider.only_for.is_some() {
+        return Err(format!(
+            "`{}` has an `only_for` of its own; the parameter that decides is always given",
+            only_for.param
+        ));
+    }
     let words = match (&decider.sort, &decider.words) {
         (ParameterSort::Word, Some(words)) => words,
         _ => {

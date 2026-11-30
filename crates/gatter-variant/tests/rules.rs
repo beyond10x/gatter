@@ -3,7 +3,7 @@
 //! combinations past `explore_input_limit`, and a variant's exploration past
 //! `explore_state_limit`.
 
-use gatter_core::{Edit, Name, RefusalWord};
+use gatter_core::{Catalog, Edit, Name, OnlyFor, Parameter, RefusalWord, TypeForm};
 use gatter_variant::{Search, SearchError, Variant, search};
 
 use crate::support::{Counting, composite_document, spec_composite, spec_text};
@@ -79,6 +79,107 @@ fn an_unknown_kind_value_is_malformed_at_that_value() {
     for value in ["nand", "Not-A-Name"] {
         let text = confirm_with("values: [and, or]", &format!("values: [and, or, {value}]"));
         assert_eq!(refused(&text).0, malformed("search.points[0].values[2]"));
+    }
+}
+
+/// One instance `base` of kind `kind`, its ports `inputs` to `outputs` passed through, and a
+/// kind point at it whose values are `kind` and `other`.
+fn one_instance_point(kind: &str, params: &str, ports: (&str, &str), other: &str) -> String {
+    let (input, output) = ports;
+    format!(
+        "format: gatter/1\ncomposite:\n  name: top\n  summary: One instance.\n  \
+         inputs: [{{name: {input}, type: {{enum: [success, failure, running]}}}}]\n  \
+         outputs: [{{name: {output}, type: {{enum: [success, failure, running]}}}}]\n  \
+         instances: [{{name: base, kind: {kind}, params: {params}}}]\n  \
+         connections: [{{from: {input}, to: base.{input}}}, {{from: base.{output}, to: {output}}}]\n\
+         search:\n  mode: exhaustive\n  require: []\n  points:\n    \
+         - {{name: swap, point: kind, at: base, values: [{kind}, {other}]}}\n"
+    )
+}
+
+/// The atoms with `kind` added under the name `name`, its parameters changed by `change`.
+fn with_twin(kind: &str, name: &str, change: impl FnOnce(&mut Vec<Parameter>)) -> Catalog {
+    let mut catalog = Catalog::atoms();
+    let mut twin = catalog
+        .get(kind)
+        .unwrap_or_else(|| panic!("no atom `{kind}`"))
+        .clone();
+    twin.signature.name = Name::new(name).unwrap_or_else(|error| panic!("{error}"));
+    change(&mut twin.signature.parameters);
+    catalog.insert(twin);
+    catalog
+}
+
+fn parameter<'a>(parameters: &'a mut [Parameter], name: &str) -> &'a mut Parameter {
+    parameters
+        .iter_mut()
+        .find(|parameter| parameter.name == name)
+        .unwrap_or_else(|| panic!("no parameter `{name}`"))
+}
+
+fn word(text: &str) -> Name {
+    Name::new(text).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// Rule `search`: a kind value takes the same parameters only when its parameter declarations
+/// are identical to the base kind's, every key of each compared, not only names and sorts. A
+/// host atom that is a `decorator` with one key of one parameter changed is
+/// `MalformedDocument` at the value; the same atom under another name, its parameters
+/// unchanged or in another order, is admitted.
+#[test]
+fn a_kind_value_whose_parameter_declarations_differ_in_any_key_is_malformed() {
+    type Change = fn(&mut Vec<Parameter>);
+    let decorator = one_instance_point(
+        "decorator",
+        "{mode: retry, n: 2}",
+        ("child", "status"),
+        "twin",
+    );
+    let changes: [(&str, Change); 7] = [
+        ("words", |parameters| {
+            if let Some(words) = parameter(parameters, "mode").words.as_mut() {
+                words.push(word("again"));
+            }
+        }),
+        ("min", |parameters| parameter(parameters, "n").min = Some(2)),
+        ("max", |parameters| {
+            parameter(parameters, "n").max = Some(2048)
+        }),
+        ("only_for words", |parameters| {
+            parameter(parameters, "n").only_for = Some(OnlyFor {
+                param: word("mode"),
+                words: vec![word("retry")],
+            });
+        }),
+        ("only_for removed", |parameters| {
+            parameter(parameters, "n").only_for = None;
+        }),
+        ("of", |parameters| {
+            parameter(parameters, "n").of = Some(word("mode"))
+        }),
+        ("one_of", |parameters| {
+            parameter(parameters, "mode").one_of = Some(vec![TypeForm::Enum]);
+        }),
+    ];
+    for (key, change) in changes {
+        let catalog = with_twin("decorator", "twin", change);
+        match Search::with_atoms(&composite_document(&decorator), catalog) {
+            Err(refusal) => assert_eq!(
+                (refusal.word, refusal.at),
+                malformed("search.points[0].values[1]"),
+                "{key}: {}",
+                refusal.detail
+            ),
+            Ok(search) => panic!("{key}: admitted with product {}", search.product()),
+        }
+    }
+    let identical = with_twin("decorator", "twin", |_| {});
+    if let Err(refusal) = Search::with_atoms(&composite_document(&decorator), identical) {
+        panic!("an identical twin is refused: {refusal}");
+    }
+    let reordered = with_twin("decorator", "twin", |parameters| parameters.reverse());
+    if let Err(refusal) = Search::with_atoms(&composite_document(&decorator), reordered) {
+        panic!("a twin with its parameters in another order is refused: {refusal}");
     }
 }
 

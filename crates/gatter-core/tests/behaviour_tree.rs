@@ -636,3 +636,69 @@ fn count_min_max_and_only_for_are_read_against_their_sort() {
         panic!("{refusal}");
     }
 }
+
+/// A kind declaration with the parameters `parameters`, read: the reader's refusal word and
+/// key, or `None` when it admits the declaration.
+fn kind_refusal(parameters: &str) -> Option<(RefusalWord, String)> {
+    let text = format!(
+        "format: gatter/1\nkind:\n  name: k\n  summary: S.\n  parameters:\n{parameters}  \
+         inputs: []\n  outputs: []\n  contract: {{latency: 0}}\n  absent: value\n  \
+         scenarios: []\n"
+    );
+    read(&text).err().map(|refusal| (refusal.word, refusal.at))
+}
+
+fn malformed_at(at: &str) -> Option<(RefusalWord, String)> {
+    Some((RefusalWord::MalformedDocument, at.to_owned()))
+}
+
+/// `min` of a `names` parameter is at least 1, since an empty `names` list is
+/// `InvalidParameter`: a lower `min` is `MalformedDocument` at that `min`, before its `max` is
+/// read.
+#[test]
+fn a_names_parameter_with_min_below_one_is_malformed_at_its_min() {
+    for min in ["0", "-1", "-9223372036854775808"] {
+        for max in ["", ", max: 0", ", max: 8"] {
+            assert_eq!(
+                kind_refusal(&format!(
+                    "    - {{name: c, sort: names, min: {min}{max}}}\n"
+                )),
+                malformed_at("kind.parameters[0].min"),
+                "min {min}{max}"
+            );
+        }
+    }
+    assert_eq!(
+        kind_refusal("    - {name: c, sort: names, min: 1, max: 1}\n"),
+        None
+    );
+    assert_eq!(kind_refusal("    - {name: c, sort: names}\n"), None);
+}
+
+/// `only_for` names a parameter with no `only_for` of its own: a chain, in either order of
+/// declaration, and a cycle of two are `MalformedDocument` at the `only_for` that names a
+/// decided parameter.
+#[test]
+fn an_only_for_that_names_a_decided_parameter_is_malformed_at_that_only_for() {
+    let mode = "    - {name: mode, sort: word, words: [a, b]}\n";
+    let sub = "    - {name: sub, sort: word, words: [x, y], only_for: {param: mode, words: [a]}}\n";
+    let n = "    - {name: n, sort: count, min: 1, max: 2, only_for: {param: sub, words: [x]}}\n";
+    assert_eq!(
+        kind_refusal(&format!("{mode}{sub}{n}")),
+        malformed_at("kind.parameters[2].only_for")
+    );
+    assert_eq!(
+        kind_refusal(&format!("{n}{sub}{mode}")),
+        malformed_at("kind.parameters[0].only_for")
+    );
+    let cycle = "    - {name: p, sort: word, words: [a], only_for: {param: q, words: [b]}}\n    \
+                 - {name: q, sort: word, words: [b], only_for: {param: p, words: [a]}}\n";
+    assert_eq!(
+        kind_refusal(cycle),
+        malformed_at("kind.parameters[0].only_for")
+    );
+    let two_decided_by_one = format!(
+        "{mode}{sub}    - {{name: n, sort: count, min: 1, max: 2, only_for: {{param: mode, words: [b]}}}}\n"
+    );
+    assert_eq!(kind_refusal(&two_decided_by_one), None);
+}
