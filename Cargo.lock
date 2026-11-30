@@ -84,6 +84,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gatter-variant"
+version = "0.0.0"
+dependencies = [
+ "gatter-core",
+ "gatter-explore",
+]
+
+[[package]]
 name = "gatter-xtask"
 version = "0.0.0"
 
