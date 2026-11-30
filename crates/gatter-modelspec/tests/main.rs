@@ -2,6 +2,7 @@
 //! lifting from a checkpoint file and its evaluation on modelspec's CPU interpreter, over the
 //! files of `spec/`. No test trains a model: the committed checkpoints stand in for training.
 
+mod adversary;
 mod lifting;
 mod lowering;
 mod search;
