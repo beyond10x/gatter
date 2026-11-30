@@ -56,7 +56,7 @@ tasks:
       - cargo clippy --workspace --all-targets --locked -- -D warnings
 
   test:
-    desc: 'The test step: cargo nextest run under a 120 s deadline, tests killed at 60 s, ten slowest printed (profile: NEXTEST_PROFILE, else default)'
+    desc: 'The test step: cargo fetch --locked, then cargo nextest run under a 120 s deadline, tests killed at 60 s, ten slowest printed (profile: NEXTEST_PROFILE, else default)'
     cmds:
       - cargo run --quiet --locked -p gatter-xtask -- test
 
