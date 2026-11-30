@@ -58,7 +58,10 @@ Next: widening the other layers. Public repository.
 - `slot task check`: file and no-Python checks, `task spec` (in `spec/`, so the pin in
   `spec/ess-inputs.yaml` picks ess 0.99.22 with no override; CI installs that release), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, then the test step.
-- The test step is `gatter-xtask test` (`task test`): it builds the test binaries
+- The test step is `gatter-xtask test` (`task test`): it fetches every package of the lockfile
+  for every platform (`cargo fetch --locked`; the tests read `cargo metadata --offline`, and a
+  build fetches only what it compiles, so CI's fresh cargo home and a warm local one take the same
+  path), then builds the test binaries
   (`cargo nextest run --workspace --no-run`, bounded only by the build pool), then runs them with
   `cargo nextest run --workspace` under a deadline of 120 s (`--deadline <secs>` lowers it, never
   raises it), then prints the ten slowest tests from nextest's JUnit report. The profile is `NEXTEST_PROFILE`, else `default`; CI sets `ci`.
