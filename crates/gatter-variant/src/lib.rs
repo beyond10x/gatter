@@ -12,6 +12,7 @@
 
 mod executor;
 mod point;
+mod references;
 mod search;
 
 pub use executor::{Executor, Sequential, Variant, VariantResult};

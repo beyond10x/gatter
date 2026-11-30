@@ -53,6 +53,11 @@ pub struct ExploreSection {
 pub struct ExploreExpect {
     /// True when every reached state was explored within the bound.
     pub complete: bool,
+    /// The input combinations of one tick, every exposed input's value count times every
+    /// opaque instance's outcome count; there exactly when the composite has an opaque
+    /// instance at any depth (rule `explore`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub combinations: Option<u64>,
     /// The number of states reached, the initial state included.
     pub reachable: u64,
     /// The reached states as a set; each names every instance with state.
@@ -67,6 +72,7 @@ impl PartialEq for ExploreExpect {
             states.iter().collect()
         }
         self.complete == other.complete
+            && self.combinations == other.combinations
             && self.reachable == other.reachable
             && self.properties == other.properties
             && set(&self.states) == set(&other.states)

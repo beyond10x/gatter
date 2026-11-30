@@ -1,0 +1,25 @@
+# One not gate, no instance of an opaque kind, and a tick that writes `oracle: null`. A key counts
+# by being written, also as `null` (spec/meta/documents.yaml): the tick has an `oracle` key that a
+# composite without an opaque instance may not have, and `null` is no value of any shape. The
+# reader refuses it at that key; it is never read as a tick that leaves `oracle` out.
+format: gatter/1
+composite:
+  name: inv
+  summary: An inverter whose scenario writes an empty answer.
+  inputs:
+    - {name: x, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: n, kind: not, params: {t: bool}}
+  connections:
+    - {from: x, to: n.a}
+    - {from: n.z, to: y}
+  scenarios:
+    - name: null-answer
+      ticks:
+        - {in: {x: true}, oracle: null, out: {y: false}}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.scenarios[0].ticks[0].oracle

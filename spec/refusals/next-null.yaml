@@ -1,0 +1,25 @@
+# One register and a tick that writes `next: null`. A key counts by being written, also as `null`
+# (spec/meta/documents.yaml): `next`, where it is written, holds the state of every atom instance
+# with state, and `null` is no value of any shape. The reader refuses it at that key; it is never
+# read as a tick that states no `next`.
+format: gatter/1
+composite:
+  name: hold
+  summary: A one-tick delay whose scenario writes an empty next state.
+  inputs:
+    - {name: d, type: bool}
+  outputs:
+    - {name: q, type: bool}
+  instances:
+    - {name: held, kind: register, params: {t: bool, init: false}}
+  connections:
+    - {from: d, to: held.d}
+    - {from: held.q, to: q}
+  scenarios:
+    - name: null-next
+      ticks:
+        - {in: {d: true}, out: {q: false}, next: null}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.scenarios[0].ticks[0].next

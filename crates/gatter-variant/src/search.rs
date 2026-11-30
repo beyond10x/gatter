@@ -3,10 +3,10 @@
 use std::fmt;
 
 use gatter_core::{
-    Assignment, Catalog, Circuit, Command, Composite, CompositeDocument, Edit,
-    ExpectedPropertyFailure, ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Name, Path,
-    Refusal, RefusalWord, SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes, Value,
-    Verdict, check_with, run_scenarios,
+    Catalog, Circuit, Command, Composite, CompositeDocument, Edit, ExpectedPropertyFailure,
+    ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Name, Refusal, RefusalWord,
+    SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes, Verdict, check_sections,
+    check_with, run_scenarios,
 };
 use gatter_explore::{explore, require_input_limit};
 
@@ -66,7 +66,8 @@ pub fn search(
 
 impl Search {
     /// Admits the search of `document`, in this order: the document has a `search`; `check`
-    /// admits the base composite; the points fit it, each in point order (rule `search`);
+    /// admits the base composite, and its `explore` result agrees with it
+    /// ([`gatter_core::check_sections`]); the points fit it, each in point order (rule `search`);
     /// every property `require` names is the composite's, and `explore` gives the bound when
     /// `require` names one; the product of the points' value counts, multiplied in point order,
     /// does not pass [`SEARCH_LIMIT`] (else `SearchTooLarge` at the composite, naming the point
@@ -91,7 +92,8 @@ impl Search {
         let base = &document.composite;
         let catalog = atoms.with_composites(&document.composites);
         let circuit = check_with(&catalog, base)?;
-        let points = point::resolve(&catalog, base, &circuit, &section.points)?;
+        check_sections(document, &circuit)?;
+        let points = point::resolve(&catalog, document, &circuit, &section.points)?;
         for (index, name) in section.require.iter().enumerate() {
             if !base
                 .properties
@@ -373,14 +375,6 @@ impl Search {
                 refusal
             }
         })?;
-        let inputs: Vec<&Name> = circuit.inputs().iter().map(|port| &port.name).collect();
-        let assignment = |values: &Vec<Value>| -> Assignment {
-            inputs
-                .iter()
-                .zip(values)
-                .map(|(name, value)| (Path::from(*name), value.to_literal()))
-                .collect()
-        };
         Ok(self.require.iter().find_map(|name| {
             let outcome = exploration
                 .properties()
@@ -389,7 +383,7 @@ impl Search {
             let trace = outcome.failure.as_ref()?;
             Some(ExpectedPropertyFailure {
                 name: name.clone(),
-                trace: trace.iter().map(assignment).collect(),
+                trace: exploration.ticks(trace),
             })
         }))
     }

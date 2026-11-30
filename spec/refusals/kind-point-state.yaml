@@ -1,0 +1,58 @@
+# The base instance `g` is the entry `one`, which holds its register at `r`, so the base
+# scenario's `next` names `g/r`. The second value of the kind point, `two`, has the same ports and
+# no parameters, like `one`, but holds its register at `s`: in that variant `g/r` names nothing
+# and `g/s` has no value in `next`. Rule `search` (spec/meta/semantics.yaml) admits a kind value
+# only when every path the base document references at or below the instance resolves in it with
+# the same type, so the search is refused up front, at `search.points[0].values[1]`, and the
+# variant never exists to be stillborn. `check` admits the composite; only `search` refuses it.
+format: gatter/1
+composites:
+  - name: one
+    summary: A one-tick delay at `r`.
+    inputs:
+      - {name: d, type: bool}
+    outputs:
+      - {name: q, type: bool}
+    instances:
+      - {name: r, kind: register, params: {t: bool, init: false}}
+    connections:
+      - {from: d, to: r.d}
+      - {from: r.q, to: q}
+  - name: two
+    summary: A one-tick delay at `s`.
+    inputs:
+      - {name: d, type: bool}
+    outputs:
+      - {name: q, type: bool}
+    instances:
+      - {name: s, kind: register, params: {t: bool, init: false}}
+    connections:
+      - {from: d, to: s.d}
+      - {from: s.q, to: q}
+
+composite:
+  name: top
+  summary: A delay served by an entry that the search may exchange.
+  inputs:
+    - {name: d, type: bool}
+  outputs:
+    - {name: q, type: bool}
+  instances:
+    - {name: g, kind: one}
+  connections:
+    - {from: d, to: g.d}
+    - {from: g.q, to: q}
+  scenarios:
+    - name: delayed
+      ticks:
+        - {in: {d: true}, out: {q: false}, next: {g/r: true}}
+        - {in: {d: false}, out: {q: true}, next: {g/r: false}}
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {name: delay, point: kind, at: g, values: [one, two]}
+refuse:
+  command: search
+  word: MalformedDocument
+  at: search.points[0].values[1]

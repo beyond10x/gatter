@@ -213,6 +213,17 @@ impl Flat {
                 })
             })
             .collect();
+        let mut answer = 0;
+        let answers = self
+            .units
+            .iter()
+            .map(|unit| {
+                unit.outcomes().map(|_| {
+                    answer += 1;
+                    answer - 1
+                })
+            })
+            .collect();
         Circuit {
             name: composite.name.clone(),
             inputs: composite.inputs.clone(),
@@ -224,6 +235,7 @@ impl Flat {
             unit_inputs: self.unit_inputs,
             unit_outputs: self.unit_outputs,
             slots,
+            answers,
             wires: self.wires,
             schedule,
             signal_count: self.signal_count,

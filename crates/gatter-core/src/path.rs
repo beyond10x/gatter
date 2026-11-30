@@ -86,3 +86,97 @@ impl PartialEq<&str> for Path {
         self.0 == *other
     }
 }
+
+/// The suffix of the key under which a trace tick gives the answer of an opaque instance.
+const ORACLE: &str = ".oracle";
+
+/// A key of an assignment: a path (an atom instance with state, or an exposed input's name in a
+/// trace tick), or `<path>.oracle`, the answer an opaque instance took in a trace tick (rule
+/// `explore`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct TraceKey(String);
+
+impl TraceKey {
+    /// Checks `text` against the key shape: a path, or a path followed by `.oracle`.
+    pub fn new(text: impl Into<String>) -> Result<Self, String> {
+        let text = text.into();
+        let path = text.strip_suffix(ORACLE).unwrap_or(&text);
+        Path::new(path).map_err(|_| {
+            format!("`{text}` is no key: an instance path, or one followed by `{ORACLE}`")
+        })?;
+        Ok(Self(text))
+    }
+
+    /// The key of the answer of the opaque instance at `path`.
+    pub fn oracle(path: &Path) -> Self {
+        Self(format!("{path}{ORACLE}"))
+    }
+
+    /// The key's text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<Path> for TraceKey {
+    fn from(path: Path) -> Self {
+        Self(path.0)
+    }
+}
+
+impl From<&Path> for TraceKey {
+    fn from(path: &Path) -> Self {
+        Self(path.0.clone())
+    }
+}
+
+impl From<Name> for TraceKey {
+    fn from(name: Name) -> Self {
+        Self(name.into())
+    }
+}
+
+impl From<&Name> for TraceKey {
+    fn from(name: &Name) -> Self {
+        Self(name.to_string())
+    }
+}
+
+impl TryFrom<String> for TraceKey {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        Self::new(text)
+    }
+}
+
+impl From<TraceKey> for String {
+    fn from(key: TraceKey) -> Self {
+        key.0
+    }
+}
+
+impl fmt::Display for TraceKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl Borrow<str> for TraceKey {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl PartialEq<str> for TraceKey {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for TraceKey {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}

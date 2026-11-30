@@ -17,7 +17,7 @@ meta:
       commands: [check, run, explore, search]
       rule: "spec/meta/documents.yaml"
       at: "The document key at fault; for an entry of `composites`, `composites[i]`, or `composites[i].scenarios` and `composites[i].properties` for those keys."
-      summary: "A key the shapes do not list, a missing required key, a value of the wrong shape, a name twice where it must be unique, a value a port's or state's type does not have, a mutation point whose first value is not the base circuit's, or an entry of `composites` with a `scenarios` or `properties` key (even an empty one), with the name of an atom, of an earlier entry or of the top composite, or that the top composite does not reach (rule `entries`, which fixes the order of these checks)."
+      summary: "A key the shapes do not list, a missing required key, a value of the wrong shape, a name twice where it must be unique, a value a port's or state's type does not have, a mutation point whose first value is not the base circuit's, or an entry of `composites` with a `scenarios` or `properties` key (even an empty one), with the name of an atom, of an earlier entry or of the top composite, or that the top composite does not reach (rule `entries`, which fixes the order of these checks), an opaque kind declared against rule `opaque`, or a scenario tick whose `oracle` is missing, names an instance that is no opaque instance, or gives a value that is neither an outcome name of its kind nor `absent` (rule `oracle`: an answer is never defaulted), or an `explore` result whose `combinations` is present without an opaque instance or missing with one."
     - word: UnknownKind
       commands: [check, run, explore, search]
       rule: "design § 3.5"
@@ -52,7 +52,7 @@ meta:
       commands: [check, run, explore, search]
       rule: "design § 3.4 rule 1"
       at: "The connection's `to`, by its full path."
-      summary: "The type of the connection's `from` is not a subtype of the type of its `to`."
+      summary: "The type of the connection's `from` is not a subtype of the type of its `to`. This is also the refusal of a subscription credential wired into an `llm_node`: the type of its input `account` has no `subscription` variant, so a source that has one is no subtype (rule `account`)."
     - word: CombinationalLoop
       commands: [check, run, explore, search]
       rule: "design § 3.1 rule T1"
@@ -67,7 +67,7 @@ meta:
       commands: [explore, search]
       rule: "design § 7.1"
       at: "`<composite>`"
-      summary: "One tick has more input combinations than `explore_input_limit`, or the exploration reaches more states than `explore_state_limit`; the detail names which limit, the exposed input at which the running product of input value counts passed it, or the level at which the state count passed it."
+      summary: "One tick has more input combinations than `explore_input_limit`, or the exploration reaches more states than `explore_state_limit`; the detail names which limit, the exposed input at which the running product of input value counts passed it (an opaque instance's answer counts as an input, named `<composite>/<instance>.oracle`, rule `explore`), or the level at which the state count passed it."
     - word: SearchTooLarge
       commands: [search]
       rule: "design § 7.3"

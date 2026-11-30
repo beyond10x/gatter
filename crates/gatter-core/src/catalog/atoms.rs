@@ -1,15 +1,17 @@
 //! The declarations of the atoms of `spec/atoms/`, as the kernel holds them; the conformance
 //! tests compare each with its file.
 
+use std::collections::BTreeMap;
+
 use crate::catalog::{Behaviour, Kind};
 use crate::document::{
-    AbsentPolicy, Contract, KindSignature, OnlyFor, ParamRef, Parameter, ParameterSort, Port,
-    PortEach, PortEntry, PortFields, Ports,
+    AbsentPolicy, Contract, KindSignature, OnlyFor, Opaque, Outcome, ParamRef, Parameter,
+    ParameterSort, Port, PortEach, PortEntry, PortFields, Ports,
 };
 use crate::name::Name;
-use crate::types::{Type, TypeExpr, TypeForm};
+use crate::types::{Literal, Type, TypeExpr, TypeForm};
 
-/// Every atom, in the order of rule `read`.
+/// Every atom, then the opaque kinds, in the order of rule `read`.
 pub(super) fn all() -> Vec<Kind> {
     vec![
         gate("and", Behaviour::And, &["a", "b"]),
@@ -32,6 +34,8 @@ pub(super) fn all() -> Vec<Kind> {
         decorator(),
         condition(),
         action(),
+        harness_node(),
+        llm_node(),
     ]
 }
 
@@ -102,6 +106,7 @@ fn kind(
             outputs: Ports::List(outputs),
             contract,
             absent,
+            opaque: None,
         },
         behaviour,
     }
@@ -289,6 +294,7 @@ fn fsm() -> Kind {
             outputs: from_param("outputs"),
             contract: contract(0, Some(param("states"))),
             absent: AbsentPolicy::Value,
+            opaque: None,
         },
         behaviour: Behaviour::Fsm,
     }
@@ -412,5 +418,63 @@ fn action() -> Kind {
         Vec::new(),
         vec![bool_port("done"), bool_port("failed")],
         None,
+    )
+}
+
+fn enum_of(variants: &[&'static str]) -> Type {
+    Type::Enum(variants.iter().copied().map(name).collect())
+}
+
+/// An opaque kind (rule `opaque`): ports of fixed types, one output `outcome`, and per outcome
+/// the value of that output, the outcome's own name.
+fn opaque(kind: &'static str, inputs: Vec<PortEntry>, outcomes: &[&'static str]) -> Kind {
+    let outcome = |outcome: &&'static str| Outcome {
+        name: name(outcome),
+        out: BTreeMap::from([(name("outcome"), Literal::Word((*outcome).to_owned()))]),
+    };
+    Kind {
+        signature: KindSignature {
+            name: name(kind),
+            parameters: Vec::new(),
+            inputs: Ports::List(inputs),
+            outputs: Ports::List(vec![port("outcome", TypeExpr::Type(enum_of(outcomes)))]),
+            contract: contract(0, None),
+            absent: AbsentPolicy::Value,
+            opaque: Some(Opaque {
+                outcomes: outcomes.iter().map(outcome).collect(),
+            }),
+        },
+        behaviour: Behaviour::Opaque,
+    }
+}
+
+/// A real agent harness run by the host; its account may be a subscription (rule `account`).
+fn harness_node() -> Kind {
+    opaque(
+        "harness_node",
+        vec![
+            port(
+                "route",
+                TypeExpr::Type(enum_of(&["pass_through", "translate"])),
+            ),
+            port(
+                "account",
+                TypeExpr::Type(enum_of(&["api_key", "keyless", "subscription"])),
+            ),
+        ],
+        &["completed", "budget", "killed", "error", "steer-halt"],
+    )
+}
+
+/// One direct model call made by the host; its account is never a subscription (rule
+/// `account`).
+fn llm_node() -> Kind {
+    opaque(
+        "llm_node",
+        vec![port(
+            "account",
+            TypeExpr::Type(enum_of(&["api_key", "keyless"])),
+        )],
+        &["answer", "tool_call", "refusal", "error"],
     )
 }

@@ -92,6 +92,32 @@ fn refusals_kind_point_params_is_refused_before_any_variant_is_evaluated() {
     refused_before_any_variant("refusals/kind-point-params.yaml");
 }
 
+/// Rule `search`: `renamed` holds its opaque instance at `model`, not at `llm`, so the base
+/// scenario's `oracle` key `g/llm` does not resolve with it; refused at the value.
+#[test]
+fn refusals_kind_point_oracles_is_refused_before_any_variant_is_evaluated() {
+    let refusal = refused_before_any_variant("refusals/kind-point-oracles.yaml");
+    assert!(
+        refusal
+            .detail
+            .contains("the opaque instances at or below `g` are [g/model], not [g/llm]"),
+        "{refusal}"
+    );
+}
+
+/// Rule `search`: `two` holds its register at `s`, not at `r`, so the base scenario's `next` key
+/// `g/r` does not resolve with it; refused at the value.
+#[test]
+fn refusals_kind_point_state_is_refused_before_any_variant_is_evaluated() {
+    let refusal = refused_before_any_variant("refusals/kind-point-state.yaml");
+    assert!(
+        refusal
+            .detail
+            .contains("the atom instances with state at or below `g` are [g/s], not [g/r]"),
+        "{refusal}"
+    );
+}
+
 #[test]
 fn a_product_at_the_limit_is_not_refused() {
     let document = spec_composite("refusals/search-too-large.yaml");

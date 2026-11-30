@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::catalog::Behaviour;
-use crate::document::Port;
+use crate::document::{Opaque, Port};
 use crate::instance::fsm::Fsm;
 use crate::instance::params::{self, Held, Resolved};
 use crate::instance::tree;
@@ -42,6 +42,17 @@ pub(crate) enum Machine {
     /// the state `i`, an `int`, is the fsm's `s<i>`; an atom without state is always in `s0`.
     /// The table is shared like an `fsm`'s.
     Compiled(Rc<Fsm>),
+    /// An opaque kind (rule `oracle`): its outputs are those of the outcome its answer names.
+    /// The table is shared like an `fsm`'s.
+    Opaque(Rc<Oracle>),
+}
+
+/// The outcomes of an opaque kind: their names in declared order and, per outcome, the value
+/// of every output in port order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Oracle {
+    pub(crate) names: Vec<Name>,
+    pub(crate) outputs: Vec<Vec<Value>>,
 }
 
 /// A `compare`: its operator, and for an enum the variants in declared order.
@@ -84,6 +95,7 @@ pub(super) fn build(
     inputs: &[Port],
     outputs: &[Port],
     state: Option<&Type>,
+    opaque: Option<&Opaque>,
 ) -> Result<(Machine, Value), String> {
     let first_type = |ports: &[Port]| ports.first().map(|port| port.ty.clone());
     let machine = match behaviour {
@@ -152,6 +164,10 @@ pub(super) fn build(
         },
         Behaviour::Condition => Machine::Compiled(Rc::new(tree::condition()?)),
         Behaviour::Action => Machine::Compiled(Rc::new(tree::action()?)),
+        Behaviour::Opaque => Machine::Opaque(Rc::new(oracle(
+            opaque.ok_or_else(|| "an opaque kind declares its outcomes".to_owned())?,
+            outputs,
+        )?)),
     };
     let initial = match &machine {
         Machine::Counter { lo, .. } => Value::Int(*lo),
@@ -178,4 +194,37 @@ fn count(held: &Resolved, name: &str) -> Option<i64> {
 fn field_names(ty: Option<Type>) -> Vec<Name> {
     ty.map(|ty| ty.fields().iter().map(|field| field.name.clone()).collect())
         .unwrap_or_default()
+}
+
+/// The outcomes of `opaque` read against the output ports: per outcome a present value of
+/// every output, in port order.
+fn oracle(opaque: &Opaque, outputs: &[Port]) -> Result<Oracle, String> {
+    let values = opaque
+        .outcomes
+        .iter()
+        .map(|outcome| {
+            outputs
+                .iter()
+                .map(|port| {
+                    let literal = outcome.out.get(&port.name).ok_or_else(|| {
+                        format!(
+                            "the outcome `{}` gives the output `{}` no value",
+                            outcome.name, port.name
+                        )
+                    })?;
+                    port.ty
+                        .read_present(literal)
+                        .map_err(|detail| format!("the outcome `{}`: {detail}", outcome.name))
+                })
+                .collect::<Result<Vec<Value>, String>>()
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(Oracle {
+        names: opaque
+            .outcomes
+            .iter()
+            .map(|outcome| outcome.name.clone())
+            .collect(),
+        outputs: values,
+    })
 }

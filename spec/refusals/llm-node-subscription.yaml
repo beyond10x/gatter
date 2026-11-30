@@ -1,0 +1,22 @@
+# The credential kind of the caller, which can be a subscription, wired straight into an
+# `llm_node`. Its input `account` is the enum {api_key, keyless} (spec/atoms/llm_node.yaml), so a
+# source whose type has the variant `subscription` is no subtype (rule 1) and `check` refuses the
+# connection at the input (rule `account`). The same wire into a `harness_node` is admitted: the
+# narrowing is the circuit's to do, as spec/examples/llm-route.yaml does with `llm_account`.
+format: gatter/1
+composite:
+  name: leak
+  summary: A credential of any account kind wired into a model call.
+  inputs:
+    - {name: account, type: {enum: [api_key, keyless, subscription]}}
+  outputs:
+    - {name: outcome, type: {enum: [answer, tool_call, refusal, error]}}
+  instances:
+    - {name: llm, kind: llm_node}
+  connections:
+    - {from: account, to: llm.account}
+    - {from: llm.outcome, to: outcome}
+refuse:
+  command: check
+  word: TypeMismatch
+  at: leak/llm.account

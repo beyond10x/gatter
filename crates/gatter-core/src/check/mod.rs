@@ -18,7 +18,7 @@ mod wiring;
 use std::collections::BTreeMap;
 
 use crate::catalog::{Catalog, Kind, KindRef};
-use crate::document::{Composite, CompositeDocument, Instance, Port};
+use crate::document::{Composite, CompositeDocument, Instance, Port, malformed};
 use crate::instance::{self, Unit};
 use crate::name::Name;
 use crate::node::Node;
@@ -114,11 +114,42 @@ pub fn check(composite: &Composite) -> Result<Circuit, Refusal> {
 }
 
 /// Checks the top composite of `document` against the atoms and the document's `composites`.
+/// Then holds the document's sections to the circuit ([`check_sections`]).
 pub fn check_document(document: &CompositeDocument) -> Result<Circuit, Refusal> {
-    check_with(
+    let circuit = check_with(
         &Catalog::atoms().with_composites(&document.composites),
         &document.composite,
-    )
+    )?;
+    check_sections(document, &circuit)?;
+    Ok(circuit)
+}
+
+/// What a document's sections state of the circuit `check` admitted from its top composite:
+/// an `explore` result states `combinations` exactly when the circuit has an instance of an
+/// opaque kind (`spec/meta/documents.yaml`, shape `explore-expect`); else `MalformedDocument`.
+pub fn check_sections(document: &CompositeDocument, circuit: &Circuit) -> Result<(), Refusal> {
+    let Some(expect) = document
+        .explore
+        .as_ref()
+        .and_then(|explore| explore.expect.as_ref())
+    else {
+        return Ok(());
+    };
+    match (circuit.oracles().next(), expect.combinations) {
+        (Some(unit), None) => Err(malformed(
+            "explore.expect",
+            format!(
+                "the composite has an instance of an opaque kind, `{}`; the result states its \
+                 `combinations`",
+                unit.path
+            ),
+        )),
+        (None, Some(_)) => Err(malformed(
+            "explore.expect.combinations",
+            "the composite has no instance of an opaque kind; the result states no `combinations`",
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Checks `composite` against the kinds of `catalog`, its composites included. Gives the first

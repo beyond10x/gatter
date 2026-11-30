@@ -2,9 +2,11 @@
 //! against the base composite, or the refusal of the first that does not fit it.
 
 use gatter_core::{
-    Catalog, Circuit, Composite, KindRef, MutationPoint, Name, Parameter, PointKind, Refusal,
-    RefusalWord,
+    Catalog, Circuit, Composite, CompositeDocument, KindRef, MutationPoint, Name, Parameter,
+    PointKind, Refusal, RefusalWord,
 };
+
+use crate::references::References;
 
 /// What a point changes in the base composite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,19 +30,21 @@ pub(crate) fn malformed(at: impl Into<String>, detail: impl Into<String>) -> Ref
     Refusal::new(RefusalWord::MalformedDocument, at, detail)
 }
 
-/// Resolves `points` against `composite`, which `check` admitted as `circuit` with the kinds
-/// of `catalog`. Each point in declared order is refused at its first fault, in this order: a
+/// Resolves `points` against the top composite of `document`, which `check` admitted as
+/// `circuit` with the kinds of `catalog`. Each point in declared order is refused at its first fault, in this order: a
 /// shape that does not fit its form, an instance the composite does not have
 /// (`UnknownInstance`), a port that is no input of its instance (`UnknownPort`), a first value
 /// that is not the base circuit's, the place of an earlier point, a kind value that is not a
-/// kind with the ports of the base instance's kind or does not take its parameters (each
-/// `MalformedDocument`).
+/// kind with the ports of the base instance's kind, does not take its parameters or does not
+/// resolve the references of the base document below the instance (each `MalformedDocument`).
 pub(crate) fn resolve(
     catalog: &Catalog,
-    composite: &Composite,
+    document: &CompositeDocument,
     circuit: &Circuit,
     points: &[MutationPoint],
 ) -> Result<Vec<Point>, Refusal> {
+    let composite = &document.composite;
+    let references = References::of(document, circuit);
     let mut resolved: Vec<Point> = Vec::with_capacity(points.len());
     for (index, point) in points.iter().enumerate() {
         shape(index, point)?;
@@ -56,7 +60,7 @@ pub(crate) fn resolve(
             ));
         }
         if let Target::Kind(instance) = target {
-            kinds(catalog, composite, index, point, instance)?;
+            kinds(catalog, &references, composite, index, point, instance)?;
         }
         resolved.push(Point {
             name: point.name.clone(),
@@ -174,9 +178,11 @@ fn based(
 
 /// Every value of a kind point is a kind of `catalog` with the same input and output ports as
 /// the base instance's kind (design § 7.2), and with parameter declarations identical to its,
-/// so that the base instance's parameters are valid for it (rule `search`).
+/// so that the base instance's parameters are valid for it, and resolving every path the base
+/// document references at or below the instance with the same type (rule `search`).
 fn kinds(
     catalog: &Catalog,
+    references: &References<'_>,
     composite: &Composite,
     index: usize,
     point: &MutationPoint,
@@ -206,6 +212,17 @@ fn kinds(
                      parameters are not valid for it"
                 ),
             ));
+        }
+        if value > 0 {
+            references.fit(catalog, instance, name).map_err(|detail| {
+                malformed(
+                    &at,
+                    format!(
+                        "`{name}` does not resolve the references of the base document below \
+                         the instance: {detail}"
+                    ),
+                )
+            })?;
         }
     }
     Ok(())
