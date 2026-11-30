@@ -1,6 +1,7 @@
 import {useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Controls, usePlayer, valueClass} from './player';
+import {Bounds, fitted} from './bounds';
 import './gatter.css';
 
 interface Step {
@@ -59,7 +60,24 @@ export default function ExploreGraph({data, src, title}: {data: ExploreData; src
       const columnHeight = ids.length * nodeH + (ids.length - 1) * GAP;
       ids.forEach((id, index) => place.set(id, {x: MARGIN + level * COLUMN, y: TOP + (tallest * nodeH + (tallest - 1) * GAP - columnHeight) / 2 + index * (nodeH + GAP)}));
     }
-    return {width: MARGIN * 2 + levels * COLUMN + NODE_W, height, place};
+    // The view box holds every level label, node, text and edge, with the curves' reach.
+    const bounds = new Bounds();
+    for (let index = 0; index <= levels; index += 1) bounds.text(MARGIN + index * COLUMN, 18, `level ${index}`.length);
+    for (const state of data.states) {
+      const {x, y} = place.get(state.id)!;
+      bounds.rect(x, y, NODE_W, nodeH);
+      bounds.text(x, y - 6, '✕ fails here'.length);
+      if (data.stateful.length === 0) bounds.text(x + 10, y + 17, 'no state'.length);
+      data.stateful.forEach((name, index) => bounds.text(x + 10, y + 17 + index * LINE, `${name} ${state.values[index]}`.length));
+    }
+    for (const edge of data.edges) {
+      const a = place.get(edge.from)!;
+      const b = place.get(edge.to)!;
+      if (edge.from === edge.to) bounds.point(a.x + NODE_W + 6, a.y - 22);
+      else if (b.x === a.x) bounds.point(a.x + NODE_W + 40, a.y);
+      else if (b.x < a.x) bounds.point(a.x, Math.max(a.y, b.y) + nodeH + 6 + 34);
+    }
+    return {view: bounds.box(), height, place};
   }, [data, levels, nodeH]);
 
   const frame = player.frame;
@@ -69,7 +87,8 @@ export default function ExploreGraph({data, src, title}: {data: ExploreData; src
   const lastStep = trace[trace.length - 1];
   const level = (id: number): number => data.states[id]?.level ?? 0;
   const stateShown = (id: number): boolean => level(id) <= frame;
-  const edgeShown = (from: number): boolean => level(from) < frame;
+  // An edge appears once both its ends are shown; a self-loop with its state.
+  const edgeShown = (from: number, to: number): boolean => stateShown(from) && stateShown(to);
 
   const edgePath = (from: number, to: number): string => {
     const a = geometry.place.get(from)!;
@@ -119,7 +138,7 @@ export default function ExploreGraph({data, src, title}: {data: ExploreData; src
         ))}
       </div>
       <div className="gatter-animation__scroll">
-        <svg width={geometry.width} height={geometry.height} viewBox={`0 0 ${geometry.width} ${geometry.height}`} role="img" aria-label={label}>
+        <svg {...fitted(geometry.view)} role="img" aria-label={label}>
           <defs>
             <marker id={`gatter-arrow-${data.composite}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path className="gatter-arrow" d="M0,0 L10,5 L0,10 z" />
@@ -136,7 +155,7 @@ export default function ExploreGraph({data, src, title}: {data: ExploreData; src
             return (
               <path
                 key={`${edge.from}-${edge.to}`}
-                className={['gatter-edge', traced && 'gatter-edge--trace', !edgeShown(edge.from) && 'gatter-hidden'].filter(Boolean).join(' ')}
+                className={['gatter-edge', traced && 'gatter-edge--trace', !edgeShown(edge.from, edge.to) && 'gatter-hidden'].filter(Boolean).join(' ')}
                 d={edgePath(edge.from, edge.to)}
                 markerEnd={`url(#gatter-arrow${traced ? '-trace' : ''}-${data.composite})`}>
                 <title>{`${edge.inputs.length} of ${data.combinations} input combinations, for example ${spell(data.inputs, edge.inputs[0])}`}</title>

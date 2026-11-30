@@ -4,7 +4,8 @@
 //! An animation renders as an element with `data-gatter-animation="<name>"` and
 //! `data-src="<path>"`, the path of its data file below the site root (`data/examples/…`).
 //! The page of the showcase example must mount `circuit`, `explore` and `search`, and every
-//! mount on every page must name a file the build holds byte for byte as `website/<path>`.
+//! mount on every page must name a file the build holds byte for byte as `website/<path>`. The
+//! drawing of every `circuit` and `explore` mount stays inside its view box ([`crate::drawing`]).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -43,6 +44,7 @@ pub fn verify_build(root: &Path, build: &Path) -> Result<Vec<Mount>, Vec<String>
             }
         };
         mounts.extend(mounts_in(page, &text));
+        problems.extend(crate::drawing::page_problems(page, &text));
     }
     let showcase = [
         format!("docs/examples/{SHOWCASE}.html"),
@@ -132,7 +134,7 @@ pub fn mounts_in(page: &str, text: &str) -> Vec<Mount> {
 
 /// The value of the attribute `name` in the start tag `tag`: `name="value"`, `name='value'` or
 /// `name=value`, a bare value ending at white space or the end of the tag.
-fn attribute(tag: &str, name: &str) -> Option<String> {
+pub(crate) fn attribute(tag: &str, name: &str) -> Option<String> {
     let key = format!(" {name}=");
     let start = tag.find(&key)? + key.len();
     let value = &tag[start..];
@@ -151,7 +153,7 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
     Some(unescape(raw))
 }
 
-fn unescape(value: &str) -> String {
+pub(crate) fn unescape(value: &str) -> String {
     value
         .replace("&quot;", "\"")
         .replace("&#x27;", "'")

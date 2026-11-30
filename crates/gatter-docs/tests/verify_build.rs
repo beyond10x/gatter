@@ -12,9 +12,14 @@ const ANIMATIONS: [&str; 3] = ["circuit", "explore", "search"];
 const PAGE: &str = "docs/examples/confirm.html";
 
 fn mount(animation: &str) -> String {
+    mount_drawing(animation, "<rect x=10 y=10 width=100 height=40 />")
+}
+
+fn mount_drawing(animation: &str, drawing: &str) -> String {
     format!(
         "<figure class=\"gatter-animation\" data-gatter-animation=\"{animation}\" \
-         data-src=\"data/examples/confirm/{animation}.json\"><svg></svg></figure>"
+         data-src=\"data/examples/confirm/{animation}.json\"><svg width=200 height=100 \
+         viewBox=\"0 0 200 100\">{drawing}</svg></figure>"
     )
 }
 
@@ -134,6 +139,84 @@ fn the_binary_exits_1_naming_the_problem() {
     let output = gatter_docs(&["verify-build", &build, "--root", &root]);
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("explore.json, which the build does not hold"));
+}
+
+/// The problems `verify_build` finds when the circuit of the fixture draws `drawing`.
+fn circuit_drawing(name: &str, drawing: &str) -> Vec<String> {
+    let (root, build) = fixture(name);
+    let body = format!(
+        "{}{}{}",
+        mount_drawing("circuit", drawing),
+        mount("explore"),
+        mount("search")
+    );
+    write(&build, PAGE, &format!("<html><body>{body}</body></html>"));
+    problems(&root, &build)
+}
+
+#[test]
+fn a_drawing_inside_its_view_box_passes() {
+    let drawing = "<defs><marker viewBox=\"0 0 10 10\"><rect x=900 y=0 width=1 height=1 />\
+                   </marker></defs><rect x=0 y=0 width=200 height=100 /><circle cx=196 cy=50 r=4 />\
+                   <text x=10 y=20>req<!-- --> = <tspan>false</tspan></text>\
+                   <text x=190 y=90 text-anchor=end>a &amp; b</text>";
+    assert_eq!(
+        circuit_drawing("verify-drawing-inside", drawing),
+        [] as [String; 0]
+    );
+}
+
+#[test]
+fn a_box_past_the_view_box_fails() {
+    let found = circuit_drawing(
+        "verify-drawing-box",
+        "<rect x=150 y=10 width=60 height=20 />",
+    );
+    assert_eq!(
+        found,
+        [format!(
+            "{PAGE}: the `circuit` animation draws a rect at x 150 to 210, y 10 to 30, \
+             outside its view box x 0 to 200, y 0 to 100"
+        )]
+    );
+}
+
+#[test]
+fn a_label_past_the_view_box_fails() {
+    // 12 characters at 6.6 px from x 130 reach x 209.2.
+    let found = circuit_drawing(
+        "verify-drawing-label",
+        "<text x=130 y=50>fire = <tspan>false</tspan></text><circle cx=5 cy=50 r=6 />",
+    );
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found[0].contains("draws a text `fire = false` at x 130 to 209.2"),
+        "{found:?}"
+    );
+    assert!(
+        found[1].contains("draws a circle at x -1 to 11"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_circuit_without_a_view_box_fails() {
+    let found = circuit_drawing("verify-drawing-none", "");
+    assert!(found.is_empty(), "{found:?}");
+    let (root, build) = fixture("verify-drawing-no-svg");
+    let body = format!(
+        "<figure data-gatter-animation=circuit data-src=data/examples/confirm/circuit.json>\
+         </figure>{}{}",
+        mount("explore"),
+        mount("search")
+    );
+    write(&build, PAGE, &format!("<html><body>{body}</body></html>"));
+    assert_eq!(
+        problems(&root, &build),
+        [format!(
+            "{PAGE}: the `circuit` animation has no svg with a view box"
+        )]
+    );
 }
 
 #[test]

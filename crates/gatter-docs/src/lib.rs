@@ -13,6 +13,7 @@
 //! animations over the same files.
 
 pub mod circuit;
+pub mod drawing;
 pub mod examples;
 pub mod explore;
 pub mod json;
