@@ -461,9 +461,13 @@ meta:
         compatible contract; an unknown kind included; an entry of `composites` is a kind, and
         a value that names one reaches it, rule `entries`), or that does not take the same
         parameters, is `MalformedDocument` at `search.points[i].values[j]`. A value takes the
-        same parameters when its parameters have the names and sorts of the base kind's, so that
-        the base instance's `params` are valid for it (decided here: a kind point keeps the
-        instance's parameters). So a base instance that carries parameters is refused with a
+        same parameters when its parameter declarations are identical to the base kind's: the
+        same parameters by name, in any order, each with the same `sort`, `one_of`, `of`,
+        `words`, `min`, `max` and `only_for` (a key absent on one side is absent on the other),
+        so that the base instance's `params` are valid for it and are held to the same ranges
+        (decided here: a kind point keeps the instance's parameters; names and sorts alone are
+        not enough, since a value with another `max` or `only_for` would admit or refuse the
+        same `params` differently). So a base instance that carries parameters is refused with a
         value that takes none or other ones (an atom with `t` and an entry of `composites`, which
         takes none), and a base instance without parameters with a value that takes some. A point
         names an instance or an instance input of the top composite, never one inside a nested
