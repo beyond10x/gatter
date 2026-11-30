@@ -63,8 +63,13 @@ meta:
       rule: "design § 7.1"
       at: "The first port of a type that is not finite, in the order of rule `explore`."
       summary: Exhaustive exploration needs every port and state of a finite type.
+    - word: ExplorationTooLarge
+      commands: [explore, search]
+      rule: "design § 7.1"
+      at: "`<composite>`"
+      summary: "One tick has more input combinations than `explore_input_limit`, or the exploration reaches more states than `explore_state_limit`; the detail names which limit, the exposed input at which the running product of input value counts passed it, or the level at which the state count passed it."
     - word: SearchTooLarge
       commands: [search]
       rule: "design § 7.3"
       at: "`<composite>`"
-      summary: "The product of the points' value counts is over `search_limit`."
+      summary: "The product of the points' value counts is over `search_limit`. The kernel multiplies in point order and stops once the running product passes the limit, so the detail states \"more than 4,096\" and the point at which it passed, not the exact product."

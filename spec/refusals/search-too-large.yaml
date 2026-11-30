@@ -1,6 +1,8 @@
 # A chain of 13 `and` gates with a kind point on each: 2^13 = 8192 variants, over the kernel
 # constant search_limit = 4096 (spec/meta/constants.yaml). The circuit itself is admitted by
-# `check`; the search is refused before any variant is evaluated.
+# `check`; the search is refused before any variant is evaluated. Multiplied in point order, the
+# running product is 4096 after k11 and passes the limit at k12: the detail says "more than
+# 4,096" and names k12.
 format: gatter/1
 composite:
   name: wide

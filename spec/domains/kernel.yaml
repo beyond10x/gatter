@@ -135,6 +135,7 @@ types:
       - TypeMismatch
       - CombinationalLoop
       - NonFiniteType
+      - ExplorationTooLarge
       - SearchTooLarge
 
   - name: gatter.kernel.ScenarioFailure
@@ -593,7 +594,7 @@ entities:
 
   - name: gatter.kernel.Search
     naming:
-      summary: "A search over the variants of one composite (design § 7.3); the `search` key of a composite document. The slice has the mode `exhaustive`: every combination of point values, its count (`product`) stated first and refused over the kernel constant `search_limit` (`spec/meta/constants.yaml`)."
+      summary: "A search over the variants of one composite (design § 7.3); the `search` key of a composite document. The slice has the mode `exhaustive`: every combination of point values, its count (`product`) stated first; a search whose running product passes the kernel constant `search_limit` (`spec/meta/constants.yaml`) is refused before any variant is evaluated."
     identity:
       name: search_id
       type: gatter.kernel.SearchId
