@@ -307,10 +307,16 @@ meta:
         earlier one (two `kind` points at one instance, or two `source` points at one input) is
         `MalformedDocument` at `search.points[j]`, j the later point; a value of a `kind` point
         that is not a kind with the same ports as the base instance's kind (design § 7.2, a
-        compatible contract; an unknown kind included; an entry of `composites` is a kind, and a value that names one reaches it, rule
-        `entries`) is `MalformedDocument` at `search.points[i].values[j]`. A point names an instance or an
-        instance input of the top composite, never one inside a nested composite. A kind point
-        therefore never makes a row stillborn. It then
+        compatible contract; an unknown kind included; an entry of `composites` is a kind, and
+        a value that names one reaches it, rule `entries`), or that does not take the same
+        parameters, is `MalformedDocument` at `search.points[i].values[j]`. A value takes the
+        same parameters when its parameters have the names and sorts of the base kind's, so that
+        the base instance's `params` are valid for it (decided here: a kind point keeps the
+        instance's parameters). So a base instance that carries parameters is refused with a
+        value that takes none or other ones (an atom with `t` and an entry of `composites`, which
+        takes none), and a base instance without parameters with a value that takes some. A point
+        names an instance or an instance input of the top composite, never one inside a nested
+        composite. A kind point therefore never makes a row stillborn. It then
         multiplies the points' value counts in point order and refuses as `SearchTooLarge` once
         the running product passes `search_limit`, naming in the detail "more than 4,096" and
         the point at which it passed, before any variant is evaluated; within the limit the
