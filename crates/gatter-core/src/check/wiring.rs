@@ -1,6 +1,8 @@
 //! Connections: endpoints (`UnknownInstance`, `UnknownPort`), rule 3 (`UnmergedFanIn`,
 //! `UndrivenInput`) and rule 1 (`TypeMismatch`).
 
+use std::collections::BTreeMap;
+
 use crate::document::{Composite, Connection, Port};
 use crate::instance::Unit;
 use crate::refusal::{Refusal, RefusalWord};
@@ -31,13 +33,21 @@ pub(crate) struct Wire {
     pub(crate) to: Sink,
 }
 
+/// The instances by name.
+type Index<'a> = BTreeMap<&'a str, usize>;
+
 /// Resolves every connection: first every instance an endpoint names, then every port.
 pub(crate) fn resolve(composite: &Composite, units: &[Unit]) -> Result<Vec<Wire>, Refusal> {
     let name = composite.name.as_str();
+    let index: Index<'_> = units
+        .iter()
+        .enumerate()
+        .map(|(position, unit)| (unit.name.as_str(), position))
+        .collect();
     for connection in &composite.connections {
         for endpoint in [&connection.from, &connection.to] {
             if let Some((instance, _)) = endpoint.split_once('.')
-                && !units.iter().any(|unit| unit.name == instance)
+                && !index.contains_key(instance)
             {
                 return Err(Refusal::new(
                     RefusalWord::UnknownInstance,
@@ -50,13 +60,23 @@ pub(crate) fn resolve(composite: &Composite, units: &[Unit]) -> Result<Vec<Wire>
     composite
         .connections
         .iter()
-        .map(|connection| wire(composite, units, connection))
+        .map(|connection| wire(composite, units, &index, connection))
         .collect()
 }
 
-fn wire(composite: &Composite, units: &[Unit], connection: &Connection) -> Result<Wire, Refusal> {
+fn wire(
+    composite: &Composite,
+    units: &[Unit],
+    index: &Index<'_>,
+    connection: &Connection,
+) -> Result<Wire, Refusal> {
+    let port_of = |instance: &str, port: &str, side: fn(&Unit) -> &Vec<Port>| {
+        let unit = *index.get(instance)?;
+        let port = position(side(units.get(unit)?), port)?;
+        Some((unit, port))
+    };
     let from = match connection.from.split_once('.') {
-        Some((instance, port)) => instance_port(units, instance, port, |unit| &unit.outputs)
+        Some((instance, port)) => port_of(instance, port, |unit| &unit.outputs)
             .map(|(unit, port)| Source::Output { unit, port }),
         None => position(&composite.inputs, &connection.from).map(Source::Input),
     }
@@ -68,7 +88,7 @@ fn wire(composite: &Composite, units: &[Unit], connection: &Connection) -> Resul
         )
     })?;
     let to = match connection.to.split_once('.') {
-        Some((instance, port)) => instance_port(units, instance, port, |unit| &unit.inputs)
+        Some((instance, port)) => port_of(instance, port, |unit| &unit.inputs)
             .map(|(unit, port)| Sink::Input { unit, port }),
         None => position(&composite.outputs, &connection.to).map(Sink::Output),
     }
@@ -80,19 +100,6 @@ fn wire(composite: &Composite, units: &[Unit], connection: &Connection) -> Resul
         )
     })?;
     Ok(Wire { from, to })
-}
-
-fn instance_port(
-    units: &[Unit],
-    instance: &str,
-    port: &str,
-    side: impl Fn(&Unit) -> &Vec<Port>,
-) -> Option<(usize, usize)> {
-    let unit = units.iter().position(|unit| unit.name == instance)?;
-    let index = units
-        .get(unit)
-        .and_then(|unit| position(side(unit), port))?;
-    Some((unit, index))
 }
 
 fn position(ports: &[Port], name: &str) -> Option<usize> {
@@ -155,26 +162,48 @@ pub(crate) fn drivers(
     wires: &[Wire],
 ) -> Result<Vec<Source>, Refusal> {
     let sinks = sinks(composite, units);
-    let driving = |sink: Sink| wires.iter().filter(move |wire| wire.to == sink);
-    if let Some(sink) = sinks.iter().find(|sink| driving(**sink).count() > 1) {
+    let mut input_base = Vec::with_capacity(units.len());
+    let mut next = 0;
+    for unit in units {
+        input_base.push(next);
+        next += unit.inputs.len();
+    }
+    let slot = |sink: Sink| match sink {
+        Sink::Input { unit, port } => input_base.get(unit).map(|base| base + port),
+        Sink::Output(index) => Some(next + index),
+    };
+    let mut driving: Vec<(usize, Option<Source>)> = vec![(0, None); sinks.len()];
+    for wire in wires {
+        if let Some(entry) = slot(wire.to).and_then(|slot| driving.get_mut(slot)) {
+            entry.0 += 1;
+            entry.1.get_or_insert(wire.from);
+        }
+    }
+    let first = |count: fn(usize) -> bool| {
+        sinks
+            .iter()
+            .zip(&driving)
+            .find(|(_, (drivers, _))| count(*drivers))
+            .map(|(sink, _)| sink_path(composite, units, *sink))
+    };
+    if let Some(at) = first(|drivers| drivers > 1) {
         return Err(Refusal::new(
             RefusalWord::UnmergedFanIn,
-            sink_path(composite, units, *sink),
+            at,
             "two or more connections drive this input; fan-in needs a merge atom",
         ));
     }
-    sinks
-        .iter()
-        .map(|sink| {
-            driving(*sink).next().map(|wire| wire.from).ok_or_else(|| {
-                Refusal::new(
-                    RefusalWord::UndrivenInput,
-                    sink_path(composite, units, *sink),
-                    "no connection drives this input",
-                )
-            })
-        })
-        .collect()
+    if let Some(at) = first(|drivers| drivers == 0) {
+        return Err(Refusal::new(
+            RefusalWord::UndrivenInput,
+            at,
+            "no connection drives this input",
+        ));
+    }
+    Ok(driving
+        .into_iter()
+        .filter_map(|(_, source)| source)
+        .collect())
 }
 
 /// Rule 1 over every connection in declaration order.

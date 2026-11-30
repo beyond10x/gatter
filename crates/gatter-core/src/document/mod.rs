@@ -7,7 +7,7 @@ mod sections;
 mod validate;
 
 use serde::Deserialize;
-use serde_saphyr::Options;
+use serde_saphyr::{MergeKeyPolicy, Options};
 
 pub use composite::{Composite, CompositeScenario, CompositeTick, Connection, Instance, Property};
 pub use kind::{
@@ -88,9 +88,12 @@ pub fn read(text: &str) -> Result<Document, Refusal> {
     Ok(document)
 }
 
+/// YAML 1.2 as the documents use it: only `true` and `false` are booleans, and a merge key `<<`
+/// is refused, since no shape lists it.
 fn options() -> Options {
     let mut options = Options::default();
     options.strict_booleans = true;
+    options.merge_keys = MergeKeyPolicy::Error;
     options.with_snippet = false;
     options
 }

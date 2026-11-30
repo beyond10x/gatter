@@ -5,6 +5,7 @@ mod boundary;
 mod check_rules;
 mod reader;
 mod runner;
+mod size;
 mod spec_atoms;
 mod spec_coverage;
 mod spec_example;

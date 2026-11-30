@@ -1,7 +1,8 @@
 //! The IO-free boundary (design § 2 G1, § 8): no kernel crate depends, directly or through
 //! another crate, on a crate that does IO, reads a clock or a randomness source, or starts
-//! threads; and no kernel source names `std::fs`, `std::net`, `std::time`, `std::env`,
-//! `std::process` or `std::thread`.
+//! threads, and no IO feature of a crate it links is on; and no kernel source names a `std`
+//! module outside an allow-list of pure modules, renames `std`, or spells a standard-stream
+//! macro or a hashed collection seeded from the operating system.
 //!
 //! Each half has a positive control: the same function run on input that must fail it does.
 //! The dependency halves read `cargo metadata`, which cargo computes, not this file.
@@ -61,9 +62,69 @@ const FORBIDDEN: &[&str] = &[
     "windows-sys",
 ];
 
-/// The `std` modules that can do IO, read the clock or the environment, or start processes and
-/// threads.
-const FORBIDDEN_MODULES: &[&str] = &["fs", "net", "time", "env", "process", "thread"];
+/// Features that make a linked crate do IO, as (crate, feature); `*` stands for any crate.
+const FORBIDDEN_FEATURES: &[(&str, &str)] = &[
+    ("serde-saphyr", "include_fs"),
+    ("serde-saphyr", "figment"),
+    ("serde-saphyr", "figment2"),
+    ("serde-saphyr", "miette"),
+    ("granit-parser", "debug_prints"),
+    ("*", "fs"),
+    ("*", "net"),
+    ("*", "process"),
+    ("*", "io-std"),
+    ("*", "rt"),
+    ("*", "clock"),
+    ("*", "getrandom"),
+    ("*", "os_rng"),
+];
+
+/// The only `std` modules a kernel source may name. None of them reaches a file, socket,
+/// standard stream, clock, environment, process, thread or randomness source. Every other use
+/// of `std` is refused: another module (`std::io`, `std::os`, `std::fs`, ...), a glob
+/// (`std::*`), a rename (`use std as s`, `extern crate std as s`) or `std` alone, so a rename
+/// cannot hide a path behind another name.
+const PURE_STD: &[&str] = &[
+    "any",
+    "array",
+    "borrow",
+    "boxed",
+    "char",
+    "clone",
+    "cmp",
+    "collections",
+    "convert",
+    "default",
+    "error",
+    "fmt",
+    "hash",
+    "iter",
+    "marker",
+    "mem",
+    "num",
+    "ops",
+    "option",
+    "rc",
+    "result",
+    "slice",
+    "str",
+    "string",
+    "vec",
+];
+
+/// Names a kernel source may not spell even inside an allowed module: the standard-stream
+/// macros, and the hashed collections, which seed themselves from the operating system's
+/// randomness.
+const FORBIDDEN_NAMES: &[&str] = &[
+    "print!",
+    "println!",
+    "eprint!",
+    "eprintln!",
+    "dbg!",
+    "HashMap",
+    "HashSet",
+    "RandomState",
+];
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -113,27 +174,73 @@ fn declared(metadata: &Json, name: &str) -> Vec<String> {
         .collect()
 }
 
+fn resolved<'a>(metadata: &'a Json, id: &str) -> &'a Json {
+    metadata
+        .get("resolve")
+        .map_or(&[][..], |resolve| array(resolve, "nodes"))
+        .iter()
+        .find(|node| text(node, "id") == id)
+        .unwrap_or_else(|| panic!("{id} is not resolved"))
+}
+
+fn package_name(metadata: &Json, id: &str) -> String {
+    array(metadata, "packages")
+        .iter()
+        .find(|package| text(package, "id") == id)
+        .map(|package| text(package, "name").to_owned())
+        .unwrap_or_else(|| panic!("{id} is no package"))
+}
+
 /// Every crate cargo resolves into `name`'s build through normal and build edges, without
 /// `name` itself.
 fn closure(metadata: &Json, name: &str) -> Vec<String> {
+    let mut names: Vec<String> = closure_ids(metadata, name)
+        .iter()
+        .map(|id| package_name(metadata, id))
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// Every feature cargo turns on in a crate of `name`'s closure, as (crate, feature).
+fn closure_features(metadata: &Json, name: &str) -> Vec<(String, String)> {
+    closure_ids(metadata, name)
+        .iter()
+        .flat_map(|id| {
+            let crate_name = package_name(metadata, id);
+            array(resolved(metadata, id), "features")
+                .iter()
+                .filter_map(Json::as_str)
+                .map(move |feature| (crate_name.clone(), feature.to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The features of `features` that `forbidden` names; `*` in `forbidden` stands for any crate.
+fn feature_offenders(
+    features: &[(String, String)],
+    forbidden: &[(&str, &str)],
+) -> Vec<(String, String)> {
+    features
+        .iter()
+        .filter(|(crate_name, feature)| {
+            forbidden
+                .iter()
+                .any(|(owner, banned)| (*owner == "*" || owner == crate_name) && banned == feature)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The package ids of `name`'s closure through normal and build edges, without `name`.
+fn closure_ids(metadata: &Json, name: &str) -> Vec<String> {
     let root = text(package(metadata, name), "id").to_owned();
-    let nodes = metadata
-        .get("resolve")
-        .map_or(&[][..], |resolve| array(resolve, "nodes"));
-    let package_name = |id: &str| {
-        array(metadata, "packages")
-            .iter()
-            .find(|package| text(package, "id") == id)
-            .map(|package| text(package, "name").to_owned())
-            .unwrap_or_else(|| panic!("{id} is no package"))
-    };
     let mut seen = vec![root.clone()];
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
-        let node = nodes
-            .iter()
-            .find(|node| text(node, "id") == id)
-            .unwrap_or_else(|| panic!("{id} is not resolved"));
+        let node = resolved(metadata, &id);
         for dependency in array(node, "deps") {
             let linked = array(dependency, "dep_kinds")
                 .iter()
@@ -145,10 +252,7 @@ fn closure(metadata: &Json, name: &str) -> Vec<String> {
             }
         }
     }
-    let mut names: Vec<String> = seen.iter().skip(1).map(|id| package_name(id)).collect();
-    names.sort();
-    names.dedup();
-    names
+    seen.split_off(1)
 }
 
 fn offenders(names: &[String], forbidden: &[&str]) -> Vec<String> {
@@ -159,32 +263,48 @@ fn offenders(names: &[String], forbidden: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// Every use of a forbidden `std` module in `source`: `std::fs`, `::std::net::...`, and
-/// `std::{.., thread, ..}`.
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Every place in `text` where `word` stands as a whole word, with the text after it.
+fn whole_words<'a>(text: &'a str, word: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+    text.match_indices(word).filter_map(move |(index, _)| {
+        let before = text[..index].chars().next_back();
+        let after = &text[index + word.len()..];
+        let word_ends = word.ends_with('!') || !after.chars().next().is_some_and(is_word);
+        (!before.is_some_and(is_word) && word_ends).then_some(after)
+    })
+}
+
+/// Every use of `std` outside `PURE_STD` and every name of `FORBIDDEN_NAMES` in `source`.
 pub(crate) fn io_uses(source: &str) -> Vec<String> {
     let mut found = Vec::new();
-    let mut rest = source;
-    while let Some(index) = rest.find("std::") {
-        let before = rest[..index].chars().next_back();
-        let after = &rest[index + "std::".len()..];
-        rest = after;
-        if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+    for after in whole_words(source, "std") {
+        let Some(path) = after.trim_start().strip_prefix("::") else {
+            found.push("std".to_owned());
             continue;
-        }
-        let paths: Vec<&str> = match after.strip_prefix('{') {
-            Some(group) => top_level_items(group),
-            None => vec![after],
         };
-        for path in paths {
-            let head: String = path
-                .trim_start()
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            if FORBIDDEN_MODULES.contains(&head.as_str()) {
+        let path = path.trim_start();
+        let items = match path.strip_prefix('{') {
+            Some(group) => top_level_items(group),
+            None => vec![path],
+        };
+        for item in items {
+            let item = item.trim_start();
+            if item.is_empty() {
+                continue;
+            }
+            let head: String = item.chars().take_while(|c| is_word(*c)).collect();
+            if head.is_empty() {
+                found.push(format!("std::{}", item.chars().next().unwrap_or(' ')));
+            } else if !PURE_STD.contains(&head.as_str()) {
                 found.push(format!("std::{head}"));
             }
         }
+    }
+    for name in FORBIDDEN_NAMES {
+        found.extend(whole_words(source, name).map(|_| (*name).to_owned()));
     }
     found
 }
@@ -243,7 +363,7 @@ fn scan(dir: &Path) -> Vec<String> {
 }
 
 /// A metadata document in cargo's shape: `kernel` declares `helper` and, for its tests,
-/// `tester`; `helper` links `tokio`.
+/// `tester`; `helper` links `tokio` and has its feature `fs` on.
 const FIXTURE: &str = r#"{
   "packages": [
     {"id": "k", "name": "kernel", "source": null,
@@ -256,7 +376,7 @@ const FIXTURE: &str = r#"{
     {"id": "k", "deps": [
       {"name": "helper", "pkg": "h", "dep_kinds": [{"kind": null, "target": null}]},
       {"name": "tester", "pkg": "d", "dep_kinds": [{"kind": "dev", "target": null}]}]},
-    {"id": "h", "deps": [{"name": "tokio", "pkg": "t", "dep_kinds": [{"kind": null, "target": null}]}]},
+    {"id": "h", "features": ["default", "fs"], "deps": [{"name": "tokio", "pkg": "t", "dep_kinds": [{"kind": null, "target": null}]}]},
     {"id": "t", "deps": []},
     {"id": "d", "deps": []}
   ]}
@@ -341,6 +461,47 @@ fn the_closure_walk_fails_on_a_transitive_crate() {
 }
 
 #[test]
+fn kernel_closures_turn_on_no_io_feature() {
+    let metadata = metadata();
+    for name in KERNEL_CRATES {
+        let features = closure_features(&metadata, name);
+        assert!(
+            !features.is_empty(),
+            "{name}'s closure has no feature on, so this case proves nothing"
+        );
+        assert_eq!(
+            feature_offenders(&features, FORBIDDEN_FEATURES),
+            Vec::<(String, String)>::new(),
+            "{name} links a crate with an IO feature on"
+        );
+    }
+}
+
+#[test]
+fn the_feature_check_fails_on_an_io_feature() {
+    let pair = |owner: &str, feature: &str| (owner.to_owned(), feature.to_owned());
+    let fixture: Json = serde_json::from_str(FIXTURE).expect("the fixture is JSON");
+    assert_eq!(
+        feature_offenders(&closure_features(&fixture, "kernel"), FORBIDDEN_FEATURES),
+        [pair("helper", "fs")]
+    );
+    let saphyr = FIXTURE
+        .replace("\"helper\"", "\"serde-saphyr\"")
+        .replace("\"fs\"]", "\"include_fs\"]");
+    let saphyr: Json = serde_json::from_str(&saphyr).expect("the fixture is JSON");
+    assert_eq!(
+        feature_offenders(&closure_features(&saphyr, "kernel"), FORBIDDEN_FEATURES),
+        [pair("serde-saphyr", "include_fs")]
+    );
+    let real = closure_features(&metadata(), "gatter-core");
+    assert_eq!(
+        feature_offenders(&real, &[("serde-saphyr", "deserialize")]),
+        [pair("serde-saphyr", "deserialize")],
+        "the check reads the features cargo resolved for gatter-core's closure"
+    );
+}
+
+#[test]
 fn kernel_sources_name_no_io_module() {
     for name in KERNEL_CRATES {
         let dir = workspace_root().join("crates").join(name).join("src");
@@ -363,13 +524,34 @@ fn the_source_scan_fails_on_each_io_module() {
             "use std::{collections::BTreeMap, process::Command};",
             "std::process",
         ),
-        ("use std::{io::{self, Read}, thread};", "std::thread"),
+        ("use std::*;", "std::*"),
+        ("use std as s;", "std"),
+        ("extern crate std as s;", "std"),
+        ("use std::os::unix::net::UnixStream;", "std::os"),
+        (
+            "let mut s = String::new(); std::io::stdin().read_line(&mut s);",
+            "std::io",
+        ),
+        ("use std::sync::Arc;", "std::sync"),
+        ("println!(\"{x}\");", "println!"),
+        ("dbg!(x);", "dbg!"),
+        (
+            "let m: std::collections::HashMap<u8, u8> = Default::default();",
+            "HashMap",
+        ),
     ];
     for (source, module) in cases {
         assert_eq!(io_uses(source), [module], "{source}");
     }
     assert_eq!(
-        io_uses("use std::collections::BTreeMap; use core::time::Duration; mystd::fs"),
+        io_uses("use std::{io::{self, Read}, thread};"),
+        ["std::io", "std::thread"]
+    );
+    assert_eq!(
+        io_uses(
+            "use std::collections::BTreeMap; use std::{fmt, cmp::Ordering,}; \
+             use core::time::Duration; mystd::fs; stdin(); my_println!(x);"
+        ),
         Vec::<String>::new()
     );
     let own = scan(&workspace_root().join("crates/gatter-core/tests"));
