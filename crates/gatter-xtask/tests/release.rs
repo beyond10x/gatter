@@ -299,3 +299,19 @@ fn the_repository_has_the_section_of_its_version_and_may_be_dry_run() {
     assert!(stdout.lines().any(|l| l.starts_with("- ")), "{stdout}");
     assert!(Path::new(&root().join("README.md")).is_file());
 }
+
+/// An archive holds LICENSE and README.md of the repository, and the crates name the license.
+#[test]
+fn the_files_an_archive_holds_exist_and_the_crates_name_the_license() {
+    for file in ["LICENSE", "README.md"] {
+        let text = read(file);
+        assert!(!text.trim().is_empty(), "{file} is empty");
+    }
+    assert!(read("LICENSE").contains("Apache License"), "LICENSE");
+    assert!(
+        read("Cargo.toml")
+            .lines()
+            .any(|l| l == "license = \"Apache-2.0\""),
+        "Cargo.toml: [workspace.package] license"
+    );
+}
