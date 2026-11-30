@@ -18,7 +18,29 @@ build order is one vertical slice through every layer first, then each layer wid
 |---|---|
 | `docs/design/gatter-v0.1.md` | the design: model, oracles, learned nodes, consumers, search |
 | `.engineering/planning/` | the AEP planning store; change it only through `aep plan artifact` |
-| `Taskfile.yml` | `task check`: the gate |
+| `Taskfile.yml` | `task check`: the gate; `task budget-proof`, `task slow` |
+| `Cargo.toml`, `Cargo.lock` | the Cargo workspace: every crate under `crates/` |
+| `rust-toolchain.toml` | the one pinned rustc; the local gate and CI both read it |
+| `crates/gatter-xtask` | repository tasks, a tool crate that does IO (not a kernel crate): the test step, the CI path classifier, the budget proof |
+| `.config/nextest.toml` | nextest profiles `default` and `ci`: a test is killed at 60 s; JUnit report for the ten slowest tests |
+| `.github/workflows/check.yml` | CI job `check`: passes a planning-only change without build or test, else runs `task check` with `NEXTEST_PROFILE=ci` |
+| `.github/workflows/shared-gates.yml` | the organization's shared source gates |
+
+## Gate
+
+- `slot task check`: file and no-Python checks, `cargo fmt --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, then the test step.
+- The test step is `gatter-xtask test` (`task test`): it builds the test binaries
+  (`cargo nextest run --workspace --no-run`, bounded only by the build pool), then runs them with
+  `cargo nextest run --workspace` under a deadline of 120 s (`--deadline <secs>` lowers it, never
+  raises it), then prints the ten slowest tests from nextest's JUnit report. The profile is `NEXTEST_PROFILE`, else `default`; CI sets `ci`.
+  Run `NEXTEST_PROFILE=ci slot task check` to run what CI runs.
+- Every nextest profile kills a test at 60 s; a test in `gatter-xtask` fails when a profile of
+  `.config/nextest.toml` or the profile `check.yml` names does not.
+- `task budget-proof` (over 60 s, not in `check`) shows a test past 60 s killed and the step
+  failing on its deadline. `task slow` is the lane for full regenerations; it is empty.
+- CI's path list is `gatter-xtask classify-paths`: `.engineering/**` and `*.md` outside `crates/`
+  are planning or prose; any other path, or no path, runs the full gate.
 
 ## Planning
 
