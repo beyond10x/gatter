@@ -1,0 +1,21 @@
+# `check` admits this circuit (text into text); exhaustive exploration refuses it. The first
+# port of a non-finite type in the order of rule `explore` is the exposed input `note`.
+format: gatter/1
+composite:
+  name: notes
+  summary: A register over text, which has no finite set of values.
+  inputs:
+    - {name: note, type: text}
+  outputs:
+    - {name: last, type: text}
+  instances:
+    - {name: r, kind: register, params: {t: text, init: absent}}
+  connections:
+    - {from: note, to: r.d}
+    - {from: r.q, to: last}
+explore:
+  bound: 4
+refuse:
+  command: explore
+  word: NonFiniteType
+  at: notes.note

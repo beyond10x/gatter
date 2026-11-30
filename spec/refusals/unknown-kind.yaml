@@ -1,0 +1,20 @@
+# `nand` is no kind of the slice; the refusal names the instance.
+format: gatter/1
+composite:
+  name: ghost
+  summary: An instance of a kind nobody declared.
+  inputs:
+    - {name: left, type: bool}
+    - {name: right, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: g, kind: nand, params: {t: bool}}
+  connections:
+    - {from: left, to: g.a}
+    - {from: right, to: g.b}
+    - {from: g.z, to: y}
+refuse:
+  command: check
+  word: UnknownKind
+  at: ghost/g

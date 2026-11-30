@@ -1,0 +1,70 @@
+format: gatter/1
+meta:
+  name: refusals
+  summary: >-
+    The refusal words of the slice (design § 3.4: words in the form of the declared refusal
+    vocabulary the design cites, `SchemaMismatch`). `SchemaMismatch` itself is kept for
+    `schema<id>` ports when they come; a mismatch of the slice's types is `TypeMismatch`. A
+    command gives one refusal: the first in the order of rule `check-order`
+    (`spec/meta/semantics.yaml`).
+  refusals:
+    - word: UnsupportedFormat
+      commands: [check, run, explore, search]
+      rule: "design § 9.1, Q1"
+      at: "`format`"
+      summary: The first key is not `format` or its value is not `gatter/1`.
+    - word: MalformedDocument
+      commands: [check, run, explore, search]
+      rule: "spec/meta/documents.yaml"
+      at: The document key at fault.
+      summary: "A key the shapes do not list, a missing required key, a value of the wrong shape, a name twice where it must be unique, a value a port's or state's type does not have, or a mutation point whose first value is not the base circuit's."
+    - word: UnknownKind
+      commands: [check, run, explore, search]
+      rule: "design § 3.5"
+      at: "`<composite>/<instance>`"
+      summary: An instance names a kind that is not declared.
+    - word: InvalidParameter
+      commands: [check, run, explore, search]
+      rule: "the kind's `parameters`"
+      at: "`<composite>/<instance>`"
+      summary: "A parameter is missing, unknown or not of its sort: a type its `one_of` does not admit, a value not of its type, an fsm state not in `states`, a transition whose `out` does not name every output."
+    - word: UnknownInstance
+      commands: [check, run, explore, search]
+      rule: "design § 3.6"
+      at: "`<composite>/<instance>`, the name as written"
+      summary: An endpoint or a mutation point names an instance the composite does not have.
+    - word: UnknownPort
+      commands: [check, run, explore, search]
+      rule: "design § 3.4"
+      at: "`<composite>/<instance>.<port>` or `<composite>.<port>`, as written"
+      summary: "An endpoint names a port that is not there: a `from` that is no exposed input and no instance output, a `to` that is no exposed output and no instance input."
+    - word: UnmergedFanIn
+      commands: [check, run, explore, search]
+      rule: "design § 3.4 rule 3"
+      at: The input.
+      summary: Two or more connections drive one instance input or one exposed output; fan-in needs a `merge` atom.
+    - word: UndrivenInput
+      commands: [check, run, explore, search]
+      rule: "design § 3.4, § 3.6"
+      at: The input.
+      summary: No connection drives an instance input or an exposed output.
+    - word: TypeMismatch
+      commands: [check, run, explore, search]
+      rule: "design § 3.4 rule 1"
+      at: "The connection's `to`."
+      summary: "The type of the connection's `from` is not a subtype of the type of its `to`."
+    - word: CombinationalLoop
+      commands: [check, run, explore, search]
+      rule: "design § 3.1 rule T1"
+      at: "The input of rule `loop` in `spec/meta/semantics.yaml`."
+      summary: A cycle of connections passes through no kind of latency 1 or more.
+    - word: NonFiniteType
+      commands: [explore, search]
+      rule: "design § 7.1"
+      at: "The first port of a type that is not finite, in the order of rule `explore`."
+      summary: Exhaustive exploration needs every port and state of a finite type.
+    - word: SearchTooLarge
+      commands: [search]
+      rule: "design § 7.3"
+      at: "`<composite>`"
+      summary: "The product of the points' value counts is over `search_limit`."

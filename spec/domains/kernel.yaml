@@ -1,0 +1,689 @@
+domain: gatter.kernel
+
+summary: >-
+  The nouns of the vertical slice of Gatter v0.1 (design § 3, § 7.1-7.3, § 10.1). A `gatter/1`
+  document nests what this domain relates: an `owns` relation is a list nested in the owner's
+  document, a `references` relation is a name the document spells. Field names here are the keys
+  of the `gatter/1` documents in `spec/meta/documents.yaml`.
+
+types:
+  - name: gatter.kernel.KindId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.PortId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.PortTypeId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.ContractId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.ScenarioId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.TickId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.ValueText
+    kind: newtype
+    of: String
+    naming:
+      summary: "A value as a `gatter/1` document writes it: `true` or `false` (bool and tri), `unknown` (tri), an enum variant's name, or `absent` (rule T2)."
+
+  - name: gatter.kernel.CompositeId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.InstanceId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.ConnectionId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.Endpoint
+    kind: newtype
+    of: String
+    naming:
+      summary: One end of a connection as a composite spells it, `<port>` for an exposed port of the composite or `<instance>.<port>` for an instance's port.
+
+  - name: gatter.kernel.InstancePath
+    kind: newtype
+    of: String
+    naming:
+      summary: "Where a refusal or a mutation point is, from the outermost composite: `<composite>`, `<composite>.<port>`, `<composite>/<instance>` or `<composite>/<instance>.<port>` (design § 3.6). A reader refusal names the document key at fault instead (`format`)."
+
+  - name: gatter.kernel.PropertyId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.PointId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.VariantId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.PointKind
+    kind: enum
+    naming:
+      summary: The mutation point forms of the slice.
+    variants: [kind, source]
+
+  - name: gatter.kernel.Edit
+    kind: struct
+    naming:
+      summary: One edit of a delta, `{point, value}`.
+    fields:
+      - name: point
+        type: gatter.kernel.Name
+      - name: value
+        type: String
+
+  - name: gatter.kernel.SearchId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.RowId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.RefusalId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.SearchMode
+    kind: enum
+    naming:
+      summary: The search modes of the slice; `fit` comes with the KPI story.
+    variants: [exhaustive]
+
+  - name: gatter.kernel.Verdict
+    kind: enum
+    naming:
+      summary: "A variant's verdict, decided in this order: `stillborn` (refused by `check`), `fails-scenarios` (a scenario of the base fails), `fails-property` (a required property fails in exploration), `passes`."
+    variants: [stillborn, fails-scenarios, fails-property, passes]
+
+  - name: gatter.kernel.Command
+    kind: enum
+    naming:
+      summary: The commands of the slice (design § 10.1).
+    variants: [check, run, explore, search]
+
+  - name: gatter.kernel.RefusalWord
+    kind: enum
+    naming:
+      summary: The refusal words of the slice (`spec/meta/refusals.yaml`).
+    variants:
+      - UnsupportedFormat
+      - MalformedDocument
+      - UnknownKind
+      - InvalidParameter
+      - UnknownInstance
+      - UnknownPort
+      - UnmergedFanIn
+      - UndrivenInput
+      - TypeMismatch
+      - CombinationalLoop
+      - NonFiniteType
+      - SearchTooLarge
+
+  - name: gatter.kernel.ScenarioFailure
+    kind: struct
+    naming:
+      summary: The first failing tick of a scenario run, as the runner reports it.
+    fields:
+      - name: name
+        type: gatter.kernel.Name
+        summary: The scenario.
+      - name: tick
+        type: Integer
+      - name: port
+        type: String
+        summary: The output port, or `<instance>.state` for a state.
+      - name: expected
+        type: gatter.kernel.ValueText
+      - name: actual
+        type: gatter.kernel.ValueText
+
+  - name: gatter.kernel.PropertyFailure
+    kind: struct
+    naming:
+      summary: A property that fails, with its shortest failing trace, the input values of each tick from the initial state; the property fails at the last tick.
+    fields:
+      - name: name
+        type: gatter.kernel.Name
+        summary: The property.
+      - name: trace
+        type: List<Map<gatter.kernel.Name, gatter.kernel.ValueText>>
+
+  - name: gatter.kernel.Name
+    kind: newtype
+    of: String
+    naming:
+      summary: A name of a kind, a port, an instance, a scenario, a property or a mutation point, as a `gatter/1` document spells it.
+
+  - name: gatter.kernel.Direction
+    kind: enum
+    naming:
+      summary: Which list of a kind declaration a port is in, `inputs` or `outputs`.
+    variants: [input, output]
+
+  - name: gatter.kernel.TypeForm
+    kind: enum
+    naming:
+      summary: The type constructors of the slice (`spec/meta/types.yaml`), and `param`, a type a kind's parameter names.
+    variants: [bool, tri, enum, text, param]
+
+  - name: gatter.kernel.AbsentPolicy
+    kind: enum
+    naming:
+      summary: What an atom does with `absent` (design § 3.1 rule T2); `strict` makes every output absent when an input is, `value` treats absent as one more value.
+    variants: [strict, value]
+
+  - name: gatter.kernel.ParameterSort
+    kind: enum
+    naming:
+      summary: What a kind's parameter holds (`spec/meta/documents.yaml`, set `sort`).
+    variants: [type, value, ports, states, state, transitions]
+
+  - name: gatter.kernel.Parameter
+    kind: struct
+    naming:
+      summary: One parameter of a kind declaration.
+    fields:
+      - name: name
+        type: gatter.kernel.Name
+      - name: sort
+        type: gatter.kernel.ParameterSort
+      - name: one_of
+        type: List<gatter.kernel.TypeForm>
+        summary: For sort `type`, the constructors the parameter admits; empty admits every type.
+      - name: of
+        type: Optional<gatter.kernel.Name>
+        summary: For sort `value`, the type parameter the value is of; for sort `state`, the states parameter.
+
+entities:
+  - name: gatter.kernel.ComponentKind
+    naming:
+      summary: A component kind (design § 3.5, § 3.7); `document.kind` of a `gatter/1` kind declaration. The five atoms of the slice are kinds.
+    identity:
+      name: kind_id
+      type: gatter.kernel.KindId
+    fields:
+      - name: name
+        type: gatter.kernel.Name
+      - name: summary
+        type: String
+      - name: parameters
+        type: List<gatter.kernel.Parameter>
+      - name: absent
+        type: gatter.kernel.AbsentPolicy
+    relations:
+      - name: ports
+        kind: owns
+        target: gatter.kernel.Port
+        cardinality: many
+        via: kind_id
+      - name: contract
+        kind: owns
+        target: gatter.kernel.Contract
+        cardinality: one
+        via: kind_id
+      - name: scenarios
+        kind: owns
+        target: gatter.kernel.Scenario
+        cardinality: many
+        via: kind_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Port
+    naming:
+      summary: A typed input or output of a kind (design § 3.4); an entry of `inputs` or `outputs` in a `gatter/1` document.
+    identity:
+      name: port_id
+      type: gatter.kernel.PortId
+    fields:
+      - name: kind_id
+        type: gatter.kernel.KindId
+      - name: name
+        type: gatter.kernel.Name
+      - name: direction
+        type: gatter.kernel.Direction
+      - name: type_id
+        type: gatter.kernel.PortTypeId
+    relations:
+      - name: type
+        kind: references
+        target: gatter.kernel.PortType
+        cardinality: one
+        via: type_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.PortType
+    naming:
+      summary: "The type of a port (design § 3.2); the `type` key of a port in a `gatter/1` document: `bool`, `tri`, `text`, `{enum: [...]}` or `{param: <name>}`."
+    identity:
+      name: type_id
+      type: gatter.kernel.PortTypeId
+    fields:
+      - name: form
+        type: gatter.kernel.TypeForm
+      - name: enum
+        type: List<gatter.kernel.Name>
+        summary: The variants of an `enum` type, in declared order; empty for every other form.
+      - name: param
+        type: Optional<gatter.kernel.Name>
+        summary: The kind parameter a `param` type names.
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Contract
+    naming:
+      summary: "Assume/guarantee over a kind's ports (design § 3.3); the `contract` key of a kind declaration. `latency` 0 makes every output depend on every input within one tick, which is what rule T1 reads."
+    identity:
+      name: contract_id
+      type: gatter.kernel.ContractId
+    fields:
+      - name: kind_id
+        type: gatter.kernel.KindId
+      - name: latency
+        type: Integer
+        summary: Ticks from an input to an output; 0 for a gate and an `fsm`, 1 for a `register`.
+      - name: state_type_id
+        type: Optional<gatter.kernel.PortTypeId>
+        summary: The type of the kind's state; absent for a combinational kind.
+      - name: assume
+        type: List<Json>
+        summary: Predicates over input values (`spec/meta/documents.yaml`, shape `predicate`).
+      - name: guarantee
+        type: List<Json>
+        summary: Predicates over output values given inputs and state.
+    invariants:
+      - latency >= 0
+    relations:
+      - name: state
+        kind: references
+        target: gatter.kernel.PortType
+        cardinality: one
+        via: state_type_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Scenario
+    naming:
+      summary: A tick trace a component is held to (design § 3.8); an entry of `scenarios` in a kind declaration or a composite. It starts from the initial state.
+    identity:
+      name: scenario_id
+      type: gatter.kernel.ScenarioId
+    fields:
+      - name: kind_id
+        type: gatter.kernel.KindId
+      - name: name
+        type: gatter.kernel.Name
+      - name: summary
+        type: Optional<String>
+      - name: params
+        type: Optional<Json>
+        summary: In a kind declaration, the parameter values the scenario instantiates the kind with; absent in a composite.
+    relations:
+      - name: ticks
+        kind: owns
+        target: gatter.kernel.Tick
+        cardinality: many
+        via: scenario_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Tick
+    naming:
+      summary: One tick of a scenario, numbered from 0 in list order; an entry of `ticks`.
+    identity:
+      name: tick_id
+      type: gatter.kernel.TickId
+    fields:
+      - name: scenario_id
+        type: gatter.kernel.ScenarioId
+      - name: index
+        type: Integer
+      - name: in
+        type: Map<gatter.kernel.Name, gatter.kernel.ValueText>
+        summary: The value of every input at this tick.
+      - name: out
+        type: Map<gatter.kernel.Name, gatter.kernel.ValueText>
+        summary: The expected value of every output at this tick.
+      - name: next
+        type: Optional<Json>
+        summary: The expected state after this tick (the next state); one value in a kind declaration, a map from each sequential instance to its value in a composite.
+    invariants:
+      - index >= 0
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Composite
+    naming:
+      summary: Instances, connections and exposed ports (design § 3.6); `document.composite` of a `gatter/1` composite. Its exposed ports are its `inputs` and `outputs`; its scenarios hold it like an atom's hold the atom.
+    identity:
+      name: composite_id
+      type: gatter.kernel.CompositeId
+    fields:
+      - name: name
+        type: gatter.kernel.Name
+      - name: summary
+        type: String
+    # UNMAPPED: a composite "is a component: it has ports and a contract" (design § 3.6) and a
+    # named composite is a component kind (§ 3.7), so a composite has exactly one kind, which owns
+    # its exposed ports, its contract and its scenarios here. Whether that kind is owned by the
+    # composite (removed with it) or stands alone and is referenced by it (`references`, one) is
+    # not settled: the atoms' kinds have no composite, and § 3.7 publishes a composite as a kind.
+    # No relation and no `kind_id` field is drafted until the owner decides. Open question.
+    relations:
+      - name: instances
+        kind: owns
+        target: gatter.kernel.Instance
+        cardinality: many
+        via: composite_id
+      - name: connections
+        kind: owns
+        target: gatter.kernel.Connection
+        cardinality: many
+        via: composite_id
+      - name: properties
+        kind: owns
+        target: gatter.kernel.Property
+        cardinality: many
+        via: composite_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Instance
+    naming:
+      summary: One use of a kind inside a composite, with its parameter values; an entry of `instances`. Named by its instance path, `<composite>/<instance>`.
+    identity:
+      name: instance_id
+      type: gatter.kernel.InstanceId
+    fields:
+      - name: composite_id
+        type: gatter.kernel.CompositeId
+      - name: name
+        type: gatter.kernel.Name
+      - name: kind_id
+        type: gatter.kernel.KindId
+      - name: params
+        type: Json
+        summary: The values of the kind's parameters, one per parameter the kind declares.
+    relations:
+      - name: kind
+        kind: references
+        target: gatter.kernel.ComponentKind
+        cardinality: one
+        via: kind_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Connection
+    naming:
+      summary: A wire from one output to one input (design § 3.4); an entry of `connections`, `{from, to}`, each end an exposed port of the composite (`req`) or an instance's port (`held.q`).
+    identity:
+      name: connection_id
+      type: gatter.kernel.ConnectionId
+    fields:
+      - name: composite_id
+        type: gatter.kernel.CompositeId
+      - name: from
+        type: gatter.kernel.Endpoint
+      - name: to
+        type: gatter.kernel.Endpoint
+      - name: from_port_id
+        type: gatter.kernel.PortId
+      - name: to_port_id
+        type: gatter.kernel.PortId
+      - name: from_instance_id
+        type: Optional<gatter.kernel.InstanceId>
+        summary: The instance whose output drives the wire; absent where `from` is an input of the composite.
+      - name: to_instance_id
+        type: Optional<gatter.kernel.InstanceId>
+        summary: The instance whose input the wire drives; absent where `to` is an output of the composite.
+    relations:
+      - name: from_port
+        kind: references
+        target: gatter.kernel.Port
+        cardinality: one
+        via: from_port_id
+      - name: to_port
+        kind: references
+        target: gatter.kernel.Port
+        cardinality: one
+        via: to_port_id
+      - name: from_instance
+        kind: references
+        target: gatter.kernel.Instance
+        cardinality: one
+        via: from_instance_id
+      - name: to_instance
+        kind: references
+        target: gatter.kernel.Instance
+        cardinality: one
+        via: to_instance_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Property
+    naming:
+      summary: An invariant over a composite's values, checked at every tick of an exploration (design § 7.1); an entry of `properties`.
+    identity:
+      name: property_id
+      type: gatter.kernel.PropertyId
+    fields:
+      - name: composite_id
+        type: gatter.kernel.CompositeId
+      - name: name
+        type: gatter.kernel.Name
+      - name: summary
+        type: String
+      - name: invariant
+        type: Json
+        summary: A predicate (`spec/meta/documents.yaml`, shape `predicate`) over the tick's port values and the states at the start of the tick.
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.MutationPoint
+    naming:
+      summary: "A named place that may vary (design § 7.2); an entry of `search.points`. The slice has two forms: `point: kind` varies an instance's kind among kinds with the same ports, `point: source` varies which output drives one instance input. The first of `values` is the base circuit's."
+    identity:
+      name: point_id
+      type: gatter.kernel.PointId
+    fields:
+      - name: name
+        type: gatter.kernel.Name
+      - name: point
+        type: gatter.kernel.PointKind
+      - name: at
+        type: gatter.kernel.Endpoint
+        summary: The instance (`both`) of a kind point, or the instance input (`both.a`) of a source point.
+      - name: values
+        type: List<String>
+        summary: Kind names for a kind point, endpoints for a source point; the base value first.
+      - name: instance_id
+        type: Optional<gatter.kernel.InstanceId>
+        summary: The instance a kind point varies.
+      - name: connection_id
+        type: Optional<gatter.kernel.ConnectionId>
+        summary: The connection whose source a source point varies.
+    # UNMAPPED: who owns a mutation point. Design § 7.2 calls it "a named place" of the circuit
+    # (owned by the composite, shared by every search over it); § 7.3 and the slice put the points
+    # a search ranges over with that search (`search.points` in `gatter/1`, owned by the search).
+    # Neither the owner nor `owns` against `references` is settled. Open question.
+    relations:
+      - name: instance
+        kind: references
+        target: gatter.kernel.Instance
+        cardinality: one
+        via: instance_id
+      - name: connection
+        kind: references
+        target: gatter.kernel.Connection
+        cardinality: one
+        via: connection_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Variant
+    naming:
+      summary: The base circuit plus a sparse delta (design § 7.2); the `delta` of a search result row. The delta lists, in point order, only the points whose value is not the base value; the base circuit is the variant with an empty delta.
+    identity:
+      name: variant_id
+      type: gatter.kernel.VariantId
+    fields:
+      - name: base_id
+        type: gatter.kernel.CompositeId
+      - name: delta
+        type: List<gatter.kernel.Edit>
+    # UNMAPPED: the edits of a delta name mutation points by name (`Edit.point`). Whether an edit
+    # is its own entity referencing a `MutationPoint` (cardinality many from a variant) or stays a
+    # value inside the variant is not settled by design § 7.2 or § 7.4. Open question.
+    # UNMAPPED: whether a variant is owned by the search that made it or stands alone and outlives
+    # it. Design § 7.4 carries a variant's delta across generations of a genetic search (stands
+    # alone); § 7.3 writes every visited variant into that search's table (owned). Open question.
+    relations:
+      - name: base
+        kind: references
+        target: gatter.kernel.Composite
+        cardinality: one
+        via: base_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Search
+    naming:
+      summary: "A search over the variants of one composite (design § 7.3); the `search` key of a composite document. The slice has the mode `exhaustive`: every combination of point values, its count (`product`) stated first and refused over the kernel constant `search_limit` (`spec/meta/constants.yaml`)."
+    identity:
+      name: search_id
+      type: gatter.kernel.SearchId
+    fields:
+      - name: base_id
+        type: gatter.kernel.CompositeId
+      - name: mode
+        type: gatter.kernel.SearchMode
+      - name: require
+        type: List<gatter.kernel.Name>
+        summary: The properties of the composite every variant must hold to pass.
+      - name: product
+        type: Integer
+        summary: The number of variants, the product of the points' value counts; the base circuit is one of them.
+    invariants:
+      - product >= 1
+    # UNMAPPED: `require` names properties of the base composite. Whether that is a relation from
+    # a search to `Property` (references, many) is not settled: the design has no "required
+    # property" and names gates as hard constraints only for KPIs (§ 7.3, § 7.4). Open question.
+    # UNMAPPED: the search's mutation points; see the owner question at `MutationPoint`.
+    relations:
+      - name: base
+        kind: references
+        target: gatter.kernel.Composite
+        cardinality: one
+        via: base_id
+      - name: rows
+        kind: owns
+        target: gatter.kernel.SearchResultRow
+        cardinality: many
+        via: search_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.SearchResultRow
+    naming:
+      summary: "One visited variant and its verdict (design § 7.3: a result is a table); an entry of `search.expect.rows`, in the order the search enumerates the variants."
+    identity:
+      name: row_id
+      type: gatter.kernel.RowId
+    fields:
+      - name: search_id
+        type: gatter.kernel.SearchId
+      - name: variant_id
+        type: gatter.kernel.VariantId
+      - name: verdict
+        type: gatter.kernel.Verdict
+      - name: refusal_id
+        type: Optional<gatter.kernel.RefusalId>
+        summary: The `check` refusal of a `stillborn` variant.
+      - name: scenario
+        type: Optional<gatter.kernel.ScenarioFailure>
+        summary: The first failing tick of a `fails-scenarios` variant.
+      - name: property
+        type: Optional<gatter.kernel.PropertyFailure>
+        summary: The first required property a `fails-property` variant fails, with its shortest failing trace.
+    relations:
+      - name: variant
+        kind: references
+        target: gatter.kernel.Variant
+        cardinality: one
+        via: variant_id
+      - name: refusal
+        kind: references
+        target: gatter.kernel.Refusal
+        cardinality: one
+        via: refusal_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Refusal
+    naming:
+      summary: "A command's refusal of a document (design § 3.4, § 3.6): the command, the refusal word and the instance path at fault; the `refuse` key of a refusal document and the `refusal` of a stillborn row. Words are listed in `spec/meta/refusals.yaml`."
+    identity:
+      name: refusal_id
+      type: gatter.kernel.RefusalId
+    fields:
+      - name: command
+        type: gatter.kernel.Command
+      - name: word
+        type: gatter.kernel.RefusalWord
+      - name: at
+        type: gatter.kernel.InstancePath
+    # UNMAPPED: what a refusal is about. A `check` refusal of a stillborn row is about a variant,
+    # one of a refusal document about its composite, and a reader refusal (`UnsupportedFormat`)
+    # about a document that has no composite yet. Whether a refusal references a `Composite`, a
+    # `Variant`, either, or neither is not settled by the design. Open question.
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]

@@ -1,0 +1,19 @@
+# An enum of three names into an enum of two: not a subset, so not a subtype (rule 1). The
+# reverse direction, r.q into `last`, is admitted.
+format: gatter/1
+composite:
+  name: narrow
+  summary: A wider enum wired into a register of a narrower one.
+  inputs:
+    - {name: mode, type: {enum: [idle, armed, fired]}}
+  outputs:
+    - {name: last, type: {enum: [idle, armed]}}
+  instances:
+    - {name: r, kind: register, params: {t: {enum: [idle, armed]}, init: idle}}
+  connections:
+    - {from: mode, to: r.d}
+    - {from: r.q, to: last}
+refuse:
+  command: check
+  word: TypeMismatch
+  at: narrow/r.d

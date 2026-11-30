@@ -1,0 +1,34 @@
+format: gatter/1
+meta:
+  name: types
+  summary: >-
+    The type constructors of the slice (design § 3.2) and compatibility rule 1 (§ 3.4) for each.
+    `bool`, `tri` and `enum` are the slice's types; `text` is here only so that a circuit can be
+    non-finite and exploration can refuse it (`spec/refusals/non-finite.yaml`). The other
+    constructors of § 3.2 come with their stories. Every type also carries `absent` (rule T2);
+    exploration does not enumerate it.
+  types:
+    - name: bool
+      summary: Two-valued logic.
+      form: "bool"
+      finite: true
+      values: "false, true"
+      subtype: "Only of bool. bool is not a subtype of tri: a conversion is an atom of a later story."
+    - name: tri
+      summary: "Kleene logic (design § 3.2): false, unknown, true."
+      form: "tri"
+      finite: true
+      values: "false, unknown, true"
+      subtype: Only of tri.
+    - name: enum
+      summary: "A finite set of names; `{enum: [idle, armed, fired]}`."
+      form: "{enum: [<name>, ...]}, at least one name, no name twice"
+      finite: true
+      values: The names in declared order.
+      subtype: "Of every enum that has each of its names; the order of the names does not count."
+    - name: text
+      summary: Unbounded text; a port of it makes a circuit non-finite.
+      form: "text"
+      finite: false
+      values: "Unbounded; a document can write only `absent` in the slice."
+      subtype: Only of text.

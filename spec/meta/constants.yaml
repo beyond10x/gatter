@@ -1,0 +1,13 @@
+format: gatter/1
+meta:
+  name: constants
+  summary: >-
+    Constants of the kernel. They are not options: two hosts decide the same documents the same
+    way (design § 9.1, Q4).
+  constants:
+    - name: search_limit
+      value: 4096
+      summary: "The most variants an `exhaustive` search evaluates; a larger product is refused as `SearchTooLarge` before any variant is evaluated (design § 7.3)."
+    - name: implication_limit
+      value: 65536
+      summary: "The most assignments over which rule 2 is decided by enumeration (design § 9.1, Q4); not used by the slice, which records every assumption as an obligation."
