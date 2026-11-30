@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:slice-variant
 kind: story
-status: proposed
+status: active
 title: Variants and exhaustive search over the slice
 summary: Mutation points, sparse deltas, exhaustive search, stillborn record, host executor trait.
 relations:
@@ -17,9 +17,10 @@ scope:
   path: crates/gatter-core/tests
 - confidence: inferred
   path: crates/gatter-variant
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"review_outcome":1}}}
+- {from: "proposed", to: "active", at: "2026-11-30T02:02:19Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":1}}}
 ---
 # Variants and `exhaustive` search over the slice
 

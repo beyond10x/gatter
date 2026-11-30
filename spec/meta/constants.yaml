@@ -8,6 +8,12 @@ meta:
     - name: search_limit
       value: 4096
       summary: "The most variants an `exhaustive` search evaluates; a larger product is refused as `SearchTooLarge` before any variant is evaluated (design § 7.3)."
+    - name: explore_input_limit
+      value: 4096
+      summary: "The most input combinations of one tick exhaustive exploration enumerates; more is refused as `ExplorationTooLarge` before any tick is taken (design § 7.1)."
+    - name: explore_state_limit
+      value: 65536
+      summary: "The most states exhaustive exploration stores, the initial one included; reaching one more is refused as `ExplorationTooLarge` before that state is stored (design § 7.1)."
     - name: implication_limit
       value: 65536
       summary: "The most assignments over which rule 2 is decided by enumeration (design § 9.1, Q4); not used by the slice, which records every assumption as an obligation."

@@ -1,0 +1,193 @@
+//! Reading a `gatter/1` document (design § 9.1, Q1; rule `read` of `spec/meta/semantics.yaml`).
+
+mod assignment;
+mod composite;
+mod kind;
+mod meta;
+mod sections;
+mod validate;
+
+use serde::Deserialize;
+use serde_saphyr::{MergeKeyPolicy, Options};
+
+pub use assignment::Assignment;
+pub use composite::{Composite, CompositeScenario, CompositeTick, Connection, Instance, Property};
+pub use kind::{
+    AbsentPolicy, ComponentKind, Contract, KindScenario, KindSignature, KindTick, ParamRef,
+    Parameter, ParameterSort, Port, Ports,
+};
+pub use meta::{Constant, Field, Meta, RefusalEntry, Rule, Shape, TypeConstructor, Word, WordSet};
+pub use sections::{
+    CheckExpect, CheckSection, Edit, ExpectedPropertyFailure, ExpectedRefusal,
+    ExpectedScenarioFailure, ExploreExpect, ExploreSection, MutationPoint, Obligation, PointKind,
+    PropertyResult, PropertyVerdict, SearchExpect, SearchMode, SearchResultRow, SearchSection,
+    Verdict,
+};
+
+use crate::node::Node;
+use crate::refusal::{Refusal, RefusalWord};
+
+/// The one format this reader reads.
+pub const FORMAT: &str = "gatter/1";
+
+/// A `gatter/1` document: exactly one of a kind declaration, a composite or a part of the
+/// meta-spec.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Document {
+    /// A kind declaration.
+    Kind(Box<ComponentKind>),
+    /// A composite with the sections it may carry.
+    Composite(Box<CompositeDocument>),
+    /// A part of the meta-spec.
+    Meta(Box<Meta>),
+}
+
+/// A composite document: the composite, the results its commands must give, or the refusal a
+/// command must give.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CompositeDocument {
+    /// The composite.
+    pub composite: Composite,
+    /// What `check` gives.
+    pub check: Option<CheckSection>,
+    /// The exploration and what it gives.
+    pub explore: Option<ExploreSection>,
+    /// The search and what it gives.
+    pub search: Option<SearchSection>,
+    /// The refusal a command must give; a document with it carries no `expect`.
+    pub refuse: Option<ExpectedRefusal>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDocument {
+    format: String,
+    #[serde(default)]
+    kind: Option<ComponentKind>,
+    #[serde(default)]
+    composite: Option<Composite>,
+    #[serde(default)]
+    meta: Option<Meta>,
+    #[serde(default)]
+    check: Option<CheckSection>,
+    #[serde(default)]
+    explore: Option<ExploreSection>,
+    #[serde(default)]
+    search: Option<SearchSection>,
+    #[serde(default)]
+    refuse: Option<ExpectedRefusal>,
+}
+
+/// Reads a whole document from YAML text. Refuses with `UnsupportedFormat` at `format` when the
+/// first key is not `format: gatter/1`, and with `MalformedDocument` at the document key at
+/// fault when the rest does not fit `spec/meta/documents.yaml`.
+pub fn read(text: &str) -> Result<Document, Refusal> {
+    let tree: Node = parse(text)?;
+    check_format(&tree)?;
+    let raw: RawDocument = parse(text)?;
+    let document = assemble(raw)?;
+    validate::document(&document)?;
+    Ok(document)
+}
+
+/// YAML 1.2 as the documents use it: only `true` and `false` are booleans, and a merge key `<<`
+/// is refused, since no shape lists it.
+fn options() -> Options {
+    let mut options = Options::default();
+    options.strict_booleans = true;
+    options.merge_keys = MergeKeyPolicy::Error;
+    options.with_snippet = false;
+    options
+}
+
+fn parse<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, Refusal> {
+    let mut path = String::from(".");
+    let result = serde_saphyr::with_deserializer_from_str_with_options(text, options(), |de| {
+        serde_path_to_error::deserialize(de).map_err(|error| {
+            path = error.path().to_string();
+            error.into_inner()
+        })
+    });
+    result.map_err(|error| malformed(path, error.to_string()))
+}
+
+fn check_format(tree: &Node) -> Result<(), Refusal> {
+    let first = tree.as_map().and_then(|entries| entries.first());
+    match first {
+        Some((key, Node::Str(value))) if key == "format" && value == FORMAT => Ok(()),
+        Some((key, value)) if key == "format" => Err(unsupported(format!(
+            "the format is {value:?}; this reader reads {FORMAT}"
+        ))),
+        _ => Err(unsupported(format!(
+            "the first key must be `format: {FORMAT}`"
+        ))),
+    }
+}
+
+fn assemble(raw: RawDocument) -> Result<Document, Refusal> {
+    let RawDocument {
+        format,
+        kind,
+        composite,
+        meta,
+        check,
+        explore,
+        search,
+        refuse,
+    } = raw;
+    if format != FORMAT {
+        return Err(unsupported(format!(
+            "the format is {format:?}; this reader reads {FORMAT}"
+        )));
+    }
+    let bodies = [kind.is_some(), composite.is_some(), meta.is_some()];
+    if let Some(second) = ["kind", "composite", "meta"]
+        .iter()
+        .zip(bodies)
+        .filter(|(_, present)| *present)
+        .map(|(key, _)| *key)
+        .nth(1)
+    {
+        return Err(malformed(
+            second,
+            "a document holds exactly one of kind, composite and meta",
+        ));
+    }
+    if let Some(composite) = composite {
+        return Ok(Document::Composite(Box::new(CompositeDocument {
+            composite,
+            check,
+            explore,
+            search,
+            refuse,
+        })));
+    }
+    let sections = [
+        ("check", check.is_some()),
+        ("explore", explore.is_some()),
+        ("search", search.is_some()),
+        ("refuse", refuse.is_some()),
+    ];
+    if let Some((key, _)) = sections.iter().find(|(_, present)| *present) {
+        return Err(malformed(
+            *key,
+            "only a composite document carries this key",
+        ));
+    }
+    match (kind, meta) {
+        (Some(kind), _) => Ok(Document::Kind(Box::new(kind))),
+        (None, Some(meta)) => Ok(Document::Meta(Box::new(meta))),
+        (None, None) => Err(malformed(
+            ".",
+            "a document holds one of kind, composite and meta",
+        )),
+    }
+}
+
+fn unsupported(detail: String) -> Refusal {
+    Refusal::new(RefusalWord::UnsupportedFormat, "format", detail)
+}
+
+pub(crate) fn malformed(at: impl Into<String>, detail: impl Into<String>) -> Refusal {
+    Refusal::new(RefusalWord::MalformedDocument, at, detail)
+}

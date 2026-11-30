@@ -1,0 +1,23 @@
+[package]
+name = "gatter-variant"
+version = "0.0.0"
+description = "Sparse structural variants of a gatter circuit and the exhaustive search over them, parallel only through a host executor"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+autotests = false
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+gatter-core = { path = "../gatter-core" }
+gatter-explore = { path = "../gatter-explore" }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

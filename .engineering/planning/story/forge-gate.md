@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:forge-gate
 kind: story
-status: active
+status: implemented
 title: The gate and the CI job
 summary: task check with a 60 s test kill and 120 s step bound; a CI job that runs it and passes planning-only changes without a build.
 relations:
@@ -24,10 +24,11 @@ scope:
   path: crates/gatter-xtask
 - confidence: inferred
   path: rust-toolchain.toml
-revision: 7
+revision: 8
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":3}}}
 - {from: "proposed", to: "active", at: "2026-11-30T00:55:04Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"review_outcome":3}}}
+- {from: "active", to: "implemented", at: "2026-11-30T01:40:54Z", actor: "human:operator", revision: 8, decided_on: {"recorded":{"test_result":1,"review_outcome":4}}}
 ---
 # The gate and the CI job
 

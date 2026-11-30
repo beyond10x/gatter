@@ -1,0 +1,201 @@
+//! Mutation points (design § 7.2; rule `search` of `spec/meta/semantics.yaml`): each resolved
+//! against the base composite, or the refusal of the first that does not fit it.
+
+use gatter_core::{
+    Catalog, Circuit, Composite, MutationPoint, Name, PointKind, Refusal, RefusalWord,
+};
+
+/// What a point changes in the base composite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    /// The kind of the instance at this index.
+    Kind(usize),
+    /// The `from` of the connection at this index.
+    Source(usize),
+}
+
+/// A mutation point resolved against the base composite.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Point {
+    pub(crate) name: Name,
+    pub(crate) target: Target,
+    /// The values, the first the base circuit's; never empty.
+    pub(crate) values: Vec<String>,
+}
+
+pub(crate) fn malformed(at: impl Into<String>, detail: impl Into<String>) -> Refusal {
+    Refusal::new(RefusalWord::MalformedDocument, at, detail)
+}
+
+/// Resolves `points` against `composite`, which `check` admitted as `circuit` with the kinds
+/// of `catalog`. Each point in declared order is refused at its first fault, in this order: a
+/// shape that does not fit its form, an instance the composite does not have
+/// (`UnknownInstance`), a port that is no input of its instance (`UnknownPort`), a first value
+/// that is not the base circuit's, the place of an earlier point, a kind value that is not a
+/// kind with the ports of the base instance's kind (each `MalformedDocument`).
+pub(crate) fn resolve(
+    catalog: &Catalog,
+    composite: &Composite,
+    circuit: &Circuit,
+    points: &[MutationPoint],
+) -> Result<Vec<Point>, Refusal> {
+    let mut resolved: Vec<Point> = Vec::with_capacity(points.len());
+    for (index, point) in points.iter().enumerate() {
+        shape(index, point)?;
+        let instance = instance(composite, point)?;
+        if point.point == PointKind::Source {
+            input(composite, circuit, point, instance)?;
+        }
+        let target = based(composite, index, point, instance)?;
+        if resolved.iter().any(|earlier| earlier.target == target) {
+            return Err(malformed(
+                format!("search.points[{index}]"),
+                format!("an earlier point already varies `{}`", point.at),
+            ));
+        }
+        if let Target::Kind(instance) = target {
+            kinds(catalog, composite, index, point, instance)?;
+        }
+        resolved.push(Point {
+            name: point.name.clone(),
+            target,
+            values: point.values.clone(),
+        });
+    }
+    Ok(resolved)
+}
+
+fn shape(index: usize, point: &MutationPoint) -> Result<(), Refusal> {
+    let at = format!("search.points[{index}]");
+    if point.values.is_empty() {
+        return Err(malformed(
+            format!("{at}.values"),
+            "a point has at least one value, the base circuit's",
+        ));
+    }
+    match (point.point, point.at.contains('.')) {
+        (PointKind::Kind, true) => Err(malformed(
+            format!("{at}.at"),
+            "a kind point names an instance",
+        )),
+        (PointKind::Source, false) => Err(malformed(
+            format!("{at}.at"),
+            "a source point names an instance's input, `<instance>.<port>`",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The index of the instance a point names: its `at` (`kind`), or the instance of its `at`
+/// (`source`).
+fn instance(composite: &Composite, point: &MutationPoint) -> Result<usize, Refusal> {
+    let name = point
+        .at
+        .split_once('.')
+        .map_or(point.at.as_str(), |(instance, _)| instance);
+    composite
+        .instances
+        .iter()
+        .position(|known| known.name == name)
+        .ok_or_else(|| {
+            Refusal::new(
+                RefusalWord::UnknownInstance,
+                format!("{}/{name}", composite.name),
+                format!("the composite has no instance `{name}`"),
+            )
+        })
+}
+
+fn input(
+    composite: &Composite,
+    circuit: &Circuit,
+    point: &MutationPoint,
+    instance: usize,
+) -> Result<(), Refusal> {
+    let port = point.at.split_once('.').map_or("", |(_, port)| port);
+    let unit = circuit.instances().get(instance);
+    if unit.is_some_and(|unit| unit.inputs.iter().any(|input| input.name == port)) {
+        Ok(())
+    } else {
+        Err(Refusal::new(
+            RefusalWord::UnknownPort,
+            format!("{}/{}", composite.name, point.at),
+            format!("`{}` is no instance input", point.at),
+        ))
+    }
+}
+
+/// The point's target, once its first value is the base circuit's.
+fn based(
+    composite: &Composite,
+    index: usize,
+    point: &MutationPoint,
+    instance: usize,
+) -> Result<Target, Refusal> {
+    let (target, base) = match point.point {
+        PointKind::Kind => (
+            Some(Target::Kind(instance)),
+            composite
+                .instances
+                .get(instance)
+                .map(|instance| instance.kind.as_str()),
+        ),
+        PointKind::Source => {
+            let connection = composite
+                .connections
+                .iter()
+                .position(|connection| connection.to == point.at);
+            (
+                connection.map(Target::Source),
+                connection
+                    .and_then(|connection| composite.connections.get(connection))
+                    .map(|connection| connection.from.as_str()),
+            )
+        }
+    };
+    let first = point.values.first().map(String::as_str);
+    match target {
+        Some(target) if base.is_some() && base == first => Ok(target),
+        _ => Err(malformed(
+            format!("search.points[{index}].values[0]"),
+            format!(
+                "the first value is the base circuit's, `{}`, not `{}`",
+                base.unwrap_or_default(),
+                first.unwrap_or_default()
+            ),
+        )),
+    }
+}
+
+/// Every value of a kind point is a kind of `catalog` with the same input and output ports as
+/// the base instance's kind (design § 7.2).
+fn kinds(
+    catalog: &Catalog,
+    composite: &Composite,
+    index: usize,
+    point: &MutationPoint,
+    instance: usize,
+) -> Result<(), Refusal> {
+    let base = composite
+        .instances
+        .get(instance)
+        .and_then(|instance| catalog.get(instance.kind.as_str()))
+        .map(|kind| &kind.signature);
+    for (value, name) in point.values.iter().enumerate() {
+        let fits = catalog.get(name).is_some_and(|kind| {
+            base.is_some_and(|base| {
+                kind.signature.inputs == base.inputs && kind.signature.outputs == base.outputs
+            })
+        });
+        if !fits {
+            return Err(malformed(
+                format!("search.points[{index}].values[{value}]"),
+                format!(
+                    "`{name}` is no kind with the ports of `{}`",
+                    base.map(|base| base.name.as_str()).unwrap_or_default()
+                ),
+            ));
+        }
+    }
+    Ok(())
+}

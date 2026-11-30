@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:slice-explore
 kind: story
-status: proposed
+status: active
 title: Exhaustive exploration of the slice
 summary: BFS over state and input, invariant properties, shortest failing trace.
 relations:
@@ -17,9 +17,10 @@ scope:
   path: crates/gatter-core/tests
 - confidence: inferred
   path: crates/gatter-explore
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"review_outcome":1}}}
+- {from: "proposed", to: "active", at: "2026-11-30T01:57:28Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":1}}}
 ---
 # Exhaustive exploration of the slice
 

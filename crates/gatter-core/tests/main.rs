@@ -1,0 +1,16 @@
+//! The one integration-test binary of `gatter-core`.
+
+mod adversary;
+mod assignment;
+mod boundary;
+mod check_rules;
+mod reader;
+mod runner;
+mod size;
+mod spec_atoms;
+mod spec_coverage;
+mod spec_example;
+mod spec_meta;
+mod spec_refusals;
+mod stepping;
+mod support;

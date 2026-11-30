@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:slice-cli
 kind: story
-status: proposed
+status: active
 title: The four commands end to end
 summary: gatter check, run, explore, search over the slice example from a file.
 relations:
@@ -17,9 +17,10 @@ scope:
   path: README.md
 - confidence: inferred
   path: crates/gatter-cli
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:03Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"review_outcome":1}}}
+- {from: "proposed", to: "active", at: "2026-11-30T02:08:48Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"review_outcome":1}}}
 ---
 # The four commands end to end
 
