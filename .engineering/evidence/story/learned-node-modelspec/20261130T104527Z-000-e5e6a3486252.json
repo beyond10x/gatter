@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-30T10:45:27Z",
+  "actor": "human:operator",
+  "artifact": "story:learned-node-modelspec",
+  "kind": "story",
+  "revision": 7,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "CI check job at b24f268 (merged in PR 7): 581 tests passed",
+    "reference": "https://github.com/beyond10x/gatter/actions/runs/46402370987"
+  }
+}

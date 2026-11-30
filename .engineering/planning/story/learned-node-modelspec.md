@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:learned-node-modelspec
 kind: story
-status: active
+status: implemented
 title: A learned node lowered to .mspec, trained, lifted
 summary: 'Design story 6: lowering, training through modelspec train, lifting a checkpoint.'
 relations:
@@ -21,10 +21,11 @@ scope:
   path: crates/gatter-modelspec
 - confidence: inferred
   path: spec
-revision: 7
+revision: 8
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:55:04Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"review_outcome":2}}}
 - {from: "proposed", to: "active", at: "2026-11-30T08:22:55Z", actor: "human:operator", revision: 7, decided_on: {"recorded":{"review_outcome":2}}}
+- {from: "active", to: "implemented", at: "2026-11-30T10:45:27Z", actor: "human:operator", revision: 8, decided_on: {"recorded":{"test_result":1,"review_outcome":2}}}
 ---
 # A learned node lowered to `.mspec`, trained, lifted
 
