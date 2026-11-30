@@ -154,3 +154,8 @@ export function valueClass(value: string | undefined): string {
       return 'gatter-v--value';
   }
 }
+
+/** `count` and `noun`, the noun plural unless the count is 1: "1 new state", "2 new states". */
+export function count(n: number, noun: string, plural = `${noun}s`): string {
+  return `${n} ${n === 1 ? noun : plural}`;
+}

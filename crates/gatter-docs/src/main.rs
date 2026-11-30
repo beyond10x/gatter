@@ -152,7 +152,13 @@ fn generate(root: &Path, check: bool, gatter: Option<PathBuf>) -> ExitCode {
                     eprintln!("gatter-docs: {first}");
                 }
                 if found.len() > 1 {
-                    eprintln!("gatter-docs: {} more files differ", found.len() - 1);
+                    let more = found.len() - 1;
+                    let files = if more == 1 {
+                        "file differs"
+                    } else {
+                        "files differ"
+                    };
+                    eprintln!("gatter-docs: {more} more {files}");
                 }
                 eprintln!("gatter-docs: run `gatter-docs generate` and commit the result");
                 ExitCode::from(1)

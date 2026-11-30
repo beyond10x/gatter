@@ -1,6 +1,6 @@
 import {useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
-import {Controls, usePlayer, valueClass} from './player';
+import {Controls, count, usePlayer, valueClass} from './player';
 import {Bounds, fitted} from './bounds';
 import './gatter.css';
 
@@ -119,7 +119,7 @@ export default function ExploreGraph({data, src, title}: {data: ExploreData; src
     return `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`;
   };
 
-  const label = frame <= levels ? `level ${frame}: ${data.states.filter((state) => state.level === frame).length} new states` : showTrace ? (property?.trace ? `${property.name}: the shortest failing trace` : `${property?.name} holds`) : 'every transition';
+  const label = frame <= levels ? `level ${frame}: ${count(data.states.filter((state) => state.level === frame).length, 'new state')}` : showTrace ? (property?.trace ? `${property.name}: the shortest failing trace` : `${property?.name} holds`) : 'every transition';
 
   return (
     <figure className="gatter-animation gatter-explore" data-gatter-animation="explore" data-src={src} ref={player.ref} aria-label={`The exploration of ${data.composite}`}>
@@ -128,7 +128,7 @@ export default function ExploreGraph({data, src, title}: {data: ExploreData; src
         <code>{data.source}</code>
       </div>
       <p className="gatter-animation__caption">
-        {data.states.length} states reached within the bound {data.bound}, {data.complete ? 'complete' : 'cut by the bound'}; {data.combinations} input combinations per tick ({data.inputs.join(', ')}).
+        {count(data.states.length, 'state')} reached within the bound {data.bound}, {data.complete ? 'complete' : 'cut by the bound'}; {count(data.combinations, 'input combination')} per tick ({data.inputs.join(', ')}).
       </p>
       <div className="gatter-tabs" role="group" aria-label="Properties">
         {data.properties.map((item, index) => (
@@ -160,7 +160,7 @@ export default function ExploreGraph({data, src, title}: {data: ExploreData; src
                 className={['gatter-edge', traced && 'gatter-edge--trace'].filter(Boolean).join(' ')}
                 d={edgePath(edge.from, edge.to)}
                 markerEnd={`url(#gatter-arrow${traced ? '-trace' : ''}-${data.composite})`}>
-                <title>{`${edge.inputs.length} of ${data.combinations} input combinations, for example ${spell(data.inputs, edge.inputs[0])}`}</title>
+                <title>{`${edge.inputs.length} of ${count(data.combinations, 'input combination')}, for example ${spell(data.inputs, edge.inputs[0])}`}</title>
               </path>
             );
           })}

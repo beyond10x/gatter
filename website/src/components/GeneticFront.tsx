@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {Controls, usePlayer} from './player';
+import {Controls, count, usePlayer} from './player';
 import {Delta, verdictClass} from './SearchTable';
 import type {Edit, KpiColumn, Kpis, Row} from './SearchTable';
 import './gatter.css';
@@ -55,7 +55,7 @@ export default function GeneticFront({data, src, title}: {data: GeneticData; src
         <code>{data.source}</code>
       </div>
       <p className="gatter-animation__caption">
-        Seed {data.parameters.seed}, population {data.parameters.population}, {data.parameters.generations} generations, crossover {data.parameters.crossover} %, mutation {data.parameters.mutation} %: {data.evaluated} variants evaluated, {data.stillborn} stillborn. Each dot is a variant that is not stillborn, placed by <code>{x.name}</code> ({x.unit}, {x.better ?? 'no direction'} is better) and <code>{y.name}</code> ({y.unit}, {y.better ?? 'no direction'} is better); a dashed line is a bound.
+        Seed {data.parameters.seed}, population {data.parameters.population}, {count(data.parameters.generations, 'generation')}, crossover {data.parameters.crossover} %, mutation {data.parameters.mutation} %: {count(data.evaluated, 'variant')} evaluated, {data.stillborn} stillborn. Each dot is a variant that is not stillborn, placed by <code>{x.name}</code> ({x.unit}, {x.better ?? 'no direction'} is better) and <code>{y.name}</code> ({y.unit}, {y.better ?? 'no direction'} is better); a dashed line is a bound.
       </p>
       <div className="gatter-animation__scroll">
         <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`${x.name} against ${y.name}`}>
@@ -108,7 +108,7 @@ export default function GeneticFront({data, src, title}: {data: GeneticData; src
           </tbody>
         </table>
       )}
-      <Controls player={player} label={ringed ? `the front: ${data.front.length} variants` : `${Math.min(frame, placed.length)} of ${placed.length} variants placed`} />
+      <Controls player={player} label={ringed ? `the front: ${count(data.front.length, 'variant')}` : `${Math.min(frame, placed.length)} of ${count(placed.length, 'variant')} placed`} />
     </figure>
   );
 }

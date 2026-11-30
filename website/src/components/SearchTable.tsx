@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {Controls, usePlayer} from './player';
+import {Controls, count, usePlayer} from './player';
 import './gatter.css';
 
 export interface Edit {
@@ -61,7 +61,7 @@ function Detail({row}: {row: Row}): ReactNode {
   }
   if (row.property) {
     const steps = row.property.trace.map((tick) => Object.entries(tick).map(([key, value]) => `${key}=${plain(value)}`).join(' '));
-    return <>property <code>{row.property.name}</code> fails after {steps.length} ticks: <code>{steps.join(' → ')}</code></>;
+    return <>property <code>{row.property.name}</code> fails after {count(steps.length, 'tick')}: <code>{steps.join(' → ')}</code></>;
   }
   if (row.broken) return <>outside the bounds of <code>{row.broken}</code></>;
   return <>every scenario and every required property</>;
@@ -80,7 +80,7 @@ export default function SearchTable({data, src, title}: {data: SearchData; src: 
   return (
     <figure className="gatter-animation gatter-search" data-gatter-animation="search" data-src={src} ref={player.ref} aria-label={`The search over ${data.composite}`}>
       <div className="gatter-animation__head">
-        <p className="gatter-animation__title">{title ?? `${data.composite}: ${data.product} variants, evaluated`}</p>
+        <p className="gatter-animation__title">{title ?? `${data.composite}: ${count(data.product, 'variant')}, evaluated`}</p>
         <code>{data.source}</code>
       </div>
       <p className="gatter-animation__caption">
@@ -117,7 +117,7 @@ export default function SearchTable({data, src, title}: {data: SearchData; src: 
           </tbody>
         </table>
       </div>
-      <Controls player={player} label={`${shown} of ${data.rows.length} variants`} />
+      <Controls player={player} label={`${shown} of ${count(data.rows.length, 'variant')}`} />
     </figure>
   );
 }
