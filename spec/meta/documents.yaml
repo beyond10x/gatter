@@ -219,7 +219,15 @@ meta:
         - {name: share, of: predicate, required: false, summary: "That number divided by the number of ticks of all scenarios; `InvalidKpi` when there are none."}
 
     - name: number
-      summary: "A finite YAML integer or decimal, written plain; `.nan`, `.inf`, a value that does not fit a binary64 and a quoted scalar (`'2'`, `\"9\"`, a string whatever it spells) are `MalformedDocument` at the key that holds it. A value is read as an IEEE 754 binary64 (rule `kpi-compose`)."
+      summary: "A finite YAML integer or decimal; `.nan`, `.inf` and a value that does not fit a binary64 are `MalformedDocument` at the key that holds it. A value is read as an IEEE 754 binary64 (rule `kpi-compose`). The leaves `number`, `integer` and `boolean` are written plain, and a quoted value is never one of them: a quoted scalar (`'2'`, `\"9\"`, `\"true\"`, a string whatever it spells), or any other scalar than the leaf admits, in a key of one of these leaves is `MalformedDocument` at that key."
+      fields: []
+
+    - name: integer
+      summary: "A plain YAML integer, within the range its key states; else `MalformedDocument` at that key (shape `number` says what is no integer)."
+      fields: []
+
+    - name: boolean
+      summary: "A plain YAML `true` or `false`; else `MalformedDocument` at that key (shape `number` says what is no boolean)."
       fields: []
 
     - name: instance
