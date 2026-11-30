@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-30T12:27:16Z",
+  "actor": "human:operator",
+  "artifact": "story:release-binaries",
+  "kind": "story",
+  "revision": 5,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "release.yml pull-request dry run at 18d907b (PR 8): Gate, three Package jobs and Bundle passed; artifact gatter-0.1.0-release with three archives and SHA256SUMS",
+    "reference": "https://github.com/beyond10x/gatter/actions/runs/46415611952"
+  }
+}
