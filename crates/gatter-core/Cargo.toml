@@ -1,0 +1,27 @@
+[package]
+name = "gatter-core"
+version = "0.0.0"
+description = "The IO-free kernel of gatter: the gatter/1 reader, check, step and the scenario runner"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+autotests = false
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+serde = { version = "1.0.228", features = ["derive"] }
+serde-saphyr = { version = "1.3.0", default-features = false, features = ["deserialize"] }
+serde_path_to_error = "0.1.20"
+
+[dev-dependencies]
+serde_json = "1.0.149"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

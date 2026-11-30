@@ -1,0 +1,238 @@
+//! The scenario runner (rule `scenario`, `spec/meta/semantics.yaml`): ticks through `step`, the
+//! first difference reported as scenario, tick, port, expected and actual value.
+
+use serde::Serialize;
+
+use crate::catalog::Catalog;
+use crate::check::{Circuit, bind_values, check_with};
+use crate::document::{
+    ComponentKind, Composite, Connection, Document, Instance, KindScenario, malformed,
+};
+use crate::instance;
+use crate::name::Name;
+use crate::refusal::{Refusal, RefusalWord};
+use crate::step::step;
+use crate::types::Value;
+
+/// A scenario bound to a circuit: per tick, the inputs, the expected outputs and the expected
+/// states.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Scenario {
+    /// The scenario's name.
+    pub name: Name,
+    /// Ticks 0, 1, ... from the initial state.
+    pub ticks: Vec<ScenarioTick>,
+}
+
+/// One tick of a bound scenario.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenarioTick {
+    /// One value per exposed input, in declared order.
+    pub inputs: Vec<Value>,
+    /// One expected value per exposed output, in declared order.
+    pub outputs: Vec<Value>,
+    /// The expected states after the tick, in declaration order of the instances; empty when
+    /// the tick states none.
+    pub next: Vec<ExpectedState>,
+}
+
+/// An expected state after a tick.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExpectedState {
+    /// The state slot.
+    pub slot: usize,
+    /// How a failure names it: `<instance>.state`, or `state` in a kind scenario.
+    pub port: String,
+    /// The expected value.
+    pub value: Value,
+}
+
+/// The first failing tick of a scenario run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ScenarioFailure {
+    /// The scenario.
+    pub name: Name,
+    /// The tick, from 0.
+    pub tick: usize,
+    /// The exposed output, or `<instance>.state`.
+    pub port: String,
+    /// What the scenario states.
+    pub expected: Value,
+    /// What the circuit gave.
+    pub actual: Value,
+}
+
+/// Runs one scenario from the initial state; the first difference, outputs in declared order
+/// before states, ends the run.
+pub fn run_scenario(circuit: &Circuit, scenario: &Scenario) -> Result<(), ScenarioFailure> {
+    let mut state = circuit.initial_state();
+    for (tick, expected) in scenario.ticks.iter().enumerate() {
+        let (outputs, next) = step(circuit, &state, &expected.inputs);
+        let failure = |port: String, expected: &Value, actual: &Value| ScenarioFailure {
+            name: scenario.name.clone(),
+            tick,
+            port,
+            expected: expected.clone(),
+            actual: actual.clone(),
+        };
+        let ports = circuit
+            .outputs()
+            .iter()
+            .zip(expected.outputs.iter().zip(&outputs));
+        if let Some((port, (want, got))) = ports.into_iter().find(|(_, (want, got))| want != got) {
+            return Err(failure(port.name.to_string(), want, got));
+        }
+        if let Some(state) = expected
+            .next
+            .iter()
+            .find(|state| *next.get(state.slot) != state.value)
+        {
+            return Err(failure(
+                state.port.clone(),
+                &state.value,
+                next.get(state.slot),
+            ));
+        }
+        state = next;
+    }
+    Ok(())
+}
+
+/// Runs the circuit's scenarios in declared order; the first failure ends the run.
+pub fn run_scenarios(circuit: &Circuit) -> Result<(), ScenarioFailure> {
+    circuit
+        .scenarios()
+        .iter()
+        .try_for_each(|scenario| run_scenario(circuit, scenario))
+}
+
+/// Why `run` did not pass.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunError {
+    /// The document was refused before any scenario ran.
+    Refused(Refusal),
+    /// A scenario failed.
+    Failed(ScenarioFailure),
+}
+
+/// Runs a document's scenarios: a composite's after `check`, or a kind's, each on one instance
+/// of the kernel's kind of that name. Gives the number of scenarios run.
+pub fn run(document: &Document, catalog: &Catalog) -> Result<usize, RunError> {
+    let circuits = match document {
+        Document::Composite(document) => {
+            vec![check_with(catalog, &document.composite).map_err(RunError::Refused)?]
+        }
+        Document::Kind(kind) => kind_circuits(kind, catalog).map_err(RunError::Refused)?,
+        Document::Meta(_) => Vec::new(),
+    };
+    let mut count = 0;
+    for circuit in &circuits {
+        run_scenarios(circuit).map_err(RunError::Failed)?;
+        count += circuit.scenarios().len();
+    }
+    Ok(count)
+}
+
+/// One circuit per scenario of a kind declaration: one instance of the kernel's kind of that
+/// name with the scenario's parameters, its ports exposed under their own names, carrying that
+/// scenario with its state compared as `state`.
+pub fn kind_circuits(kind: &ComponentKind, catalog: &Catalog) -> Result<Vec<Circuit>, Refusal> {
+    let known = catalog.get(kind.name.as_str()).ok_or_else(|| {
+        Refusal::new(
+            RefusalWord::UnknownKind,
+            kind.name.as_str(),
+            format!("the kernel knows no kind `{}`", kind.name),
+        )
+    })?;
+    kind.scenarios
+        .iter()
+        .enumerate()
+        .map(|(index, scenario)| {
+            let at = format!("kind.scenarios[{index}]");
+            let unit =
+                instance::resolve(&kind.name, known, &scenario.params).map_err(|detail| {
+                    Refusal::new(
+                        RefusalWord::InvalidParameter,
+                        format!("{at}.params"),
+                        detail,
+                    )
+                })?;
+            let circuit = check_with(catalog, &single_instance(kind, scenario, &unit))?;
+            let bound = bind_kind_scenario(&circuit, scenario, &at)?;
+            Ok(circuit.with_scenarios(vec![bound]))
+        })
+        .collect()
+}
+
+fn single_instance(
+    kind: &ComponentKind,
+    scenario: &KindScenario,
+    unit: &instance::Unit,
+) -> Composite {
+    let wire = |from: String, to: String| Connection { from, to };
+    let instance = &kind.name;
+    let inputs = unit
+        .inputs
+        .iter()
+        .map(|port| wire(port.name.to_string(), format!("{instance}.{}", port.name)));
+    let outputs = unit
+        .outputs
+        .iter()
+        .map(|port| wire(format!("{instance}.{}", port.name), port.name.to_string()));
+    Composite {
+        name: kind.name.clone(),
+        summary: kind.summary.clone(),
+        inputs: unit.inputs.clone(),
+        outputs: unit.outputs.clone(),
+        instances: vec![Instance {
+            name: kind.name.clone(),
+            kind: kind.name.clone(),
+            params: scenario.params.clone(),
+        }],
+        connections: inputs.chain(outputs).collect(),
+        scenarios: Vec::new(),
+        properties: Vec::new(),
+    }
+}
+
+fn bind_kind_scenario(
+    circuit: &Circuit,
+    scenario: &KindScenario,
+    at: &str,
+) -> Result<Scenario, Refusal> {
+    let state_type = circuit
+        .instances()
+        .first()
+        .and_then(|unit| unit.state.as_ref())
+        .map(|state| state.ty.clone());
+    let ticks = scenario
+        .ticks
+        .iter()
+        .enumerate()
+        .map(|(tick, step)| {
+            let at = format!("{at}.ticks[{tick}]");
+            let next = match (&step.next, &state_type) {
+                (Some(literal), Some(ty)) => vec![ExpectedState {
+                    slot: 0,
+                    port: "state".to_owned(),
+                    value: ty
+                        .read(literal)
+                        .map_err(|detail| malformed(format!("{at}.next"), detail))?,
+                }],
+                (Some(_), None) => {
+                    return Err(malformed(format!("{at}.next"), "the kind has no state"));
+                }
+                (None, _) => Vec::new(),
+            };
+            Ok(ScenarioTick {
+                inputs: bind_values(circuit.inputs(), &step.inputs, &format!("{at}.in"))?,
+                outputs: bind_values(circuit.outputs(), &step.outputs, &format!("{at}.out"))?,
+                next,
+            })
+        })
+        .collect::<Result<Vec<_>, Refusal>>()?;
+    Ok(Scenario {
+        name: scenario.name.clone(),
+        ticks,
+    })
+}
