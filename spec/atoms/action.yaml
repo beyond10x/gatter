@@ -1,0 +1,37 @@
+format: gatter/1
+kind:
+  name: action
+  summary: "Behaviour tree leaf for work the host does: `running` until the host reports `done` (`success`) or `failed` (`failure`); `failed` wins over `done`."
+  inputs:
+    - {name: done, type: bool}
+    - {name: failed, type: bool}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: value
+  scenarios:
+    - name: running-until-reported
+      summary: "Neither flag is `running`; `done` gives `success`, `failed` gives `failure`."
+      ticks:
+        - {in: {done: false, failed: false}, out: {status: running}}
+        - {in: {done: false, failed: false}, out: {status: running}}
+        - {in: {done: true, failed: false}, out: {status: success}}
+        - {in: {done: false, failed: true}, out: {status: failure}}
+        - {in: {done: false, failed: false}, out: {status: running}}
+    - name: failed-wins
+      summary: "With both flags true the status is `failure`."
+      ticks:
+        - {in: {done: true, failed: true}, out: {status: failure}}
+        - {in: {done: true, failed: false}, out: {status: success}}
+        - {in: {done: false, failed: true}, out: {status: failure}}
+    - name: absent-acts-as-false
+      summary: "A flag is read as true only when it is `true`: an absent flag is false, so nothing reported is `running`, and the status is never absent."
+      ticks:
+        - {in: {done: absent, failed: absent}, out: {status: running}}
+        - {in: {done: absent, failed: false}, out: {status: running}}
+        - {in: {done: true, failed: absent}, out: {status: success}}
+        - {in: {done: absent, failed: true}, out: {status: failure}}
+        - {in: {done: true, failed: true}, out: {status: failure}}

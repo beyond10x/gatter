@@ -1,0 +1,22 @@
+# A child named `status` makes the input `status` and the output `status` two ports of one name
+# (rule `behaviour-tree`), as a variant named `z` does in a `mux`. `InvalidParameter` at the
+# instance.
+format: gatter/1
+composite:
+  name: clash
+  summary: A sequence with a child named like its output.
+  inputs:
+    - {name: first, type: {enum: [success, failure, running]}}
+    - {name: second, type: {enum: [success, failure, running]}}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: seq, kind: sequence, params: {children: [first, status]}}
+  connections:
+    - {from: first, to: seq.first}
+    - {from: second, to: seq.status}
+    - {from: seq.status, to: status}
+refuse:
+  command: check
+  word: InvalidParameter
+  at: clash/seq

@@ -1,0 +1,18 @@
+# A `sequence` with an empty `children` list: it has at least 1 name (rule `sequence`), and a
+# sequence of nothing has no status. `InvalidParameter` at the instance.
+format: gatter/1
+composite:
+  name: empty
+  summary: A sequence of no children.
+  inputs:
+    - {name: x, type: bool}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: seq, kind: sequence, params: {children: []}}
+  connections:
+    - {from: seq.status, to: status}
+refuse:
+  command: check
+  word: InvalidParameter
+  at: empty/seq

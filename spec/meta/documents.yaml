@@ -100,6 +100,15 @@ meta:
         - {name: one_of, of: list<name>, required: false, summary: "Sort `type` only: the type constructors it admits; absent admits every type."}
         - {name: of, of: name, required: false, summary: "Sort `value`: the `type` parameter the value is of. Sort `state`: the `states` parameter the state is one of."}
         - {name: words, of: list<name>, required: false, summary: "Sort `word` only, and required there: the words the parameter admits."}
+        - {name: min, of: integer, required: false, summary: "Sort `count`, required there: the least value. Sort `names`: the fewest names, default 1. Refused on every other sort."}
+        - {name: max, of: integer, required: false, summary: "Sort `count`, required there: the greatest value, at least `min`. Sort `names`: the most names, default no most. Refused on every other sort."}
+        - {name: only_for, of: only-for, required: false, summary: "The parameter is given exactly when the `word` parameter it names holds one of its words, and refused otherwise; absent, it is always given."}
+
+    - name: only-for
+      summary: "Where a parameter is given: the `word` parameter that decides and the words under which it is given (`decorator` gives its `n` for `retry` and `timeout`)."
+      fields:
+        - {name: param, of: name, required: true, summary: "A parameter of the same kind, of sort `word`."}
+        - {name: words, of: list<name>, required: true, summary: "At least one word of that parameter."}
 
     - name: table-row
       summary: One row of a parameter of sort `table` (the `table` of a `map`).
@@ -362,8 +371,9 @@ meta:
         - {word: state, summary: "One name of the `states` parameter named by `of`."}
         - {word: transitions, summary: "A list of `transition`."}
         - {word: word, summary: "One of the parameter's `words`."}
-        - {word: names, summary: "A list of at least one name, no name twice."}
+        - {word: names, summary: "A list of at least `min` (default 1) and at most `max` names, no name twice."}
         - {word: table, summary: "A list of `table-row` with one row for each present value of the type of the kind's one input, in any order; that type is finite."}
+        - {word: count, summary: "A YAML integer from the parameter's `min` to its `max`, both included."}
     - set: absent
       summary: What a kind does with `absent` (rule T2; rule `absent` in `spec/meta/semantics.yaml`).
       words:

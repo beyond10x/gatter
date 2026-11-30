@@ -1,0 +1,176 @@
+# One behaviour tree built from the behaviour-tree atoms (design § 3.5; rules `status` and
+# `behaviour-tree` in spec/meta/semantics.yaml), every node an instance and every child a wire:
+#
+#   root     sequence [check, pass, go]
+#     safe   parallel 2 of [a, b, c]       a = cond_a, b = cond_b, c = scan
+#              cond_a, cond_b  condition   two sensors, bools `cam_a`, `cam_b`
+#              scan            action      a sweep: `scanned` (done), `blind` (failed)
+#     door   fallback [ajar, repair]
+#              is_open         condition   the bool `open`
+#              tries           decorator   retry 2 over `unlock`
+#              unlock          action      `unlocked` (done), `stuck` (failed)
+#     walk   decorator timeout 2 over `step`
+#              step            action      `arrived` (done), `blocked` (failed)
+#   flip     decorator invert over `safe`  the output `alarm`
+#
+# Every expected value below was worked out by hand from spec/atoms/ and spec/meta/semantics.yaml.
+# Per tick, with S success, F failure, R running (the leaves first):
+#   cond_a, cond_b, is_open = S when their bool is true, else F
+#   scan   = F when blind, else S when scanned, else R        (failed wins, rule `action`)
+#   unlock = F when stuck, else S when unlocked, else R
+#   step   = F when blocked, else S when arrived, else R
+#   safe   = S with two S of a, b, c; F with two F; else R    (k = 2 of n = 3, rule `parallel`)
+#   tries  retry 2, state T = failures of the run:   child S: S, T = 0;  F with T = 0: R, T = 1;
+#          F with T = 1: F, T = 0 (exhausted);  R: R, T unchanged
+#   door   = the first of is_open, tries that is not F, F when both are
+#   walk   timeout 2, state W = ticks of R in a row: child S: S, W = 0;  F: F, W = 0;  R with W < 2:
+#          R, W + 1;  R with W = 2: F, W = 0 (the third tick of R fires)
+#   root   = the first of safe, door, walk that is not S, S when all are
+#   flip   = safe with S and F swapped, R kept; its state stays 0
+# The inputs of every tick are in the order cam_a, cam_b, scanned, blind, open, unlocked, stuck,
+# arrived, blocked; `next` names the three instances that hold state, tries, walk, flip.
+format: gatter/1
+composite:
+  name: entry
+  summary: "Enter a room: the sensors are safe, the door is open or can be opened with up to two tries, and the walk through ends within two ticks."
+  inputs:
+    - {name: cam_a, type: bool}
+    - {name: cam_b, type: bool}
+    - {name: scanned, type: bool}
+    - {name: blind, type: bool}
+    - {name: open, type: bool}
+    - {name: unlocked, type: bool}
+    - {name: stuck, type: bool}
+    - {name: arrived, type: bool}
+    - {name: blocked, type: bool}
+  outputs:
+    - {name: status, type: {enum: [success, failure, running]}}
+    - {name: alarm, type: {enum: [success, failure, running]}}
+  instances:
+    - {name: cond_a, kind: condition}
+    - {name: cond_b, kind: condition}
+    - {name: scan, kind: action}
+    - {name: safe, kind: parallel, params: {children: [a, b, c], k: 2}}
+    - {name: is_open, kind: condition}
+    - {name: unlock, kind: action}
+    - {name: tries, kind: decorator, params: {mode: retry, n: 2}}
+    - {name: door, kind: fallback, params: {children: [ajar, repair]}}
+    - {name: step, kind: action}
+    - {name: walk, kind: decorator, params: {mode: timeout, n: 2}}
+    - {name: root, kind: sequence, params: {children: [check, pass, go]}}
+    - {name: flip, kind: decorator, params: {mode: invert}}
+  connections:
+    - {from: cam_a, to: cond_a.holds}
+    - {from: cam_b, to: cond_b.holds}
+    - {from: scanned, to: scan.done}
+    - {from: blind, to: scan.failed}
+    - {from: cond_a.status, to: safe.a}
+    - {from: cond_b.status, to: safe.b}
+    - {from: scan.status, to: safe.c}
+    - {from: open, to: is_open.holds}
+    - {from: unlocked, to: unlock.done}
+    - {from: stuck, to: unlock.failed}
+    - {from: unlock.status, to: tries.child}
+    - {from: is_open.status, to: door.ajar}
+    - {from: tries.status, to: door.repair}
+    - {from: arrived, to: step.done}
+    - {from: blocked, to: step.failed}
+    - {from: step.status, to: walk.child}
+    - {from: safe.status, to: root.check}
+    - {from: door.status, to: root.pass}
+    - {from: walk.status, to: root.go}
+    - {from: root.status, to: status}
+    - {from: safe.status, to: flip.child}
+    - {from: flip.status, to: alarm}
+  scenarios:
+    - name: walks-in-through-an-open-door
+      summary: "Safe sensors and an open door: the walk is `running` on its first tick, `success` when `arrived`; the alarm is the inverted safe check."
+      ticks:
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: true,
+               unlocked: false, stuck: false, arrived: false, blocked: false}
+          out: {status: running, alarm: failure}
+          next: {tries: 0, walk: 1, flip: 0}
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: true,
+               unlocked: false, stuck: false, arrived: true, blocked: false}
+          out: {status: success, alarm: failure}
+          next: {tries: 0, walk: 0, flip: 0}
+    - name: quorum-of-sensors
+      summary: "The check is 2 of 3: one success and one failure with `scan` running is `running`; with `scan` a success, two successes (k) succeed; two failures fail, and then the alarm is `success`; three successes (k + 1) succeed; a `running` check hides the walk's own timeout."
+      ticks:
+        - in: {cam_a: true, cam_b: false, scanned: false, blind: false, open: true,
+               unlocked: false, stuck: false, arrived: false, blocked: false}
+          out: {status: running, alarm: running}
+          next: {tries: 0, walk: 1, flip: 0}
+        - in: {cam_a: true, cam_b: false, scanned: true, blind: false, open: true,
+               unlocked: false, stuck: false, arrived: true, blocked: false}
+          out: {status: success, alarm: failure}
+          next: {tries: 0, walk: 0, flip: 0}
+        - in: {cam_a: false, cam_b: false, scanned: false, blind: true, open: true,
+               unlocked: false, stuck: false, arrived: false, blocked: false}
+          out: {status: failure, alarm: success}
+          next: {tries: 0, walk: 1, flip: 0}
+        - in: {cam_a: true, cam_b: false, scanned: false, blind: true, open: true,
+               unlocked: false, stuck: false, arrived: false, blocked: false}
+          out: {status: failure, alarm: success}
+          next: {tries: 0, walk: 2, flip: 0}
+        - in: {cam_a: false, cam_b: true, scanned: false, blind: false, open: true,
+               unlocked: false, stuck: false, arrived: false, blocked: false}
+          out: {status: running, alarm: running}
+          next: {tries: 0, walk: 0, flip: 0}
+        - in: {cam_a: true, cam_b: true, scanned: true, blind: false, open: true,
+               unlocked: false, stuck: false, arrived: true, blocked: false}
+          out: {status: success, alarm: failure}
+          next: {tries: 0, walk: 0, flip: 0}
+    - name: door-repairs-with-retry
+      summary: "A closed door: `unlock` running keeps the door `running`; the first `stuck` is a retry, the second exhausts the retry and fails the door, and the walk's timeout fires on the same tick; then `unlocked` opens it."
+      ticks:
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: false,
+               unlocked: false, stuck: false, arrived: false, blocked: false}
+          out: {status: running, alarm: failure}
+          next: {tries: 0, walk: 1, flip: 0}
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: false,
+               unlocked: false, stuck: true, arrived: false, blocked: false}
+          out: {status: running, alarm: failure}
+          next: {tries: 1, walk: 2, flip: 0}
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: false,
+               unlocked: false, stuck: true, arrived: false, blocked: false}
+          out: {status: failure, alarm: failure}
+          next: {tries: 0, walk: 0, flip: 0}
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: false,
+               unlocked: true, stuck: false, arrived: false, blocked: false}
+          out: {status: running, alarm: failure}
+          next: {tries: 0, walk: 1, flip: 0}
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: false,
+               unlocked: true, stuck: false, arrived: true, blocked: false}
+          out: {status: success, alarm: failure}
+          next: {tries: 0, walk: 0, flip: 0}
+    - name: retry-then-success
+      summary: "One failed try is `running` for the door, and a success on the next tick opens it: the retry's count returns to 0."
+      ticks:
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: false,
+               unlocked: false, stuck: true, arrived: false, blocked: false}
+          out: {status: running, alarm: failure}
+          next: {tries: 1, walk: 1, flip: 0}
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: false,
+               unlocked: true, stuck: false, arrived: false, blocked: false}
+          out: {status: running, alarm: failure}
+          next: {tries: 0, walk: 2, flip: 0}
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: false,
+               unlocked: true, stuck: false, arrived: true, blocked: false}
+          out: {status: success, alarm: failure}
+          next: {tries: 0, walk: 0, flip: 0}
+    - name: blocked-walk-fails
+      summary: "A `blocked` step is `failure`, which the timeout passes through and which fails the root; the next tick starts again."
+      ticks:
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: true,
+               unlocked: false, stuck: false, arrived: false, blocked: true}
+          out: {status: failure, alarm: failure}
+          next: {tries: 0, walk: 0, flip: 0}
+        - in: {cam_a: true, cam_b: true, scanned: false, blind: false, open: true,
+               unlocked: false, stuck: false, arrived: true, blocked: false}
+          out: {status: success, alarm: failure}
+          next: {tries: 0, walk: 0, flip: 0}
+
+check:
+  expect:
+    obligations: []
