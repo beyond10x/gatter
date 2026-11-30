@@ -143,3 +143,24 @@ fn a_next_naming_an_atom_without_state_is_malformed() {
         other => panic!("not refused: {other:?}"),
     }
 }
+
+/// The reach rule of `composites` (`spec/meta/documents.yaml`) counts instances only: an
+/// entry that only a `kind` point gives is refused by the reader, although rule `search`
+/// names an entry of `composites` as a kind a point may give. A search can offer only an
+/// entry the base already instantiates somewhere.
+#[test]
+fn a_kind_point_alone_does_not_reach_an_entry() {
+    let text = document("[pass, flip]")
+        .replace("next: {g/a: absent, c: 1}", "next: {c: 1}")
+        .replace("    - {name: h, kind: flip}\n", "")
+        .replace("    - {from: x, to: h.x}\n", "");
+    assert!(!text.contains("kind: flip"));
+    match gatter_core::read(&text) {
+        Err(refusal) => assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (RefusalWord::MalformedDocument, "composites[1]"),
+            "{refusal}"
+        ),
+        Ok(_) => panic!("read"),
+    }
+}
