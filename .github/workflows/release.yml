@@ -130,14 +130,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install the compiler pinned in rust-toolchain.toml and the target
-        env:
-          TARGET: ${{ matrix.target }}
+      - name: Read the rustc pinned in rust-toolchain.toml
+        id: rustc
         run: |
           set -eu
-          rustup toolchain install
-          rustup target add "$TARGET"
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249
+        with:
+          toolchain: ${{ steps.rustc.outputs.channel }}
+          targets: ${{ matrix.target }}
+
+      - name: Show the rustc the package builds with
+        env:
+          CHANNEL: ${{ steps.rustc.outputs.channel }}
+        run: |
+          set -eu
           rustc --version
+          rustc --version | grep -F "rustc $CHANNEL "
 
       - name: Install the C compiler of musl
         if: matrix.target == 'x86_64-unknown-linux-musl'

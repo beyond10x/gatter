@@ -46,10 +46,12 @@ Next: widening the other layers. Public repository.
 | `crates/gatter-variant` | kernel: mutation points, sparse deltas, the `exhaustive` search; parallel only through the host's `Executor` |
 | `crates/gatter-modelspec` | kernel: a learned node and modelspec 0.28.0 (a git dependency pinned in the workspace manifest): lowering, lifting a checkpoint the host read, evaluation on the CPU interpreter; IO-free, and its boundary test names the two crates modelspec links that it cannot drop |
 | `crates/gatter-cli` | binary `gatter`, the one crate that does IO (not a kernel crate): `check`, `run`, `explore`, `search`, `kpi`, `learn` over a file, YAML on stdout, the refusal or scenario failure as YAML on stderr, exit codes in `gatter --help`; `search` runs variants on scoped threads |
-| `crates/gatter-xtask` | repository tasks, a tool crate that does IO (not a kernel crate): the test step, the CI path classifier, the budget proof |
+| `crates/gatter-xtask` | repository tasks, a tool crate that does IO (not a kernel crate): the test step, the CI path classifier, the budget proof; its tests hold `release.yml` and the release scripts |
 | `.config/nextest.toml` | nextest profiles `default` and `ci`: a test is killed at 60 s; JUnit report for the ten slowest tests |
 | `.github/workflows/check.yml` | CI job `check`: passes a planning-only change without build or test, else runs `task check` with `NEXTEST_PROFILE=ci` |
 | `.github/workflows/shared-gates.yml` | the organization's shared source gates |
+| `.github/workflows/release.yml`, `.github/scripts/` | the release build: three Linux archives, `SHA256SUMS` and notes, as an artifact; creates no release (§ Release) |
+| `CHANGELOG.md` | the changes of each release, newest first; the release notes are cut from it |
 
 ## Gate
 
@@ -68,6 +70,106 @@ Next: widening the other layers. Public repository.
   2,187 variants held to the exhaustive front.
 - CI's path list is `gatter-xtask classify-paths`: `.engineering/**` and `*.md` outside `crates/`
   are planning or prose; any other path, or no path, runs the full gate.
+
+## Release
+
+A release is the workspace version at a bare tag (`0.1.0`): three Linux archives of the `gatter`
+binary (built against glibc for `x86_64` and `aarch64`, and static for `x86_64` with musl, which
+runs on a host with any C library), `SHA256SUMS`, and notes cut from `CHANGELOG.md`. The workflow
+builds and the bot publishes: `.github/workflows/release.yml` has `contents: read` and creates no
+tag and no release. A tag and a release are publications, so they wait for the owner's order.
+
+### Changelog lines
+
+- `CHANGELOG.md` is in the Keep a Changelog 1.1.0 form, newest section first. The first section
+  is the next release, `## [<version>] - Unreleased`; each released one is
+  `## [<version>] - <YYYY-MM-DD>` with a date of the calendar. Below a section stand only the
+  headings `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed` and
+  `### Security`, and below a heading one bullet per change, on one line.
+- A change a user of the repository notices writes its line under the first section, in the
+  same change. A line says what a user gets; a story id alone is no line.
+- `[workspace.package].version` always has a section; a test of `gatter-xtask` holds it.
+
+### Dry runs
+
+`release.yml` runs as a dry run, which builds and uploads everything and tags nothing:
+
+- on a pull request that changes `release.yml`, `.github/scripts/**`, `CHANGELOG.md` or
+  `Cargo.toml`, for the version of `[workspace.package]`;
+- on `workflow_dispatch` with the input `version`, which must equal the workspace version
+  (once `release.yml` is on `main`).
+
+A dry run accepts the section `## [<version>] - Unreleased`; a tag does not.
+
+### Steps
+
+The git and GitHub commands of the bot are `b10x-gates bot -- <git command>` and
+`b10x-gates gh --repository beyond10x/gatter -- <gh command>`.
+
+1. On the owner's order, branch `release/<version>` from `main` with one commit
+   `release: gatter <version>` that holds `version` in `[workspace.package]` of `Cargo.toml`,
+   `Cargo.lock` as `cargo build` rewrites it, and in `CHANGELOG.md` the date in place of
+   `Unreleased` in the section of the version. `sh .github/scripts/release-check.sh <version>`
+   passes and `slot task check` is green on that commit.
+2. A bot pull request from the branch to `main`; its dry run of `release.yml` is green. The bot
+   merges it with a merge commit when its required checks are green.
+3. An annotated tag `<version>` on that merge commit, made and pushed by the bot:
+   `tag -a <version> -m "gatter <version>" <commit>`, then `push origin <version>`.
+4. The tag starts `Release`. Job `gate` runs `release-check.sh` and `task check`; `package`
+   builds `gatter` for each target with `--remap-path-prefix` (`no-home-path.sh` refuses a
+   binary that names a home directory), checks the musl binary with `static-check.sh` and runs
+   its `--version` in the Alpine image pinned by digest, and writes
+   `gatter-<version>-<target>.tar.gz` with `release-package.sh archive`, which refuses a binary
+   that does not print `gatter <version>`; `bundle` writes `SHA256SUMS` and `notes.md` and
+   uploads the artifact `gatter-<version>-release`. Wait for the run in the background, then
+   download its artifact and verify it, both read-only:
+
+   ```console
+   gh run download <run> --repo beyond10x/gatter -n gatter-<version>-release -D target/release-assets
+   (cd target/release-assets && sha256sum -c SHA256SUMS)
+   ```
+
+5. The bot creates the release; a refusal of the publishing gate is reported and not worked
+   around:
+
+   ```console
+   b10x-gates gh --repository beyond10x/gatter -- release create <version> --verify-tag \
+     --title "gatter <version>" --notes-file target/release-assets/notes.md \
+     target/release-assets/gatter-<version>-x86_64-unknown-linux-gnu.tar.gz \
+     target/release-assets/gatter-<version>-aarch64-unknown-linux-gnu.tar.gz \
+     target/release-assets/gatter-<version>-x86_64-unknown-linux-musl.tar.gz \
+     target/release-assets/SHA256SUMS
+   ```
+
+6. `sh .github/scripts/release-verify.sh <version>` exits 0; only then is the release reported
+   as released. It reads the published release with `gh`, read-only: no draft and no
+   prerelease, author `b10x-bot[bot]`, the three archives and `SHA256SUMS` and no other asset,
+   `sha256sum -c` passes, each archive holds `gatter`, `LICENSE` and `README.md` as regular files
+   and nothing else, and the gnu and musl `x86_64` binaries print `gatter <version>` (the musl
+   one after `static-check.sh`). It needs `jq` and `readelf`.
+
+A tag whose run fails because of the tree stays: it is never moved or deleted and gets no
+release. The fix lands by pull request and the next patch version is cut by the same steps. A
+run that failed because of the runner is started again once by the bot
+(`run rerun <run>`).
+
+### The scripts
+
+`.github/scripts/`, POSIX sh; their cases are Rust tests in `gatter-xtask`
+(`tests/release.rs` reads `release.yml`, `tests/release_scripts.rs` runs the scripts on fixture
+trees with stand-in binaries and a stand-in `readelf`).
+
+- `release-check.sh [--dry-run] <version>`: the version is the workspace version, and the
+  changelog has its dated section (or, with `--dry-run`, its `Unreleased` one) with at least
+  one change line under a heading.
+- `release-package.sh`: `targets`, `assets <version>` and `version` name what a release is built
+  for, what it carries and the workspace version; `archive`, `sums` and `notes` write the
+  archive, `SHA256SUMS` and the notes. A new target is one word in `targets` and one entry in
+  the matrix, and the test that pins both.
+- `release-verify.sh <version>`: the checks of step 6; with `--description <file> --assets
+  <directory>` it reads a release description and the assets from disk and calls no `gh`.
+- `static-check.sh <binary>`: no `NEEDED` entry and no `INTERP` program header.
+- `no-home-path.sh <file>`: the file names no `/home/` and no `$HOME/`.
 
 ## Planning
 
