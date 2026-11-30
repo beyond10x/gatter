@@ -3,6 +3,8 @@
 mod assignment;
 mod composite;
 mod kind;
+mod kpi_sections;
+mod kpis;
 mod meta;
 mod nesting;
 mod sections;
@@ -17,6 +19,11 @@ pub use kind::{
     AbsentPolicy, ComponentKind, Contract, KindScenario, KindSignature, KindTick, OnlyFor, Opaque,
     Outcome, ParamRef, Parameter, ParameterSort, Port, PortEach, PortEntry, PortFields, Ports,
 };
+pub use kpi_sections::{
+    FindingKind, FrontMember, GeneticExpect, GeneticParameters, GeneticSection, KpiExpect,
+    KpiFinding, KpiReading, KpiSection, KpiValues,
+};
+pub use kpis::{KpiBetter, KpiCompose, KpiDeclaration, Measure, MuxBranch, Term};
 pub use meta::{Constant, Field, Meta, RefusalEntry, Rule, Shape, TypeConstructor, Word, WordSet};
 pub use sections::{
     CheckExpect, CheckSection, Edit, ExpectedPropertyFailure, ExpectedRefusal,
@@ -58,6 +65,8 @@ pub struct CompositeDocument {
     pub explore: Option<ExploreSection>,
     /// The search and what it gives.
     pub search: Option<SearchSection>,
+    /// The KPI values `kpi` must give.
+    pub kpi: Option<KpiSection>,
     /// The refusal a command must give; a document with it carries no `expect`.
     pub refuse: Option<ExpectedRefusal>,
 }
@@ -80,6 +89,8 @@ struct RawDocument {
     explore: Option<ExploreSection>,
     #[serde(default)]
     search: Option<SearchSection>,
+    #[serde(default)]
+    kpi: Option<KpiSection>,
     #[serde(default)]
     refuse: Option<ExpectedRefusal>,
 }
@@ -179,6 +190,7 @@ fn assemble(raw: RawDocument) -> Result<Document, Refusal> {
         check,
         explore,
         search,
+        kpi,
         refuse,
     } = raw;
     if format != FORMAT {
@@ -206,6 +218,7 @@ fn assemble(raw: RawDocument) -> Result<Document, Refusal> {
             check,
             explore,
             search,
+            kpi,
             refuse,
         })));
     }
@@ -214,6 +227,7 @@ fn assemble(raw: RawDocument) -> Result<Document, Refusal> {
         ("check", check.is_some()),
         ("explore", explore.is_some()),
         ("search", search.is_some()),
+        ("kpi", kpi.is_some()),
         ("refuse", refuse.is_some()),
     ];
     if let Some((key, _)) = sections.iter().find(|(_, present)| *present) {

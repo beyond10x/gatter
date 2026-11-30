@@ -197,10 +197,12 @@ pub struct Parameter {
     /// Sort `count`, required there: the least value. Sort `names`: the fewest names, 1 when
     /// absent.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::plain::option_integer")]
     pub min: Option<i64>,
     /// Sort `count`, required there: the greatest value, at least `min`. Sort `names`: the most
     /// names, no most when absent.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::plain::option_integer")]
     pub max: Option<i64>,
     /// Where the parameter is given; absent for always.
     #[serde(default)]
@@ -250,6 +252,7 @@ pub enum ParameterSort {
 pub struct Contract {
     /// Ticks from an input to an output: 0 makes every output depend on every input within the
     /// tick (rule T1); 1 or more makes none.
+    #[serde(deserialize_with = "crate::plain::integer")]
     pub latency: u32,
     /// The type of the kind's state; `None` for a kind without state.
     #[serde(default)]

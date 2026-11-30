@@ -1,0 +1,35 @@
+# Every figure is within kpi_value_limit = 1,000,000,000 (spec/meta/constants.yaml), and so is the
+# expectation of the `mux`, 600,000,000. Its numerator is not: 1 x 600,000,000 + 1 x 600,000,000 =
+# 1,200,000,000. The limit bounds every value of a composition, a `mux` numerator included (rule
+# `kpi-compose`), so `kpi` refuses the composition as `InvalidKpi` at the composite whose structure
+# is walked, the detail naming the KPI. `check` admits the document.
+format: gatter/1
+composite:
+  name: tiny
+  summary: Two gates, one of them chosen by a selector, each at a cost near the limit.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+    - {name: w, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+    - {name: h, kind: or, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: x, to: h.a}
+    - {from: y, to: h.b}
+    - {from: g.z, to: z}
+    - {from: h.z, to: w}
+  structure:
+    mux:
+      - {weight: 1, of: g}
+      - {weight: 1, of: h}
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 600000000, or: 600000000}}
+refuse:
+  command: kpi
+  word: InvalidKpi
+  at: tiny

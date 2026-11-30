@@ -1,0 +1,24 @@
+# A composite with a `kpis` key and no `structure`: the structure is there exactly when `kpis` is
+# (shape `composite`, key `structure`), so the reader refuses the document, for every command, at
+# the key that is there.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate and a cost with no structure to compose over.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2}}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.kpis

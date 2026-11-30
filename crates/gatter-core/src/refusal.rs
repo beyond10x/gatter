@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// A refusal word of the slice.
+/// A refusal word (`spec/meta/refusals.yaml`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RefusalWord {
     /// The first key is not `format` or its value is not `gatter/1`.
@@ -35,11 +35,13 @@ pub enum RefusalWord {
     SearchTooLarge,
     /// The flattened circuit has more atom instances than the flatten limit.
     CircuitTooLarge,
+    /// The KPIs of a document `check` admits cannot be derived or measured.
+    InvalidKpi,
 }
 
 impl RefusalWord {
     /// Every word, in the order of `spec/meta/refusals.yaml`.
-    pub const ALL: [RefusalWord; 14] = [
+    pub const ALL: [RefusalWord; 15] = [
         RefusalWord::UnsupportedFormat,
         RefusalWord::MalformedDocument,
         RefusalWord::UnknownKind,
@@ -54,6 +56,7 @@ impl RefusalWord {
         RefusalWord::ExplorationTooLarge,
         RefusalWord::SearchTooLarge,
         RefusalWord::CircuitTooLarge,
+        RefusalWord::InvalidKpi,
     ];
 
     /// The word as documents spell it.
@@ -73,6 +76,7 @@ impl RefusalWord {
             RefusalWord::ExplorationTooLarge => "ExplorationTooLarge",
             RefusalWord::SearchTooLarge => "SearchTooLarge",
             RefusalWord::CircuitTooLarge => "CircuitTooLarge",
+            RefusalWord::InvalidKpi => "InvalidKpi",
         }
     }
 }
@@ -83,7 +87,7 @@ impl fmt::Display for RefusalWord {
     }
 }
 
-/// A command of the slice.
+/// A command of `gatter`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Command {
@@ -93,8 +97,10 @@ pub enum Command {
     Run,
     /// Explores a composite exhaustively.
     Explore,
-    /// Searches the variants of a composite.
+    /// Searches the variants of a composite, exhaustively or genetically.
     Search,
+    /// Derives and measures the KPIs of a composite.
+    Kpi,
 }
 
 /// A refusal: its word, the place at fault and a message for people.

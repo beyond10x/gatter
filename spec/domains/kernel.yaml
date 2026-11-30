@@ -104,20 +104,91 @@ types:
   - name: gatter.kernel.SearchMode
     kind: enum
     naming:
-      summary: The search modes of the slice; `fit` comes with the KPI story.
+      summary: "The mode of a document's search result: `exhaustive`. The genetic search is not a mode of the file: `gatter search --genetic` chooses it and `genetic` holds its parameters (rule `genetic`); `fit` comes with a later story."
     variants: [exhaustive]
 
   - name: gatter.kernel.Verdict
     kind: enum
     naming:
-      summary: "A variant's verdict, decided in this order: `stillborn` (refused by `check`), `fails-scenarios` (a scenario of the base fails), `fails-property` (a required property fails in exploration), `passes`."
-    variants: [stillborn, fails-scenarios, fails-property, passes]
+      summary: "A variant's verdict, decided in this order: `stillborn` (refused by `check`), `fails-scenarios` (a scenario of the base fails), `fails-property` (a required property fails in exploration), `out-of-bounds` (a KPI of the variant is outside its declared bounds; only when the composite declares KPIs), `passes`."
+    variants: [stillborn, fails-scenarios, fails-property, out-of-bounds, passes]
 
   - name: gatter.kernel.Command
     kind: enum
     naming:
-      summary: The commands of the slice (design § 10.1).
-    variants: [check, run, explore, search]
+      summary: The commands of the slice (design § 10.1) and `kpi` (design § 7.4).
+    variants: [check, run, explore, search, kpi]
+
+  - name: gatter.kernel.KpiId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.FindingId
+    kind: newtype
+    of: Uuid
+
+  - name: gatter.kernel.KpiBetter
+    kind: enum
+    naming:
+      summary: Which way a KPI is better (design § 7.4), as the ratchet form `lower` or `higher`.
+    variants: [lower, higher]
+
+  - name: gatter.kernel.KpiCompose
+    kind: enum
+    naming:
+      summary: "How a KPI composes (design § 7.4; rule `kpi-compose`, `spec/meta/semantics.yaml`): `additive` (a sum everywhere), `critical` (a sum in series, the greatest in parallel), `reliability` (a product in series, one minus the product of the complements over a fallback), `measured` (no rule; the value comes from the scenarios)."
+    variants: [additive, critical, reliability, measured]
+
+  - name: gatter.kernel.FindingKind
+    kind: enum
+    naming:
+      summary: "What `gatter kpi` reports (rule `kpi`): `gap`, the derived and the measured value of a KPI differ by more than its tolerance, and `out-of-bounds`, a value is outside its bounds."
+    variants: [gap, out-of-bounds]
+
+  - name: gatter.kernel.FrontMember
+    kind: struct
+    naming:
+      summary: "One variant of a Pareto front (rule `front`): its delta and the value of every KPI, by KPI name."
+    fields:
+      - name: delta
+        type: List<gatter.kernel.Edit>
+      - name: kpis
+        type: Map<gatter.kernel.Name, Binary64>
+
+  - name: gatter.kernel.GeneticParameters
+    kind: struct
+    naming:
+      summary: "The parameters of a genetic search as a document writes them (`search.genetic`, rule `genetic`); a key a document leaves out has its default (seed 0, population 16, generations 20, crossover 80, mutation 30)."
+    fields:
+      - name: seed
+        type: Optional<Integer>
+        summary: From 0 to 18446744073709551615; seeds the generator of rule `prng`.
+      - name: population
+        type: Optional<Integer>
+        summary: At least 2.
+      - name: generations
+        type: Optional<Integer>
+        summary: At least 1; `population` times `generations` plus one is at most `search_limit`.
+      - name: crossover
+        type: Optional<Integer>
+        summary: From 0 to 100, a percent.
+      - name: mutation
+        type: Optional<Integer>
+        summary: From 0 to 100, a percent.
+
+  - name: gatter.kernel.GeneticResult
+    kind: struct
+    naming:
+      summary: "What `gatter search --genetic` prints (rule `genetic`): the seed used, the distinct variants evaluated and how many of them were stillborn, and the Pareto front over every evaluated variant."
+    fields:
+      - name: seed
+        type: Integer
+      - name: evaluated
+        type: Integer
+      - name: stillborn
+        type: Integer
+      - name: front
+        type: List<gatter.kernel.FrontMember>
 
   - name: gatter.kernel.RefusalWord
     kind: enum
@@ -138,6 +209,7 @@ types:
       - ExplorationTooLarge
       - SearchTooLarge
       - CircuitTooLarge
+      - InvalidKpi
 
   - name: gatter.kernel.ScenarioFailure
     kind: struct
@@ -475,6 +547,9 @@ entities:
         type: String
       - name: kind_id
         type: gatter.kernel.KindId
+      - name: structure
+        type: Optional<Json>
+        summary: "How the instances compose for every KPI with a rule (rule `kpi-compose`, `spec/meta/documents.yaml`, shape `term`): an instance name, or one of `series`, `parallel`, `fallback` and `mux`. Present on the top composite and on every entry exactly when the top composite has a `kpis` key."
     relations:
       # A composite is a component (design § 3.6) and declares exactly one kind, which holds its
       # exposed ports, contract and scenarios. The owner decided `owns`; ESS refuses an `owns`
@@ -500,6 +575,89 @@ entities:
         target: gatter.kernel.Property
         cardinality: many
         via: composite_id
+      # The KPIs are part of the top composite's contract (design § 7.4); an entry has none.
+      - name: kpis
+        kind: owns
+        target: gatter.kernel.Kpi
+        cardinality: many
+        via: composite_id
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Kpi
+    naming:
+      summary: "A KPI of a composite (design § 7.4): a name, a unit, which way is better, optional bounds, how it composes and how scenarios measure it; an entry of `kpis`. It has up to two values, derived by its rule over the composite's `structure` and measured over the scenarios, kept side by side (rules `kpi`, `kpi-compose`, `kpi-measure`, `spec/meta/semantics.yaml`)."
+    identity:
+      name: kpi_id
+      type: gatter.kernel.KpiId
+    fields:
+      - name: composite_id
+        type: gatter.kernel.CompositeId
+      - name: name
+        type: gatter.kernel.Name
+        summary: Unique among the KPIs of the composite; its place in the list orders every vector and every finding.
+      - name: unit
+        type: String
+        summary: "One non-empty line; `probability` goes with the compose words `reliability` and `measured`."
+      - name: better
+        type: gatter.kernel.KpiBetter
+      - name: min
+        type: Optional<Binary64>
+        summary: The least value the KPI may have; at most `max`.
+      - name: max
+        type: Optional<Binary64>
+        summary: The greatest value the KPI may have.
+      - name: compose
+        type: gatter.kernel.KpiCompose
+      - name: figures
+        type: Map<gatter.kernel.Name, Binary64>
+        summary: The value of an instance of each atom or opaque kind, by kind name; empty for `measured`, which takes no figures.
+      - name: measure
+        type: Optional<Json>
+        summary: "`{count: <predicate>}` or `{share: <predicate>}`, read over every tick of every scenario (rule `kpi-measure`); required for `measured`."
+      - name: tolerance
+        type: Optional<Binary64>
+        summary: At least 0; given exactly when the KPI has a rule and a `measure`, and the gap above which `kpi` reports a finding.
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  - name: gatter.kernel.Finding
+    naming:
+      summary: "A fact `gatter kpi` reports about the base circuit (rule `kpi`): a `gap` between the derived and the measured value of a KPI beyond its tolerance, or a value `out-of-bounds`. A finding is a result and changes no exit code."
+    identity:
+      name: finding_id
+      type: gatter.kernel.FindingId
+    fields:
+      - name: kpi_id
+        type: gatter.kernel.KpiId
+      - name: finding
+        type: gatter.kernel.FindingKind
+      - name: derived
+        type: Optional<Binary64>
+      - name: measured
+        type: Optional<Binary64>
+      - name: gap
+        type: Optional<Binary64>
+        summary: The absolute difference of the derived and the measured value; `gap` only.
+      - name: tolerance
+        type: Optional<Binary64>
+      - name: value
+        type: Optional<Binary64>
+        summary: The value outside its bounds; `out-of-bounds` only.
+      - name: min
+        type: Optional<Binary64>
+      - name: max
+        type: Optional<Binary64>
+    relations:
+      - name: kpi
+        kind: references
+        target: gatter.kernel.Kpi
+        cardinality: one
+        via: kpi_id
     lifecycle:
       initial: Declared
       states: [Declared]
@@ -687,6 +845,12 @@ entities:
       - name: product
         type: Integer
         summary: The number of variants, the product of the points' value counts; the base circuit is one of them.
+      - name: genetic
+        type: Optional<gatter.kernel.GeneticParameters>
+        summary: "The parameters of the genetic search (`gatter search --genetic`, rule `genetic`); absent, every parameter has its default."
+      - name: front
+        type: List<gatter.kernel.FrontMember>
+        summary: "The Pareto front of the rows with the verdict `passes` (rule `front`); empty when the composite declares no KPI."
     invariants:
       - product >= 1
     relations:
@@ -745,6 +909,12 @@ entities:
       - name: property
         type: Optional<gatter.kernel.PropertyFailure>
         summary: The first required property a `fails-property` variant fails, with its shortest failing trace.
+      - name: kpis
+        type: Optional<Map<gatter.kernel.Name, Binary64>>
+        summary: "`passes` and `out-of-bounds` rows of a composite that declares KPIs: the value of every KPI of the variant (rule `front`)."
+      - name: broken
+        type: Optional<gatter.kernel.Name>
+        summary: "`out-of-bounds` only: the first KPI, in declaration order, whose value is outside its bounds."
     relations:
       - name: variant
         kind: references

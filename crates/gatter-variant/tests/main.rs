@@ -3,6 +3,7 @@
 mod adversary;
 mod example;
 mod executor;
+mod genetic;
 mod nested;
 mod opaque;
 mod refusals;

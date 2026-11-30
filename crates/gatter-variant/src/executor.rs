@@ -6,7 +6,8 @@ use gatter_core::{Edit, Refusal, SearchResultRow};
 /// A variant: the base composite plus a sparse delta (design § 7.2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Variant {
-    /// Its position in the search's enumeration order, from 0; the base circuit is 0.
+    /// Its place in the batch: in an `exhaustive` search its position in the enumeration order,
+    /// from 0, the base circuit 0; in a genetic search its position in the batch.
     pub index: usize,
     /// The points whose value is not the base value, in point order; `[]` is the base circuit.
     pub delta: Vec<Edit>,

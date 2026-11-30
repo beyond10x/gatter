@@ -1545,3 +1545,634 @@ composite:
         }
     }
 }
+
+/// Adversarial cases against the rules `kpi`, `kpi-compose`, `kpi-measure` and `genetic` (the
+/// reader's half) of `spec/meta/semantics.yaml`, each with its expected value worked out by hand
+/// from the rule text.
+mod kpi_rules {
+    use gatter_core::{
+        CompositeDocument, Document, FindingKind, KpiExpect, Number, Refusal, RefusalWord,
+        RunError, kpi_document, read,
+    };
+
+    /// `x` and `y` into `g` (and), `h` (or) and `m` (xor), `m` driven by `g` and `h`, out as `z`.
+    fn flat(structure: &str, kpis: &str, scenarios: &str) -> String {
+        format!(
+            "\
+format: gatter/1
+composite:
+  name: tri
+  summary: Three gates.
+  inputs:
+    - {{name: x, type: bool}}
+    - {{name: y, type: bool}}
+  outputs:
+    - {{name: z, type: bool}}
+  instances:
+    - {{name: g, kind: and, params: {{t: bool}}}}
+    - {{name: h, kind: or, params: {{t: bool}}}}
+    - {{name: m, kind: xor, params: {{t: bool}}}}
+  connections:
+    - {{from: x, to: g.a}}
+    - {{from: y, to: g.b}}
+    - {{from: x, to: h.a}}
+    - {{from: y, to: h.b}}
+    - {{from: g.z, to: m.a}}
+    - {{from: h.z, to: m.b}}
+    - {{from: m.z, to: z}}
+{scenarios}{structure}  kpis:
+{kpis}"
+        )
+    }
+
+    /// g.z is true on the first tick only; z is false, true, false.
+    const TICKS: &str = "  scenarios:
+    - name: walk
+      ticks:
+        - {in: {x: true, y: true}, out: {z: false}}
+        - {in: {x: true, y: false}, out: {z: true}}
+        - {in: {x: false, y: false}, out: {z: false}}
+";
+
+    /// `inner` (u: and, v: or) inside `outer` (f: inner, w: xor) inside `top` (e: outer, g: and);
+    /// `{inner}`, `{outer}` and `{top}` are each composite's `structure` lines.
+    fn nested(inner: &str, outer: &str, top: &str, kpis: &str) -> String {
+        format!(
+            "\
+format: gatter/1
+composites:
+  - name: inner
+    summary: An and into an or.
+    inputs: [{{name: p, type: bool}}, {{name: r, type: bool}}]
+    outputs: [{{name: z, type: bool}}]
+    instances:
+      - {{name: u, kind: and, params: {{t: bool}}}}
+      - {{name: v, kind: or, params: {{t: bool}}}}
+    connections:
+      - {{from: p, to: u.a}}
+      - {{from: r, to: u.b}}
+      - {{from: u.z, to: v.a}}
+      - {{from: r, to: v.b}}
+      - {{from: v.z, to: z}}
+{inner}  - name: outer
+    summary: An inner into a xor.
+    inputs: [{{name: p, type: bool}}, {{name: r, type: bool}}]
+    outputs: [{{name: z, type: bool}}]
+    instances:
+      - {{name: f, kind: inner}}
+      - {{name: w, kind: xor, params: {{t: bool}}}}
+    connections:
+      - {{from: p, to: f.p}}
+      - {{from: r, to: f.r}}
+      - {{from: f.z, to: w.a}}
+      - {{from: r, to: w.b}}
+      - {{from: w.z, to: z}}
+{outer}composite:
+  name: top
+  summary: An outer into an and.
+  inputs: [{{name: x, type: bool}}, {{name: y, type: bool}}]
+  outputs: [{{name: z, type: bool}}]
+  instances:
+    - {{name: e, kind: outer}}
+    - {{name: g, kind: and, params: {{t: bool}}}}
+  connections:
+    - {{from: x, to: e.p}}
+    - {{from: y, to: e.r}}
+    - {{from: e.z, to: g.a}}
+    - {{from: y, to: g.b}}
+    - {{from: g.z, to: z}}
+  scenarios:
+    - name: walk
+      ticks:
+        - {{in: {{x: true, y: true}}, out: {{z: false}}}}
+        - {{in: {{x: true, y: false}}, out: {{z: false}}}}
+        - {{in: {{x: false, y: false}}, out: {{z: false}}}}
+{top}  kpis:
+{kpis}"
+        )
+    }
+
+    const INNER: &str = "    structure:\n      series: [u, v]\n";
+    const OUTER: &str = "    structure:\n      parallel: [f, w]\n";
+    const TOP: &str = "  structure:\n    series: [e, g]\n";
+
+    fn parsed(text: &str) -> Result<CompositeDocument, Refusal> {
+        match read(text)? {
+            Document::Composite(document) => Ok(*document),
+            other => panic!("not a composite document: {other:?}"),
+        }
+    }
+
+    fn report(text: &str) -> KpiExpect {
+        let document = parsed(text).unwrap_or_else(|refusal| panic!("refused: {refusal}"));
+        kpi_document(&document).unwrap_or_else(|error| panic!("kpi: {error:?}"))
+    }
+
+    fn values(text: &str) -> Vec<(Option<f64>, Option<f64>)> {
+        report(text)
+            .kpis
+            .iter()
+            .map(|reading| {
+                (
+                    reading.derived.map(Number::get),
+                    reading.measured.map(Number::get),
+                )
+            })
+            .collect()
+    }
+
+    fn kpi_refusal(text: &str) -> (RefusalWord, String) {
+        let document = parsed(text).unwrap_or_else(|refusal| panic!("reader refused: {refusal}"));
+        match kpi_document(&document) {
+            Err(RunError::Refused(refusal)) => (refusal.word, refusal.at),
+            other => panic!("kpi must refuse: {other:?}"),
+        }
+    }
+
+    fn reader_refusal(text: &str) -> (RefusalWord, String) {
+        match parsed(text) {
+            Ok(_) => panic!("the reader admits a document it must refuse:\n{text}"),
+            Err(refusal) => (refusal.word, refusal.at),
+        }
+    }
+
+    fn malformed(at: &str) -> (RefusalWord, String) {
+        (RefusalWord::MalformedDocument, at.to_owned())
+    }
+
+    fn one(name: &str, rest: &str) -> String {
+        format!("    - {{name: {name}, {rest}}}\n")
+    }
+
+    /// Rule `kpi-compose`, each word over a structure nested three levels: inner is series
+    /// [u, v], outer parallel [f, w], top series [e, g]; figures and 2, or 5, xor 3, and the
+    /// probabilities and 0.5, or 0.25, xor 0.75.
+    #[test]
+    fn every_word_composes_through_entries_two_levels_deep() {
+        let kpis = [
+            one(
+                "cost",
+                "unit: units, better: lower, compose: additive, figures: {and: 2, or: 5, xor: 3}",
+            ),
+            one(
+                "depth",
+                "unit: ticks, better: lower, compose: critical, figures: {and: 2, or: 5, xor: 3}",
+            ),
+            one(
+                "rate",
+                "unit: probability, better: higher, compose: reliability, \
+                 figures: {and: 0.5, or: 0.25, xor: 0.75}",
+            ),
+        ]
+        .concat();
+        // cost: inner 2 + 5 = 7; outer 7 + 3 = 10; top 10 + 2 = 12.
+        // depth: inner 7; outer max(7, 3) = 7; top 7 + 2 = 9.
+        // rate: inner 0.5 x 0.25 = 0.125; outer 0.125 x 0.75 = 0.09375; top x 0.5 = 0.046875.
+        assert_eq!(
+            values(&nested(INNER, OUTER, TOP, &kpis)),
+            [
+                (Some(12.0), None),
+                (Some(9.0), None),
+                (Some(0.046_875), None)
+            ]
+        );
+        // The outer as a fallback: reliability 1 - (1 - 0.125)(1 - 0.75) = 1 - 0.21875.
+        let fallback = "    structure:\n      fallback: [f, w]\n";
+        assert_eq!(
+            values(&nested(INNER, fallback, TOP, &kpis)),
+            [
+                (Some(12.0), None),
+                (Some(9.0), None),
+                (Some(0.781_25 * 0.5), None)
+            ]
+        );
+    }
+
+    /// Rule `kpi-compose`: `mux` is (w1 v1 + ... + wn vn) / (w1 + ... + wn) for every word,
+    /// the weights at both ends of their range, a branch a term of its own.
+    #[test]
+    fn mux_is_the_weighted_expectation_for_every_word_and_any_branch() {
+        let structure = "  structure:\n    mux:\n      - {weight: 1000, of: g}\n      - {weight: 1, of: {parallel: [h, m]}}\n";
+        let kpis = [
+            one(
+                "cost",
+                "unit: units, better: lower, compose: additive, figures: {and: 2, or: 5, xor: 3}",
+            ),
+            one(
+                "depth",
+                "unit: ticks, better: lower, compose: critical, figures: {and: 2, or: 5, xor: 3}",
+            ),
+            one(
+                "rate",
+                "unit: probability, better: higher, compose: reliability, \
+                 figures: {and: 0.5, or: 0.25, xor: 0.75}",
+            ),
+        ]
+        .concat();
+        let expected = [
+            (1000.0 * 2.0 + 1.0 * 8.0) / 1001.0,
+            (1000.0 * 2.0 + 1.0 * 5.0) / 1001.0,
+            (1000.0 * 0.5 + 1.0 * (0.25 * 0.75)) / 1001.0,
+        ];
+        let got: Vec<f64> = values(&flat(structure, &kpis, ""))
+            .into_iter()
+            .map(|(derived, _)| derived.expect("a derived value"))
+            .collect();
+        assert_eq!(got, expected);
+        for weight in ["0", "1001", "-1", "1.5"] {
+            let structure = format!(
+                "  structure:\n    mux:\n      - {{weight: {weight}, of: g}}\n      - {{weight: 1, of: h}}\n"
+            );
+            assert_eq!(
+                reader_refusal(&flat(&structure, &kpis, "")),
+                malformed("composite.structure"),
+                "weight {weight}"
+            );
+        }
+    }
+
+    /// Rule `kpi-compose`: an empty list of operands is no term (shape `term`).
+    #[test]
+    fn an_empty_operand_list_is_refused_at_the_structure() {
+        let kpis = one(
+            "cost",
+            "unit: units, better: lower, compose: additive, figures: {and: 2, or: 5, xor: 3}",
+        );
+        for structure in [
+            "  structure:\n    series: []\n",
+            "  structure:\n    series: [g, {fallback: []}]\n",
+            "  structure:\n    mux: []\n",
+            "  structure:\n    series: [g]\n    parallel: [h]\n",
+        ] {
+            assert_eq!(
+                reader_refusal(&flat(structure, &kpis, "")),
+                malformed("composite.structure"),
+                "{structure}"
+            );
+        }
+    }
+
+    /// Rule `kpi-compose`, step 2 of rule `kpi`: each fault inside an entry two levels down is
+    /// named at `<path>/<name>`, the path through the instances.
+    #[test]
+    fn a_fault_inside_a_nested_entry_is_named_at_its_full_path() {
+        let cost = one(
+            "cost",
+            "unit: units, better: lower, compose: additive, figures: {and: 2, or: 5, xor: 3}",
+        );
+        let invalid = |at: &str| (RefusalWord::InvalidKpi, at.to_owned());
+        let twice = "    structure:\n      series: [u, v, u]\n";
+        assert_eq!(
+            kpi_refusal(&nested(twice, OUTER, TOP, &cost)),
+            invalid("top/e/f/u")
+        );
+        let unknown = "    structure:\n      series: [u, q]\n";
+        assert_eq!(
+            kpi_refusal(&nested(unknown, OUTER, TOP, &cost)),
+            (RefusalWord::UnknownInstance, "top/e/f/q".to_owned())
+        );
+        // A composite with no structure beside a `kpis` key is the reader's refusal at
+        // `composite.kpis` (shape `composite`, key `structure`), at every depth.
+        for missing in [
+            nested("", OUTER, TOP, &cost),
+            nested(INNER, "", TOP, &cost),
+            nested(INNER, OUTER, "", &cost),
+        ] {
+            assert_eq!(reader_refusal(&missing), malformed("composite.kpis"));
+        }
+        let no_or = one(
+            "cost",
+            "unit: units, better: lower, compose: additive, figures: {and: 2, xor: 3}",
+        );
+        assert_eq!(
+            kpi_refusal(&nested(INNER, OUTER, TOP, &no_or)),
+            invalid("top/e/f/v")
+        );
+    }
+
+    /// Rule `kpi-measure`: a measure reads the ports of instances at any depth, by the path
+    /// without the top composite's name. `e/f/u.z` (and of x, y) is true on the first tick.
+    #[test]
+    fn a_measure_reads_a_port_two_levels_deep() {
+        let kpis = [
+            one(
+                "highs",
+                "unit: ticks, better: lower, compose: measured, measure: {count: {eq: [e/f/u.z, true]}}",
+            ),
+            one(
+                "share",
+                "unit: probability, better: lower, compose: measured, measure: {share: {eq: [e/f/u.z, true]}}",
+            ),
+        ]
+        .concat();
+        assert_eq!(
+            values(&nested(INNER, OUTER, TOP, &kpis)),
+            [(None, Some(1.0)), (None, Some(1.0 / 3.0))]
+        );
+    }
+
+    /// Rule `kpi`: a gap equal to the tolerance is no finding, one binary64 above it is, in
+    /// both directions (derived above and below measured), and either way the result is no
+    /// refusal. Derived `cost` is the figure of `g`; measured is the count of ticks with g.z
+    /// true, 1.
+    #[test]
+    fn the_tolerance_edge_holds_in_both_directions() {
+        let kpis = |figure: &str, tolerance: &str| {
+            one(
+                "cost",
+                &format!(
+                    "unit: units, better: lower, compose: additive, \
+                     figures: {{and: {figure}, or: 0, xor: 0}}, \
+                     measure: {{count: {{eq: [g.z, true]}}}}, tolerance: {tolerance}"
+                ),
+            )
+        };
+        let structure = "  structure: g\n";
+        let gaps = |figure: &str, tolerance: &str| -> Vec<(FindingKind, Option<f64>)> {
+            report(&flat(structure, &kpis(figure, tolerance), TICKS))
+                .findings
+                .iter()
+                .map(|finding| (finding.finding, finding.gap.map(Number::get)))
+                .collect()
+        };
+        assert_eq!(gaps("3", "2"), [], "a gap of 2 at a tolerance of 2");
+        assert_eq!(
+            gaps("3", "1.9999999999999998"),
+            [(FindingKind::Gap, Some(2.0))],
+            "a gap of 2 one binary64 above the tolerance"
+        );
+        assert_eq!(
+            gaps("0", "1"),
+            [],
+            "measured above derived, at the tolerance"
+        );
+        assert_eq!(
+            gaps("0", "0.9999999999999999"),
+            [(FindingKind::Gap, Some(1.0))]
+        );
+        assert_eq!(gaps("1", "0"), [], "no gap at a tolerance of 0");
+        assert_eq!(
+            reader_refusal(&flat(structure, &kpis("1", "-0.5"), TICKS)),
+            malformed("composite.kpis[0].tolerance")
+        );
+    }
+
+    /// Rule `kpi`: a value equal to a bound is inside it; one binary64 past it is a finding.
+    #[test]
+    fn a_value_at_its_bound_is_no_finding_and_one_past_it_is() {
+        let findings = |bounds: &str| -> Vec<FindingKind> {
+            let kpis = one(
+                "cost",
+                &format!(
+                    "unit: units, better: lower, {bounds}compose: additive, \
+                     figures: {{and: 2, or: 5, xor: 3}}"
+                ),
+            );
+            report(&flat("  structure:\n    series: [g, h, m]\n", &kpis, ""))
+                .findings
+                .iter()
+                .map(|finding| finding.finding)
+                .collect()
+        };
+        assert_eq!(findings("min: 10, max: 10, "), []);
+        assert_eq!(
+            findings("max: 9.999999999999998, "),
+            [FindingKind::OutOfBounds]
+        );
+        assert_eq!(
+            findings("min: 10.000000000000002, "),
+            [FindingKind::OutOfBounds]
+        );
+    }
+
+    /// Constant `kpi_value_limit`: a figure, bound or tolerance of exactly 10^9 in absolute
+    /// value is admitted; the next binary64 above it is `MalformedDocument` at its key.
+    #[test]
+    fn the_value_limit_admits_its_own_value_and_refuses_the_next() {
+        let kpi = |rest: &str| {
+            flat(
+                "  structure: g\n",
+                &one("cost", &format!("unit: units, better: lower, {rest}")),
+                TICKS,
+            )
+        };
+        for good in [
+            "min: -1000000000, max: 1000000000, compose: additive, figures: {and: 1000000000}",
+            "compose: additive, figures: {and: -1000000000}",
+            "compose: additive, figures: {and: 1}, measure: {count: {eq: [z, true]}}, tolerance: 1000000000",
+        ] {
+            parsed(&kpi(good)).unwrap_or_else(|refusal| panic!("{good}: {refusal}"));
+        }
+        for (bad, at) in [
+            (
+                "min: -1000000000.0000001, compose: additive, figures: {and: 1}",
+                "min",
+            ),
+            (
+                "max: 1000000000.0000001, compose: additive, figures: {and: 1}",
+                "max",
+            ),
+            (
+                "compose: additive, figures: {and: 1000000000.0000001}",
+                "figures.and",
+            ),
+            (
+                "compose: additive, figures: {and: 1}, measure: {count: {eq: [z, true]}}, tolerance: 1000000001",
+                "tolerance",
+            ),
+        ] {
+            assert_eq!(
+                reader_refusal(&kpi(bad)),
+                malformed(&format!("composite.kpis[0].{at}")),
+                "{bad}"
+            );
+        }
+    }
+
+    /// Shape `number`: a finite YAML integer or decimal. A quoted string is no number, whatever
+    /// it spells.
+    #[test]
+    fn a_quoted_number_is_no_number() {
+        for (rest, at) in [
+            ("compose: additive, figures: {and: '2'}", "figures.and"),
+            ("max: \"9\", compose: additive, figures: {and: 2}", "max"),
+        ] {
+            let text = flat(
+                "  structure: g\n",
+                &one("cost", &format!("unit: units, better: lower, {rest}")),
+                "",
+            );
+            assert_eq!(
+                reader_refusal(&text),
+                malformed(&format!("composite.kpis[0].{at}")),
+                "{rest}"
+            );
+        }
+    }
+
+    /// Rule `kpi`: a probability's figures and bounds are from 0 to 1, both ends included.
+    #[test]
+    fn a_probability_holds_its_ends_and_refuses_one_binary64_past_them() {
+        let rate = |rest: &str| {
+            flat(
+                "  structure:\n    series: [g, h]\n",
+                &one(
+                    "rate",
+                    &format!(
+                        "unit: probability, better: higher, {rest}compose: reliability, figures: {{and: 1, or: 0}}"
+                    ),
+                ),
+                "",
+            )
+        };
+        assert_eq!(values(&rate("min: 0, max: 1, ")), [(Some(0.0), None)]);
+        assert_eq!(
+            reader_refusal(&rate("max: 1.0000000000000002, ")),
+            malformed("composite.kpis[0].max")
+        );
+        assert_eq!(
+            reader_refusal(&rate("min: -0.0000000000000001, ")),
+            malformed("composite.kpis[0].min")
+        );
+    }
+
+    /// Rule `kpi`: the unit `probability` goes with `reliability` and `measured` only, and
+    /// `reliability` with that unit only, refused at the unit before any later key.
+    #[test]
+    fn units_and_words_that_do_not_go_together_are_refused_at_the_unit() {
+        for rest in [
+            "unit: probability, compose: additive, figures: {and: 1}",
+            "unit: probability, compose: critical, figures: {and: 1}",
+            "unit: units, compose: reliability, figures: {and: 0.5}",
+            "unit: Probability, compose: reliability, figures: {and: 0.5}",
+        ] {
+            let text = flat("  structure: g\n", &one("k", rest), "");
+            assert_eq!(
+                reader_refusal(&text),
+                malformed("composite.kpis[0].unit"),
+                "{rest}"
+            );
+        }
+        let measured = flat(
+            "  structure: g\n",
+            &one(
+                "k",
+                "unit: probability, better: higher, compose: measured, measure: {share: {eq: [z, true]}}",
+            ),
+            TICKS,
+        );
+        assert_eq!(values(&measured), [(None, Some(1.0 / 3.0))]);
+    }
+
+    /// Rule `kpi`: `gatter kpi` over a document with no KPI is `MalformedDocument` at
+    /// `composite.kpis`, given first: before `check` would refuse the composite.
+    #[test]
+    fn no_kpi_is_refused_before_check() {
+        let text = flat("", "", "")
+            .replace("  kpis:\n", "")
+            .replace("    - {from: m.z, to: z}\n", "");
+        let document = parsed(&text).expect("the reader admits it");
+        match kpi_document(&document) {
+            Err(RunError::Refused(refusal)) => assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (RefusalWord::MalformedDocument, "composite.kpis")
+            ),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Rule `kpi`: steps 1 to 3 in order: an unbound `measure` (1) before a missing figure (2)
+    /// before a `share` over no tick (3).
+    #[test]
+    fn the_steps_of_kpi_give_their_faults_in_order() {
+        let figure_missing = one(
+            "cost",
+            "unit: units, better: lower, compose: additive, figures: {or: 1}",
+        );
+        let unbound = one(
+            "seen",
+            "unit: ticks, better: lower, compose: measured, measure: {count: {eq: [nowhere.z, true]}}",
+        );
+        let share = one(
+            "part",
+            "unit: probability, better: lower, compose: measured, measure: {share: {eq: [z, true]}}",
+        );
+        assert_eq!(
+            kpi_refusal(&flat(
+                "  structure: g\n",
+                &[share.clone(), figure_missing.clone(), unbound].concat(),
+                ""
+            )),
+            malformed("composite.kpis[2].measure")
+        );
+        assert_eq!(
+            kpi_refusal(&flat(
+                "  structure: g\n",
+                &[share.clone(), figure_missing].concat(),
+                ""
+            )),
+            (RefusalWord::InvalidKpi, "tri/g".to_owned())
+        );
+        assert_eq!(
+            kpi_refusal(&flat("  structure: g\n", &share, "")),
+            (RefusalWord::InvalidKpi, "tri".to_owned())
+        );
+    }
+
+    /// Shape `genetic` and rule `genetic`: each parameter in its range and `population` x
+    /// (`generations` + 1) at most `search_limit` (4,096), refused at the key named; the
+    /// largest product is admitted, one more is not, and no product wraps.
+    #[test]
+    fn the_genetic_parameters_hold_at_and_past_their_limits() {
+        let document = |genetic: &str| {
+            format!(
+                "{}search:\n  mode: exhaustive\n  require: []\n  points:\n    - {{name: k, point: kind, at: g, values: [and, or]}}\n  genetic: {genetic}\n",
+                flat(
+                    "  structure: g\n",
+                    &one(
+                        "cost",
+                        "unit: units, better: lower, compose: additive, figures: {and: 1, or: 2}"
+                    ),
+                    ""
+                )
+            )
+        };
+        for good in [
+            "{population: 64, generations: 63}",
+            "{population: 2048, generations: 1}",
+            "{population: 2, generations: 2047}",
+            "{generations: 255}",
+            "{population: 2, generations: 1, crossover: 0, mutation: 0}",
+            "{crossover: 100, mutation: 100, seed: 18446744073709551615}",
+        ] {
+            parsed(&document(good)).unwrap_or_else(|refusal| panic!("{good}: {refusal}"));
+        }
+        for (bad, at) in [
+            ("{population: 64, generations: 64}", "generations"),
+            ("{population: 2049, generations: 1}", "generations"),
+            ("{generations: 256}", "generations"),
+            (
+                "{population: 18446744073709551615, generations: 18446744073709551615}",
+                "generations",
+            ),
+            (
+                "{population: 4096, generations: 18446744073709551615}",
+                "generations",
+            ),
+            ("{population: 1}", "population"),
+            ("{population: 0}", "population"),
+            ("{generations: 0}", "generations"),
+            ("{crossover: 101}", "crossover"),
+            ("{mutation: 101}", "mutation"),
+            ("{seed: -1}", "seed"),
+            ("{seed: 18446744073709551616}", "seed"),
+            ("{population: 2.5}", "population"),
+        ] {
+            assert_eq!(
+                reader_refusal(&document(bad)),
+                malformed(&format!("search.genetic.{at}")),
+                "{bad}"
+            );
+        }
+    }
+}

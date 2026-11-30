@@ -65,6 +65,53 @@ impl Executor for Counting {
     }
 }
 
+/// Runs the batch on `0` scoped threads, each taking the next variant not yet taken, and hands
+/// the results back in the order the threads finished them.
+pub struct Threaded(pub usize);
+
+impl Executor for Threaded {
+    fn execute(
+        &self,
+        batch: Vec<Variant>,
+        evaluate: &(dyn Fn(&Variant) -> VariantResult + Sync),
+    ) -> Vec<VariantResult> {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let done = std::sync::Mutex::new(Vec::with_capacity(batch.len()));
+        std::thread::scope(|scope| {
+            for _ in 0..self.0.max(1) {
+                scope.spawn(|| {
+                    while let Some(variant) =
+                        batch.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                    {
+                        let result = evaluate(variant);
+                        done.lock().expect("no thread panicked").push(result);
+                    }
+                });
+            }
+        });
+        done.into_inner().expect("no thread panicked")
+    }
+}
+
+/// Runs the batch in order and keeps the delta of every variant of every batch.
+#[derive(Default)]
+pub struct Recording {
+    pub batches: std::cell::RefCell<Vec<Vec<Vec<gatter_core::Edit>>>>,
+}
+
+impl Executor for Recording {
+    fn execute(
+        &self,
+        batch: Vec<Variant>,
+        evaluate: &(dyn Fn(&Variant) -> VariantResult + Sync),
+    ) -> Vec<VariantResult> {
+        self.batches
+            .borrow_mut()
+            .push(batch.iter().map(|variant| variant.delta.clone()).collect());
+        batch.iter().map(evaluate).collect()
+    }
+}
+
 /// Changes the results of a sequential run with `change` before handing them back.
 pub struct Tampering(pub fn(&mut Vec<VariantResult>));
 

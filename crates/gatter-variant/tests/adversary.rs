@@ -151,19 +151,20 @@ fn a_delta_value_its_point_does_not_list_is_refused() {
 /// 13 points of 40 values: the product 40^13 = 671088640000000000000 is past `u64`. The search
 /// is refused before any variant, without overflow: the kernel multiplies in point order and
 /// stops once the running product passes the limit (rule `search`, as decided after this case
-/// was written: the detail states "more than 4,096" and the point, 40 * 40 * 40 at `k02`). The
-/// values are `and` and `or` repeated, since a kind value that is not a kind with the ports of
-/// `and` is now refused up front.
+/// was written: the detail states "more than 4,096" and the point, 40 * 40 * 40 at `k02`). Each
+/// point is a `source` point at its gate's input `b`, whose base value is `y`, then 39 other
+/// endpoints: a kind value that is not a kind with the ports of `and` is refused up front, and
+/// so is a value listed twice in one point, while a source value is first read when its
+/// variant is evaluated.
 #[test]
 fn a_product_past_u64_is_refused_and_states_the_true_product() {
     let mut document = spec_composite("refusals/search-too-large.yaml");
     document.refuse = None;
-    let values: Vec<String> = (0..40)
-        .map(|index| if index % 2 == 0 { "and" } else { "or" }.to_owned())
-        .collect();
     if let Some(section) = document.search.as_mut() {
         for point in &mut section.points {
-            point.values.clone_from(&values);
+            point.point = gatter_core::PointKind::Source;
+            point.at = format!("{}.b", point.at);
+            point.values = source_values(40);
         }
     }
     let counting = Counting::default();
@@ -183,27 +184,32 @@ fn a_product_past_u64_is_refused_and_states_the_true_product() {
     }
 }
 
-/// One point of 4,097 values is one over `search_limit`; one of 4,096 is at it. The values
-/// repeat `and` and `or`, the kinds with the ports of `and`.
+/// `count` distinct source values for an input driven by `y`: `y`, the base value, then
+/// `s1.z`, `s2.z` and so on.
+fn source_values(count: usize) -> Vec<String> {
+    std::iter::once("y".to_owned())
+        .chain((1..count).map(|index| format!("s{index}.z")))
+        .collect()
+}
+
+/// One point of 4,097 values is one over `search_limit`; one of 4,096 is at it. The point is a
+/// `source` point at `g00.b` over distinct endpoints (see [`source_values`]).
 #[test]
 fn a_product_of_4097_is_refused_and_4096_is_not() {
     let base = spec_composite("refusals/search-too-large.yaml");
-    let values = |count: usize| -> Vec<String> {
-        (0..count)
-            .map(|index| if index % 2 == 0 { "and" } else { "or" }.to_owned())
-            .collect()
-    };
     let mut over = base.clone();
     over.refuse = None;
     if let Some(section) = over.search.as_mut() {
         section.points.truncate(1);
         if let Some(first) = section.points.first_mut() {
-            first.values = values(4097);
+            first.point = gatter_core::PointKind::Source;
+            first.at = "g00.b".to_owned();
+            first.values = source_values(4097);
         }
     }
     let mut at = over.clone();
     if let Some(first) = at.search.as_mut().and_then(|s| s.points.first_mut()) {
-        first.values = values(4096);
+        first.values = source_values(4096);
     }
     assert_eq!(
         Search::new(&over)
@@ -494,8 +500,13 @@ fn a_kind_point_from_a_decorator_or_a_sequence_to_another_parameter_set_is_malfo
         at(1)
     );
     assert_eq!(
+        bt_refused(&bt_point("d", decorator, "decorator, sequence")),
+        at(1)
+    );
+    assert_eq!(
         bt_refused(&bt_point("d", decorator, "decorator, decorator, sequence")),
-        at(2)
+        at(1),
+        "a value listed twice is refused at its second occurrence, before its kind is read"
     );
     let sequence = "{name: q, kind: sequence, params: {children: [child]}}";
     assert_eq!(
@@ -1028,5 +1039,767 @@ composites:
             )),
             [Verdict::Passes, Verdict::Passes]
         );
+    }
+}
+
+/// Adversarial cases against the rules `prng`, `genetic` and `front` of
+/// `spec/meta/semantics.yaml`: the generator against a reference written here from the
+/// constants the rule states, the genetic search against a model written here from the rule
+/// text alone, and fronts whose members were worked out by hand.
+mod genetic_rules {
+    use std::collections::BTreeMap;
+
+    use gatter_core::{
+        CompositeDocument, Edit, FrontMember, GeneticExpect, KpiBetter, Name, SearchResultRow,
+        Verdict,
+    };
+    use gatter_variant::{Prng, Search, Sequential, Variant, genetic, search};
+
+    use crate::genetic::ladder;
+    use crate::support::{Recording, Threaded, composite_document, spec_composite};
+
+    /// SplitMix64 as rule `prng` states it, and `below` with `2^64 mod n` taken in 128 bits.
+    struct Reference(u64);
+
+    impl Reference {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+
+        fn below(&mut self, n: u64) -> u64 {
+            assert!(n >= 1, "rule `prng` defines below(n) for n at least 1");
+            let m = u64::try_from((1_u128 << 64) % u128::from(n)).expect("below n");
+            loop {
+                let draw = self.next();
+                if draw >= m {
+                    return draw % n;
+                }
+            }
+        }
+
+        fn index(&mut self, n: usize) -> usize {
+            usize::try_from(self.below(n as u64)).expect("fits")
+        }
+
+        fn chance(&mut self, percent: u64) -> bool {
+            self.below(100) < percent
+        }
+    }
+
+    #[test]
+    fn splitmix64_equals_the_reference_over_many_draws_and_the_wrap() {
+        for seed in [
+            0,
+            1,
+            7,
+            0x9E37_79B9_7F4A_7C15,
+            u64::MAX,
+            u64::MAX - 0x9E37_79B9_7F4A_7C14,
+        ] {
+            let mut prng = Prng::new(seed);
+            let mut reference = Reference(seed);
+            for draw in 0..4096 {
+                assert_eq!(
+                    prng.next_u64(),
+                    reference.next(),
+                    "seed {seed}, draw {draw}"
+                );
+            }
+        }
+        let mut zero = Reference(0);
+        let first: Vec<u64> = (0..4).map(|_| zero.next()).collect();
+        assert_eq!(
+            first,
+            [
+                0xE220_A839_7B1D_CDAF,
+                0x6E78_9E6A_A1B9_65F4,
+                0x06C4_5D18_8009_454F,
+                0xF88B_B8A8_724C_81EC
+            ],
+            "the reference gives the outputs rule `prng` publishes"
+        );
+    }
+
+    /// `below(n)` gives the reference's value and takes the reference's number of draws, for
+    /// n of 1, small, a power of two, and near 2^64 where most draws are rejected.
+    #[test]
+    fn below_takes_the_draws_of_the_reference_at_every_n() {
+        let ns = [
+            1,
+            2,
+            3,
+            100,
+            1 << 32,
+            (1 << 63) - 1,
+            1 << 63,
+            (1 << 63) + 1,
+            u64::MAX - 1,
+            u64::MAX,
+        ];
+        for n in ns {
+            for seed in 0..200 {
+                let mut prng = Prng::new(seed);
+                let mut reference = Reference(seed);
+                for call in 0..8 {
+                    assert_eq!(
+                        prng.below(n),
+                        reference.below(n),
+                        "n {n}, seed {seed}, call {call}"
+                    );
+                }
+                assert_eq!(
+                    prng.next_u64(),
+                    reference.next(),
+                    "n {n}, seed {seed}: draws"
+                );
+            }
+        }
+        let mut prng = Prng::new(5);
+        let mut reference = Reference(5);
+        for _ in 0..1000 {
+            assert!(!prng.chance(0));
+            assert!(!reference.chance(0));
+        }
+        for _ in 0..1000 {
+            assert!(prng.chance(100));
+            assert!(reference.chance(100));
+        }
+        assert_eq!(prng.next_u64(), reference.next(), "a chance is one draw");
+        let mut zero = Prng::new(1);
+        let _ = zero.below(0);
+    }
+
+    /// The genetic search of rule `genetic`, written from the rule text: batches of deltas
+    /// evaluated, and the result.
+    struct Model {
+        search: Search,
+        points: Vec<(Name, Vec<String>)>,
+        better: Vec<KpiBetter>,
+        rows: BTreeMap<Vec<usize>, SearchResultRow>,
+        batches: Vec<Vec<Vec<Edit>>>,
+    }
+
+    fn passing(row: &SearchResultRow) -> Option<Vec<f64>> {
+        (row.verdict == Verdict::Passes).then(|| {
+            row.kpis
+                .as_ref()
+                .expect("a passing row has KPIs")
+                .iter()
+                .map(|(_, value)| value.get())
+                .collect()
+        })
+    }
+
+    fn dominates(better: &[KpiBetter], x: &[f64], y: &[f64]) -> bool {
+        let mut strictly = false;
+        for ((direction, x), y) in better.iter().zip(x).zip(y) {
+            let (not_worse, better_here) = match direction {
+                KpiBetter::Lower => (x <= y, x < y),
+                KpiBetter::Higher => (x >= y, x > y),
+            };
+            if !not_worse {
+                return false;
+            }
+            strictly |= better_here;
+        }
+        strictly
+    }
+
+    /// Non-dominated sorting by peeling layers; the rest after the last layer.
+    fn ranks(better: &[KpiBetter], vectors: &[Option<Vec<f64>>]) -> Vec<usize> {
+        let mut rank: Vec<Option<usize>> = vec![None; vectors.len()];
+        let mut remaining: Vec<usize> = (0..vectors.len())
+            .filter(|index| vectors[*index].is_some())
+            .collect();
+        let mut layer_rank = 0;
+        while !remaining.is_empty() {
+            let layer: Vec<usize> = remaining
+                .iter()
+                .copied()
+                .filter(|&member| {
+                    !remaining.iter().any(|&other| {
+                        other != member
+                            && dominates(
+                                better,
+                                vectors[other].as_ref().expect("passes"),
+                                vectors[member].as_ref().expect("passes"),
+                            )
+                    })
+                })
+                .collect();
+            for member in &layer {
+                rank[*member] = Some(layer_rank);
+            }
+            remaining.retain(|member| !layer.contains(member));
+            layer_rank += 1;
+        }
+        rank.into_iter()
+            .map(|rank| rank.unwrap_or(layer_rank))
+            .collect()
+    }
+
+    impl Model {
+        fn new(document: &CompositeDocument) -> Self {
+            let section = document.search.as_ref().expect("a search");
+            Self {
+                search: Search::new(document).expect("the search is admitted"),
+                points: section
+                    .points
+                    .iter()
+                    .map(|point| (point.name.clone(), point.values.clone()))
+                    .collect(),
+                better: document
+                    .composite
+                    .kpis
+                    .iter()
+                    .map(|kpi| kpi.better.expect("better"))
+                    .collect(),
+                rows: BTreeMap::new(),
+                batches: Vec::new(),
+            }
+        }
+
+        fn delta(&self, genome: &[usize]) -> Vec<Edit> {
+            self.points
+                .iter()
+                .zip(genome)
+                .filter(|((_, values), choice)| values[**choice] != values[0])
+                .map(|((name, values), choice)| Edit {
+                    point: name.clone(),
+                    value: values[*choice].clone(),
+                })
+                .collect()
+        }
+
+        fn evaluate(&mut self, batch: &[Vec<usize>]) {
+            if batch.is_empty() {
+                return;
+            }
+            self.batches
+                .push(batch.iter().map(|genome| self.delta(genome)).collect());
+            for genome in batch {
+                let result = self.search.evaluate(&Variant {
+                    index: 0,
+                    delta: self.delta(genome),
+                });
+                let row = result.row.expect("no variant refuses the search");
+                self.rows.insert(genome.clone(), row);
+            }
+        }
+
+        fn stillborn(&self, genome: &[usize]) -> bool {
+            self.rows[genome].verdict == Verdict::Stillborn
+        }
+
+        fn ranks_of(&self, members: &[Vec<usize>]) -> Vec<usize> {
+            let vectors: Vec<Option<Vec<f64>>> = members
+                .iter()
+                .map(|genome| passing(&self.rows[genome]))
+                .collect();
+            ranks(&self.better, &vectors)
+        }
+
+        fn parent(prng: &mut Reference, ranks: &[usize]) -> usize {
+            let first = prng.index(ranks.len());
+            let second = prng.index(ranks.len());
+            match ranks[first].cmp(&ranks[second]) {
+                std::cmp::Ordering::Less => first,
+                std::cmp::Ordering::Greater => second,
+                std::cmp::Ordering::Equal => first.min(second),
+            }
+        }
+
+        fn run(
+            mut self,
+            (seed, population, generations, crossover, mutation): (u64, usize, u64, u64, u64),
+        ) -> (GeneticExpect, Vec<Vec<Vec<Edit>>>) {
+            let counts: Vec<usize> = self.points.iter().map(|(_, values)| values.len()).collect();
+            let variants = counts
+                .iter()
+                .fold(1_u128, |product, count| product * *count as u128);
+            let size = usize::try_from(variants.min(population as u128)).expect("fits");
+            let mut prng = Reference(seed);
+            let mut first: Vec<Vec<usize>> = vec![vec![0; counts.len()]];
+            while first.len() < size {
+                let genome: Vec<usize> = counts.iter().map(|count| prng.index(*count)).collect();
+                if !first.contains(&genome) {
+                    first.push(genome);
+                }
+            }
+            self.evaluate(&first);
+            let mut members: Vec<Vec<usize>> = first
+                .into_iter()
+                .filter(|genome| !self.stillborn(genome))
+                .collect();
+            let movable: Vec<usize> = (0..counts.len()).filter(|p| counts[*p] >= 2).collect();
+            for _ in 0..generations {
+                let ranks = self.ranks_of(&members);
+                let mut children: Vec<Vec<usize>> = Vec::new();
+                for _ in 0..size {
+                    let first = members[Self::parent(&mut prng, &ranks)].clone();
+                    let second = members[Self::parent(&mut prng, &ranks)].clone();
+                    let mut child = if prng.chance(crossover) {
+                        (0..counts.len())
+                            .map(|point| {
+                                if prng.below(2) == 0 {
+                                    first[point]
+                                } else {
+                                    second[point]
+                                }
+                            })
+                            .collect()
+                    } else {
+                        first
+                    };
+                    if prng.chance(mutation) && !movable.is_empty() {
+                        let point = movable[prng.index(movable.len())];
+                        let value = prng.index(counts[point] - 1);
+                        child[point] = if value < child[point] {
+                            value
+                        } else {
+                            value + 1
+                        };
+                    }
+                    children.push(child);
+                }
+                let mut fresh: Vec<Vec<usize>> = Vec::new();
+                for child in &children {
+                    if !self.rows.contains_key(child) && !fresh.contains(child) {
+                        fresh.push(child.clone());
+                    }
+                }
+                self.evaluate(&fresh);
+                let mut pool: Vec<Vec<usize>> = Vec::new();
+                for genome in members.iter().chain(&children) {
+                    if !pool.contains(genome) {
+                        pool.push(genome.clone());
+                    }
+                }
+                pool.retain(|genome| !self.stillborn(genome));
+                let ranks = self.ranks_of(&pool);
+                let mut order: Vec<usize> = (0..pool.len()).collect();
+                order.sort_by_key(|index| ranks[*index]);
+                members = order
+                    .into_iter()
+                    .take(size)
+                    .map(|index| pool[index].clone())
+                    .collect();
+            }
+            let vectors: Vec<(&SearchResultRow, Vec<f64>)> = self
+                .rows
+                .values()
+                .filter_map(|row| passing(row).map(|vector| (row, vector)))
+                .collect();
+            let front = vectors
+                .iter()
+                .filter(|(_, vector)| {
+                    !vectors
+                        .iter()
+                        .any(|(_, other)| dominates(&self.better, other, vector))
+                })
+                .map(|(row, _)| FrontMember {
+                    delta: row.delta.clone(),
+                    kpis: row.kpis.clone().expect("kpis"),
+                })
+                .collect();
+            let stillborn = self
+                .rows
+                .values()
+                .filter(|row| row.verdict == Verdict::Stillborn)
+                .count();
+            (
+                GeneticExpect {
+                    seed,
+                    evaluated: self.rows.len() as u64,
+                    stillborn: stillborn as u64,
+                    front,
+                },
+                self.batches,
+            )
+        }
+    }
+
+    fn genetic_text(parameters: (u64, usize, u64, u64, u64)) -> String {
+        let (seed, population, generations, crossover, mutation) = parameters;
+        format!(
+            "{{seed: {seed}, population: {population}, generations: {generations}, crossover: {crossover}, mutation: {mutation}}}"
+        )
+    }
+
+    fn agrees_with_the_model(
+        document: &CompositeDocument,
+        parameters: (u64, usize, u64, u64, u64),
+    ) {
+        let (expected, batches) = Model::new(document).run(parameters);
+        let recording = Recording::default();
+        let result = genetic(document, None, &recording).expect("the search runs");
+        let recorded: Vec<Vec<Vec<Edit>>> = recording
+            .batches
+            .borrow()
+            .iter()
+            .filter(|batch| !batch.is_empty())
+            .cloned()
+            .collect();
+        assert_eq!(
+            recorded.len(),
+            batches.len(),
+            "{parameters:?}: the number of batches"
+        );
+        for (index, (got, want)) in recorded.iter().zip(&batches).enumerate() {
+            assert_eq!(got, want, "{parameters:?}: batch {index}");
+        }
+        assert_eq!(result, expected, "{parameters:?}");
+    }
+
+    /// Rule `genetic`, draw by draw: the batches handed to the executor and the result equal
+    /// those of the model, for the defaults, crossover and mutation at 0 and 100 percent, a
+    /// population of 2, and seeds at both ends.
+    #[test]
+    fn the_genetic_search_draws_as_the_rule_states() {
+        for parameters in [
+            (3, 8, 40, 80, 30),
+            (17, 6, 50, 100, 100),
+            (0, 2, 60, 0, 100),
+            (42, 5, 60, 50, 0),
+            (u64::MAX, 16, 20, 80, 30),
+            (9, 3, 80, 100, 0),
+        ] {
+            let document = ladder(5, true, &genetic_text(parameters));
+            agrees_with_the_model(&document, parameters);
+        }
+    }
+
+    /// The same, where some points have one value only: a mutation draws the k-th of the
+    /// points with two values or more, in point order.
+    #[test]
+    fn a_mutation_draws_among_the_points_with_two_values_only() {
+        for parameters in [(4, 6, 60, 50, 100), (11, 4, 60, 0, 100)] {
+            let mut document = ladder(5, true, &genetic_text(parameters));
+            let section = document.search.as_mut().expect("a search");
+            section.points[0].values.truncate(1);
+            section.points[2].values.truncate(1);
+            section.points[3].values = vec!["or".to_owned(), "xor".to_owned()];
+            agrees_with_the_model(&document, parameters);
+        }
+    }
+
+    /// Rule `genetic`: "the output is byte-identical for every thread count".
+    #[test]
+    fn the_genetic_result_is_the_same_on_1_2_3_4_and_8_threads() {
+        for parameters in [(3, 8, 30, 80, 30), (77, 5, 40, 100, 100)] {
+            let document = ladder(5, true, &genetic_text(parameters));
+            let one = format!(
+                "{:?}",
+                genetic(&document, None, &Threaded(1)).expect("runs")
+            );
+            for threads in [2, 3, 4, 8] {
+                let many = format!(
+                    "{:?}",
+                    genetic(&document, None, &Threaded(threads)).expect("runs")
+                );
+                assert_eq!(one, many, "{parameters:?} on {threads} threads");
+            }
+        }
+    }
+
+    /// Rule `front`: every member of a genetic front, under any seed, is a variant of the
+    /// exhaustive table with the same KPIs, and no variant that passes in the table dominates
+    /// it unless the search never met that variant; the members do not dominate each other.
+    #[test]
+    fn every_seed_gives_a_front_no_member_of_which_is_dominated_by_another() {
+        let base = ladder(5, true, "{population: 6, generations: 10}");
+        let table = search(&base, &Sequential).expect("the exhaustive search runs");
+        let better: Vec<KpiBetter> = base
+            .composite
+            .kpis
+            .iter()
+            .map(|kpi| kpi.better.expect("better"))
+            .collect();
+        for seed in [0, 1, 2, 3, 1234, u64::MAX] {
+            let result = genetic(&base, Some(seed), &Sequential).expect("runs");
+            assert_eq!(result.seed, seed);
+            for member in &result.front {
+                let row = table
+                    .rows
+                    .iter()
+                    .find(|row| row.delta == member.delta)
+                    .expect("a front member is a variant");
+                assert_eq!(row.verdict, Verdict::Passes);
+                assert_eq!(row.kpis.as_ref(), Some(&member.kpis));
+                for other in &result.front {
+                    assert!(
+                        !dominates(&better, &other.kpis.vector(), &member.kpis.vector()),
+                        "seed {seed}: {other:?} dominates {member:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Two gates `g` and `h` in series with kind points over [and, or, xor] and [and, or], no
+    /// scenario, so every variant passes: cost and, or 1, xor 2 (`{cost}` lower or higher);
+    /// rate and, or 0.5, xor 0.75 (`{rate}`).
+    fn pair(cost: &str, rate: &str, genetic: &str, points: &str) -> CompositeDocument {
+        composite_document(&format!(
+            "\
+format: gatter/1
+composite:
+  name: pair
+  summary: Two gates in series.
+  inputs: [{{name: x, type: bool}}, {{name: y, type: bool}}]
+  outputs: [{{name: z, type: bool}}]
+  instances:
+    - {{name: g, kind: and, params: {{t: bool}}}}
+    - {{name: h, kind: and, params: {{t: bool}}}}
+  connections:
+    - {{from: x, to: g.a}}
+    - {{from: y, to: g.b}}
+    - {{from: g.z, to: h.a}}
+    - {{from: y, to: h.b}}
+    - {{from: h.z, to: z}}
+  structure:
+    series: [g, h]
+  kpis:
+    - {{name: cost, unit: units, better: {cost}, compose: additive, figures: {{and: 1, or: 1, xor: 2}}}}
+    - {{name: rate, unit: probability, better: {rate}, compose: reliability, figures: {{and: 0.5, or: 0.5, xor: 0.75}}}}
+search:
+  mode: exhaustive
+  require: []
+  points:{points}  genetic: {genetic}
+"
+        ))
+    }
+
+    const TWO_POINTS: &str = "\n    - {name: kg, point: kind, at: g, values: [and, or, xor]}\n    - {name: kh, point: kind, at: h, values: [and, or]}\n";
+
+    fn edit(point: &str, value: &str) -> Edit {
+        Edit {
+            point: Name::new(point).expect("a name"),
+            value: value.to_owned(),
+        }
+    }
+
+    fn deltas(front: &[FrontMember]) -> Vec<Vec<Edit>> {
+        front.iter().map(|member| member.delta.clone()).collect()
+    }
+
+    /// Rule `front`, worked by hand. The variants in order: (and, and), (and, or), (or, and),
+    /// (or, or) have cost 2, rate 0.25; (xor, and), (xor, or) cost 3, rate 0.375. Equal vectors
+    /// all stay; `better` decides per KPI; the front is in the order of the variants; the
+    /// genetic front equals it once every variant is met.
+    #[test]
+    fn ties_directions_and_order_of_the_front() {
+        let cheap = vec![
+            vec![],
+            vec![edit("kh", "or")],
+            vec![edit("kg", "or")],
+            vec![edit("kg", "or"), edit("kh", "or")],
+        ];
+        let sure = vec![
+            vec![edit("kg", "xor")],
+            vec![edit("kg", "xor"), edit("kh", "or")],
+        ];
+        for (cost, rate, expected) in [
+            ("lower", "higher", [cheap.clone(), sure.clone()].concat()),
+            ("lower", "lower", cheap.clone()),
+            ("higher", "higher", sure.clone()),
+            ("higher", "lower", [cheap.clone(), sure.clone()].concat()),
+        ] {
+            for genetic_parameters in [
+                "{population: 6, generations: 1}",
+                "{seed: 5, population: 2, generations: 40}",
+            ] {
+                let document = pair(cost, rate, genetic_parameters, TWO_POINTS);
+                let table = search(&document, &Sequential).expect("runs");
+                let front = table.front.expect("a front");
+                assert_eq!(
+                    deltas(&front),
+                    expected,
+                    "{cost}, {rate}: the exhaustive front"
+                );
+                let found = genetic(&document, None, &Sequential).expect("runs");
+                if found.evaluated == 6 {
+                    assert_eq!(found.front, front, "{cost}, {rate}, {genetic_parameters}");
+                }
+                assert_eq!(found.stillborn, 0);
+            }
+        }
+    }
+
+    /// Rule `genetic` over a space of one variant, and over points that each have one value:
+    /// N is 1, the base is the population, nothing new is ever drawn.
+    #[test]
+    fn a_space_of_one_variant_gives_the_base_as_its_front() {
+        for points in [
+            "\n    - {name: kg, point: kind, at: g, values: [and]}\n",
+            "\n    - {name: kg, point: kind, at: g, values: [and]}\n    - {name: kh, point: kind, at: h, values: [and]}\n",
+            " []\n",
+        ] {
+            let document = pair(
+                "lower",
+                "higher",
+                "{population: 4, generations: 5, crossover: 100, mutation: 100}",
+                points,
+            );
+            let recording = Recording::default();
+            let result = genetic(&document, None, &recording).expect("runs");
+            assert_eq!(result.evaluated, 1, "{points}");
+            assert_eq!(result.stillborn, 0);
+            assert_eq!(deltas(&result.front), [Vec::<Edit>::new()]);
+            let batches = recording.batches.borrow();
+            let non_empty: Vec<_> = batches.iter().filter(|batch| !batch.is_empty()).collect();
+            assert_eq!(non_empty, [&vec![Vec::<Edit>::new()]]);
+        }
+    }
+
+    /// Rule `genetic`: when the population is the whole space every genome is met in the first
+    /// batch, so the front is the exhaustive front for any seed, here over 81 variants.
+    #[test]
+    fn a_population_the_size_of_the_space_reaches_the_exhaustive_front() {
+        let document = ladder(4, false, "{population: 81, generations: 1}");
+        let table = search(&document, &Sequential).expect("runs");
+        for seed in [0, 5, u64::MAX] {
+            let result = genetic(&document, Some(seed), &Sequential).expect("runs");
+            assert_eq!(result.evaluated, 81);
+            assert_eq!(Some(result.front), table.front.clone(), "seed {seed}");
+        }
+    }
+
+    /// The example's claim: its 12 variants with a population of 12; any population of 12 or
+    /// more meets every variant at once, for every seed.
+    #[test]
+    fn the_example_meets_every_variant_with_a_larger_population() {
+        let mut document = spec_composite("examples/kpi.yaml");
+        let expected_front = document
+            .search
+            .as_ref()
+            .and_then(|search| search.expect.as_ref())
+            .and_then(|expect| expect.front.clone())
+            .expect("a front");
+        if let Some(genetic) = document
+            .search
+            .as_mut()
+            .and_then(|search| search.genetic.as_mut())
+        {
+            genetic.population = Some(40);
+            genetic.expect = None;
+        }
+        for seed in [0, 1, 2, 3, 4] {
+            let result = genetic(&document, Some(seed), &Sequential).expect("runs");
+            assert_eq!((result.evaluated, result.stillborn), (12, 6), "seed {seed}");
+            assert_eq!(result.front, expected_front, "seed {seed}");
+        }
+    }
+}
+
+/// Adversarial cases against rule `genetic` where its space differs from the exhaustive one:
+/// past `search_limit`, past `u64`, past `flatten_limit`, and with no variant that passes.
+mod genetic_space {
+    use gatter_core::{RefusalWord, Verdict};
+    use gatter_variant::{SearchError, Sequential, genetic, search};
+
+    use crate::genetic::ladder;
+    use crate::support::{Recording, Threaded, composite_document, spec_composite, spec_text};
+
+    /// Rule `genetic`: "it does not hold the product to `search_limit`". 3^8 = 6,561 variants
+    /// refuse the exhaustive search and not the genetic one, which gives the same bytes on 1
+    /// and 4 threads and evaluates at most `population` x (`generations` + 1).
+    #[test]
+    fn a_space_past_search_limit_is_searched_genetically() {
+        let document = ladder(8, true, "{seed: 2, population: 6, generations: 12}");
+        match search(&document, &Sequential) {
+            Err(SearchError::Refused(refusal)) => {
+                assert_eq!(refusal.word, RefusalWord::SearchTooLarge);
+            }
+            other => panic!("the exhaustive search must refuse: {other:?}"),
+        }
+        let one = genetic(&document, None, &Threaded(1)).expect("the genetic search runs");
+        let four = genetic(&document, None, &Threaded(4)).expect("the genetic search runs");
+        assert_eq!(format!("{one:?}"), format!("{four:?}"));
+        assert!(one.evaluated <= 6 * 13, "{}", one.evaluated);
+        assert!(!one.front.is_empty());
+    }
+
+    /// 3^45 variants are more than `u64` holds; the genetic search counts them only up to the
+    /// population and runs.
+    #[test]
+    fn a_space_past_u64_is_searched_genetically() {
+        let document = ladder(45, false, "{seed: 1, population: 4, generations: 3}");
+        let result = genetic(&document, None, &Sequential).expect("the genetic search runs");
+        assert!(result.evaluated <= 16, "{}", result.evaluated);
+        assert!(result.evaluated >= 4, "{}", result.evaluated);
+    }
+
+    /// Rule `genetic` and `CircuitTooLarge`: a variant of a batch the search is about to
+    /// evaluate that passes `flatten_limit` refuses the whole search, before that batch is
+    /// handed to the executor. The space is the base (2 atoms) and `g` as d16 (65,537 atoms),
+    /// so the first batch holds both.
+    #[test]
+    fn a_variant_past_flatten_limit_refuses_the_genetic_search() {
+        let mut text = spec_text("refusals/search-circuit-too-large.yaml");
+        let cut = text.find("\nrefuse:").expect("a refuse key");
+        text.truncate(cut + 1);
+        let text = text
+            .replace(
+                "    connections: [{from: x, to: n.a}, {from: n.z, to: y}]\n",
+                "    connections: [{from: x, to: n.a}, {from: n.z, to: y}]\n    structure: n\n",
+            )
+            .replace(
+                "    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]\n",
+                "    connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]\n    structure: {series: [a, b]}\n",
+            )
+            .replace(
+                "    - {from: extra.z, to: y}\n",
+                "    - {from: extra.z, to: y}\n  structure: {series: [g, extra]}\n  kpis:\n    - {name: cost, unit: units, better: lower, compose: additive, figures: {not: 1}}\n",
+            );
+        let document = composite_document(&text);
+        let recording = Recording::default();
+        match genetic(&document, None, &recording) {
+            Err(SearchError::Refused(refusal)) => {
+                assert_eq!(
+                    (refusal.word, refusal.at.as_str()),
+                    (RefusalWord::CircuitTooLarge, "swap"),
+                    "{refusal}"
+                );
+                assert!(refusal.detail.contains("k: d16"), "{refusal}");
+            }
+            other => panic!("the genetic search must refuse: {other:?}"),
+        }
+        assert!(
+            recording.batches.borrow().is_empty(),
+            "a batch was evaluated: {:?}",
+            recording.batches.borrow()
+        );
+    }
+
+    /// Rule `front`: "With no variant that passes it is `[]`", for both searches; an
+    /// `out-of-bounds` variant is on no front.
+    #[test]
+    fn no_variant_that_passes_gives_an_empty_front() {
+        let mut document = spec_composite("examples/kpi.yaml");
+        if let Some(rate) = document
+            .composite
+            .kpis
+            .iter_mut()
+            .find(|kpi| kpi.name == "rate")
+        {
+            rate.min = gatter_core::Number::new(0.9);
+        }
+        if let Some(section) = document.search.as_mut() {
+            section.expect = None;
+            if let Some(genetic) = section.genetic.as_mut() {
+                genetic.expect = None;
+            }
+        }
+        let table = search(&document, &Sequential).expect("runs");
+        assert!(table.rows.iter().all(|row| row.verdict != Verdict::Passes));
+        assert_eq!(table.front, Some(Vec::new()));
+        let result = genetic(&document, None, &Sequential).expect("runs");
+        assert_eq!(result.front, []);
+        assert_eq!((result.evaluated, result.stillborn), (12, 6));
     }
 }

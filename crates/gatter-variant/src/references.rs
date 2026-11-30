@@ -83,7 +83,8 @@ impl<'a> References<'a> {
     /// in the base composite with only that instance's kind set to `value`, which `check` must
     /// admit; a refusal `CircuitTooLarge` is left to the sizing of the variants. Gives
     /// the first reference that does not fit, in the order of rule `search`: opaque instances,
-    /// states, property references in property order, trace keys.
+    /// states, property references in property order, then the references of the KPIs'
+    /// `measure` predicates in KPI order, trace keys.
     pub(crate) fn fit(
         &self,
         catalog: &Catalog,
@@ -140,8 +141,29 @@ impl<'a> References<'a> {
                 ));
             }
         }
-        for (index, property) in composite.properties.iter().enumerate() {
-            for reference in property.invariant.references() {
+        let properties = composite
+            .properties
+            .iter()
+            .enumerate()
+            .map(|(index, property)| {
+                (
+                    format!("composite.properties[{index}]"),
+                    &property.invariant,
+                )
+            });
+        let measures = composite
+            .kpis
+            .iter()
+            .enumerate()
+            .filter_map(|(index, kpi)| {
+                let measure = kpi.measure.as_ref()?;
+                Some((
+                    format!("composite.kpis[{index}].measure"),
+                    measure.predicate(),
+                ))
+            });
+        for (key, predicate) in properties.chain(measures) {
+            for reference in predicate.references() {
                 let Some((path, _)) = reference.split_once('.') else {
                     continue;
                 };
@@ -149,8 +171,8 @@ impl<'a> References<'a> {
                     && self.base.reference_type(reference) != variant.reference_type(reference)
                 {
                     return Err(format!(
-                        "with `{value}` the reference `{reference}` of \
-                         `composite.properties[{index}]` does not name a place of the same type"
+                        "with `{value}` the reference `{reference}` of `{key}` does not name a \
+                         place of the same type"
                     ));
                 }
             }

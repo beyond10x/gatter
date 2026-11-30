@@ -1,0 +1,34 @@
+# A `measure` predicate is bound like the invariant of a property, and `nowhere` is no port of the
+# composite (rule `kpi`, step 1). `check` admits the document; `kpi` refuses it as
+# `MalformedDocument` at the `measure`.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate, and a measure that reads a port it does not have.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  scenarios:
+    - name: both
+      ticks:
+        - in: {x: true, y: true}
+          out: {z: true}
+  structure: g
+  kpis:
+    - name: hits
+      unit: ticks
+      better: higher
+      compose: measured
+      measure: {count: {eq: [nowhere, true]}}
+refuse:
+  command: kpi
+  word: MalformedDocument
+  at: composite.kpis[0].measure

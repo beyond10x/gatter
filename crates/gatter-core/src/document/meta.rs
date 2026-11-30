@@ -54,6 +54,7 @@ pub struct Field {
     /// Its shape.
     pub of: String,
     /// Whether it must be present.
+    #[serde(deserialize_with = "crate::plain::boolean")]
     pub required: bool,
     /// What it holds.
     pub summary: String,
@@ -92,6 +93,7 @@ pub struct TypeConstructor {
     /// How a document writes a type of it.
     pub form: String,
     /// Whether exhaustive exploration admits a port of it.
+    #[serde(deserialize_with = "crate::plain::boolean")]
     pub finite: bool,
     /// Its values, in the order exploration enumerates them.
     pub values: String,
@@ -106,6 +108,7 @@ pub struct Constant {
     /// Its name.
     pub name: Name,
     /// Its value.
+    #[serde(deserialize_with = "crate::plain::integer")]
     pub value: u64,
     /// What it bounds.
     pub summary: String,

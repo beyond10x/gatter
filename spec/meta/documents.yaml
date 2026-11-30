@@ -5,10 +5,12 @@ meta:
     The shapes of a gatter/1 document (design § 9.1, Q1). A document is YAML; its first key is
     `format: gatter/1` and it holds exactly one of `kind`, `composite` or `meta`. A composite
     document may add `composites`, the composites its `composite` (the top composite) nests
-    (design § 3.6, rule `nest` in `spec/meta/semantics.yaml`), and `check`, `explore` and
-    `search`, each with the results the top composite must
+    (design § 3.6, rule `nest` in `spec/meta/semantics.yaml`), and `check`, `explore`, `search`
+    and `kpi`, each with the results the top composite must
     produce under `expect`, and `refuse`, which makes it a refusal document: a document a command
-    must refuse with the word and instance path it names. A kind declaration may carry `opaque`,
+    must refuse with the word and instance path it names. A composite may declare KPIs (design
+    § 7.4) under `kpis` and say how they compose under `structure`; the rules `kpi`,
+    `kpi-compose` and `kpi-measure` read them. A kind declaration may carry `opaque`,
     its declared outcome set: the kind is then declared by its contract only (design § 3.7) and
     an oracle (design § 4), and the ticks of its scenarios and of the scenarios of a composite
     that instantiates it carry the answer under `oracle`. Every key is listed here; a key not
@@ -24,8 +26,8 @@ meta:
     those of the ESS domain
     `gatter.kernel` (`spec/domains/kernel.yaml`). `of` names a shape of this file, a word set
     (`word<set>`), `list<...>` or `map<key, value>`, or one of the leaves `name`, `text`,
-    `integer`, `boolean`, `type`, `value`, `predicate`, `endpoint` and `path`, each described by
-    a shape of the same name.
+    `integer`, `number`, `boolean`, `type`, `value`, `predicate`, `endpoint` and `path`, each
+    described by a shape of the same name.
 
   shapes:
     - name: document
@@ -34,11 +36,12 @@ meta:
         - {name: format, of: text, required: true, summary: "Always `gatter/1`, the first key; any other value or none is `UnsupportedFormat`."}
         - {name: kind, of: kind, required: false, summary: "A kind declaration. Exactly one of `kind`, `composite`, `meta`."}
         - {name: composite, of: composite, required: false, summary: "A composite: the top composite, the one `check`, `run`, `explore` and `search` are given."}
-        - {name: composites, of: list<composite>, required: false, summary: "Composite documents only: the composites the top composite nests, each a kind that the top composite and every later entry may instantiate by its name (rule `nest`). Default `[]`. An entry has no `scenarios` key and no `properties` key, not even an empty list; its name is no atom's, no earlier entry's and not the top composite's; the top composite reaches every entry. Else `MalformedDocument` at `composites[i].scenarios`, `composites[i].properties` or `composites[i]`, the first fault in the order of rule `entries`, which also says what reaching is."}
+        - {name: composites, of: list<composite>, required: false, summary: "Composite documents only: the composites the top composite nests, each a kind that the top composite and every later entry may instantiate by its name (rule `nest`). Default `[]`. An entry has no `scenarios`, `properties` or `kpis` key, not even an empty list; its name is no atom's, no earlier entry's and not the top composite's; the top composite reaches every entry. An entry has a `structure` exactly when the top composite has a `kpis` key (shape `composite`, key `structure`). Else `MalformedDocument` at `composites[i].scenarios`, `composites[i].properties`, `composites[i].kpis`, `composites[i].structure`, `composite.kpis` or `composites[i]`, the first fault in the order of rule `entries`, which also says what reaching is."}
         - {name: meta, of: meta, required: false, summary: "A part of the meta-spec."}
         - {name: check, of: check, required: false, summary: "Composite documents only: what `check` gives."}
         - {name: explore, of: explore, required: false, summary: "Composite documents only: the exploration and what it gives."}
         - {name: search, of: search, required: false, summary: "Composite documents only: the search and what it gives."}
+        - {name: kpi, of: kpi, required: false, summary: "Composite documents only: the KPI values `gatter kpi` must print (rule `kpi`)."}
         - {name: refuse, of: refusal, required: false, summary: "Composite documents only: the refusal a command must give; such a document carries no `expect`. A refusal document the reader itself refuses (`MalformedDocument`) still names that refusal here, with `command: check`, and the tests read this key without the rest of the document."}
 
     - name: name
@@ -183,6 +186,49 @@ meta:
         - {name: connections, of: list<connection>, required: true, summary: "Wires."}
         - {name: scenarios, of: list<composite-scenario>, required: false, summary: "Default `[]`. The top composite's only: the key on an entry of `composites` is refused, empty or not (rule `entries`)."}
         - {name: properties, of: list<property>, required: false, summary: "Default `[]`. The top composite's only: the key on an entry of `composites` is refused, empty or not (rule `entries`)."}
+        - {name: kpis, of: list<kpi-declaration>, required: false, summary: "Default `[]`. The KPIs of the composite, part of its contract (design § 7.4, rule `kpi`), in the order that orders every KPI list and vector. The top composite's only: the key on an entry of `composites` is refused, empty or not (rule `entries`)."}
+        - {name: structure, of: term, required: false, summary: "How the composite's instances compose, which every KPI of a rule reads (rule `kpi-compose`). Present exactly when the top composite has a `kpis` key, on the top composite and on every entry of `composites` alike, also when every KPI is `measured` and no structure is read, and also for `kpis: []` (a key counts by being written). A `structure` where the top composite has no `kpis` key is `MalformedDocument` at that `structure` (`composite.structure`, `composites[i].structure`); a `kpis` key where the top composite or an entry has no `structure` is `MalformedDocument` at `composite.kpis`, the detail naming the composite with no structure. The reader holds the top composite to this once its `kpis` are read (rule `kpi`), before the entries, and each entry at fault (4) of rule `entries`."}
+
+    - name: kpi-declaration
+      summary: "One KPI of the top composite (design § 7.4): what it is called and measured in, which way is better, what it must stay within, how it composes and how it is measured. Rules `kpi`, `kpi-compose` and `kpi-measure` say what each key does; each fault below is `MalformedDocument` at the key named, `composite.kpis[i].<key>`, the first in the order of the keys as listed here, and for the whole list `composite.kpis[j].name` at the later of two equal names."
+      fields:
+        - {name: name, of: name, required: true, summary: "Unique among the KPIs of the composite (rule `kpi`)."}
+        - {name: unit, of: text, required: true, summary: "One non-empty line naming the unit of every value of the KPI (`ticks`, `tokens`). The word `probability` is reserved: a KPI of that unit has the compose word `reliability` or `measured`, and a KPI with the word `reliability` has that unit (rule `kpi`)."}
+        - {name: better, of: word<kpi-better>, required: true, summary: "Which way is better: `lower` or `higher`. Always given: the search and the front read it."}
+        - {name: min, of: number, required: false, summary: "The least value the KPI may have (a guarantee, design § 7.4); at most `max` when both are given. A value outside the bounds is a finding of `gatter kpi` and the verdict `out-of-bounds` of a search."}
+        - {name: max, of: number, required: false, summary: "The greatest value the KPI may have."}
+        - {name: compose, of: word<kpi-compose>, required: true, summary: "How the value of a composite derives from the values of its instances: `additive`, `critical`, `reliability`, or `measured` for a KPI with no rule (rule `kpi-compose`)."}
+        - {name: figures, of: "map<name, number>", required: false, summary: "The value of an instance of each atom or opaque kind, by kind name, in the KPI's unit; every number is finite and within the kernel constant `kpi_value_limit` in absolute value, and between 0 and 1 for the unit `probability`. Required when `compose` is not `measured`, refused when it is (rule `kpi-compose`)."}
+        - {name: measure, of: measure, required: false, summary: "How scenarios yield a value of the KPI (rule `kpi-measure`). Required when `compose` is `measured`; optional otherwise, and then the KPI has a derived and a measured value side by side."}
+        - {name: tolerance, of: number, required: false, summary: "At least 0: the gap between the derived and the measured value above which `gatter kpi` reports a finding. Required when the KPI has both a rule and a `measure`, refused otherwise."}
+
+    - name: term
+      summary: "A node of a structure (rule `kpi-compose`): the name of an instance of the composite, or a mapping with exactly one of the keys `series`, `parallel`, `fallback` (each a list of at least one term) and `mux` (a list of at least one `mux-branch`). Any other mapping, key or empty list is `MalformedDocument` at the key of the `structure`."
+      fields: []
+
+    - name: mux-branch
+      summary: "One branch of a `mux` term."
+      fields:
+        - {name: weight, of: integer, required: true, summary: "How often the branch is taken against the others, from 1 to 1000; the weights of one `mux` need not add up to anything."}
+        - {name: of, of: term, required: true, summary: "What the branch is."}
+
+    - name: measure
+      summary: "How a KPI's measured value comes out of the scenarios of the top composite (rule `kpi-measure`): a mapping with exactly one key. Any other mapping is `MalformedDocument` at `composite.kpis[i].measure`."
+      fields:
+        - {name: count, of: predicate, required: false, summary: "The number of ticks, over every tick of every scenario in declared order, at which the predicate holds."}
+        - {name: share, of: predicate, required: false, summary: "That number divided by the number of ticks of all scenarios; `InvalidKpi` when there are none."}
+
+    - name: number
+      summary: "A finite YAML integer or decimal; `.nan`, `.inf` and a value that does not fit a binary64 are `MalformedDocument` at the key that holds it. A value is read as an IEEE 754 binary64 (rule `kpi-compose`). The leaves `number`, `integer` and `boolean` are written plain, and a quoted value is never one of them: a quoted scalar (`'2'`, `\"9\"`, `\"true\"`, a string whatever it spells), or any other scalar than the leaf admits, in a key of one of these leaves is `MalformedDocument` at that key."
+      fields: []
+
+    - name: integer
+      summary: "A plain YAML integer, within the range its key states; else `MalformedDocument` at that key (shape `number` says what is no integer)."
+      fields: []
+
+    - name: boolean
+      summary: "A plain YAML `true` or `false`; else `MalformedDocument` at that key (shape `number` says what is no boolean)."
+      fields: []
 
     - name: instance
       summary: One use of a kind.
@@ -259,10 +305,35 @@ meta:
     - name: search
       summary: A search over variants (design § 7.2, § 7.3).
       fields:
-        - {name: mode, of: word<mode>, required: true, summary: "`exhaustive`."}
+        - {name: mode, of: word<mode>, required: true, summary: "`exhaustive`: the mode of `expect`, the table `gatter search <file>` prints. The genetic search is chosen on the command line (`--genetic`) and takes its parameters from `genetic`."}
         - {name: require, of: list<name>, required: true, summary: "The properties a variant must hold to pass, explored with the bound of `explore`."}
         - {name: points, of: list<point>, required: true, summary: "The mutation points, in the order that orders the variants."}
+        - {name: genetic, of: genetic, required: false, summary: "The parameters of the genetic search (rule `genetic`); absent, every parameter has its default. Read by every command and held to its shape also when no genetic search runs."}
         - {name: expect, of: search-expect, required: false, summary: "The result; absent in a refusal document."}
+
+    - name: genetic
+      summary: "The parameters of a genetic search (rule `genetic`). A value outside its range is `MalformedDocument` at `search.genetic.<key>`; so is `population` times `generations` plus one above the kernel constant `search_limit`, at `search.genetic.generations`. The first fault in the order of the keys as listed here is the refusal; the product is a fault of `generations`, checked after its range and before `crossover`."
+      fields:
+        - {name: seed, of: integer, required: false, summary: "From 0 to 18446744073709551615; seeds the generator of rule `prng`. Default 0. `--seed <n>` replaces it."}
+        - {name: population, of: integer, required: false, summary: "At least 2; the size of the population. Default 16."}
+        - {name: generations, of: integer, required: false, summary: "At least 1; the generations after the first population. Default 20."}
+        - {name: crossover, of: integer, required: false, summary: "From 0 to 100; the percent of children made by crossover. Default 80."}
+        - {name: mutation, of: integer, required: false, summary: "From 0 to 100; the percent of children that get one point mutated. Default 30."}
+        - {name: expect, of: genetic-expect, required: false, summary: "The result a genetic search with these parameters and no `--seed` must give; absent in a refusal document."}
+
+    - name: genetic-expect
+      summary: "The result of a genetic search (rule `genetic`), as `gatter search --genetic` prints it."
+      fields:
+        - {name: seed, of: integer, required: true, summary: "The seed the run used."}
+        - {name: evaluated, of: integer, required: true, summary: "The distinct variants evaluated, stillborn ones included, the base circuit among them."}
+        - {name: stillborn, of: integer, required: true, summary: "Of those, the distinct variants whose verdict is `stillborn`."}
+        - {name: front, of: list<front-member>, required: true, summary: "The Pareto front of the evaluated variants (rule `front`), in the order of the variants."}
+
+    - name: front-member
+      summary: "One variant of a Pareto front."
+      fields:
+        - {name: delta, of: list<edit>, required: true, summary: "As in a row: the points whose value is not the base value, in point order."}
+        - {name: kpis, of: "map<name, number>", required: true, summary: "The value of every KPI of the variant, in the order of the declarations (rule `front`)."}
 
     - name: point
       summary: A mutation point.
@@ -270,13 +341,14 @@ meta:
         - {name: name, of: name, required: true, summary: "Unique in the search."}
         - {name: point, of: word<point>, required: true, summary: "`kind` or `source`."}
         - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`) of the top composite; a point never reaches into a nested composite; no two points of one search name the same place (rule `search`)."}
-        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports and the same parameters as the base instance's kind that resolves the references the document makes below the instance (rule `search`), or endpoints of outputs (`source`); the first is the base circuit's. A name that is an entry of `composites` reaches that entry (rule `entries`). Other values are refused up front (rule `search`)."}
+        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports and the same parameters as the base instance's kind that resolves the references the document makes below the instance (rule `search`), or endpoints of outputs (`source`); the first is the base circuit's. A name that is an entry of `composites` reaches that entry (rule `entries`). No value is listed twice in one point. Other values are refused up front (rule `search`)."}
 
     - name: search-expect
       summary: The result of `search`.
       fields:
         - {name: product, of: integer, required: true, summary: "The number of variants, stated before any is evaluated; a search whose product passes `search_limit` is refused instead and states no product."}
         - {name: rows, of: list<row>, required: true, summary: "One per variant, in enumeration order."}
+        - {name: front, of: list<front-member>, required: false, summary: "The Pareto front of the rows with the verdict `passes` (rule `front`), in the order of the rows; required when the composite declares KPIs, refused when it declares none."}
 
     - name: row
       summary: One variant and its verdict.
@@ -286,6 +358,8 @@ meta:
         - {name: refusal, of: refusal, required: false, summary: "`stillborn` only."}
         - {name: scenario, of: scenario-failure, required: false, summary: "`fails-scenarios` only."}
         - {name: property, of: property-failure, required: false, summary: "`fails-property` only."}
+        - {name: kpis, of: "map<name, number>", required: false, summary: "`passes` and `out-of-bounds` only, and only when the composite declares KPIs: the value of every KPI of the variant, in the order of the declarations (rule `front`)."}
+        - {name: broken, of: name, required: false, summary: "`out-of-bounds` only: the first KPI, in the order of the declarations, whose value is outside its bounds."}
 
     - name: edit
       summary: One edit of a delta.
@@ -307,6 +381,38 @@ meta:
       fields:
         - {name: name, of: name, required: true, summary: "The property."}
         - {name: trace, of: "list<map<name, value>>", required: true, summary: "Its shortest failing trace, as in `property-result` (the `<path>.oracle` keys included)."}
+
+    - name: kpi
+      summary: "What `gatter kpi` gives for a composite that declares KPIs (design § 7.4, rule `kpi`)."
+      fields:
+        - {name: expect, of: kpi-expect, required: false, summary: "The result; absent in a refusal document."}
+
+    - name: kpi-expect
+      summary: The result of `kpi`.
+      fields:
+        - {name: kpis, of: list<kpi-reading>, required: true, summary: "One per KPI, in the order of the declarations."}
+        - {name: findings, of: list<kpi-finding>, required: true, summary: "The findings, in the order of rule `kpi`; `[]` when there are none."}
+
+    - name: kpi-reading
+      summary: "The values of one KPI of the base circuit."
+      fields:
+        - {name: name, of: name, required: true, summary: "The KPI."}
+        - {name: unit, of: text, required: true, summary: "Its unit, as declared."}
+        - {name: derived, of: number, required: false, summary: "The value the rule derives from the structure (rule `kpi-compose`); absent for a KPI whose `compose` is `measured`."}
+        - {name: measured, of: number, required: false, summary: "The value the scenarios yield (rule `kpi-measure`); absent for a KPI with no `measure`."}
+
+    - name: kpi-finding
+      summary: "A fact about the values of the base circuit that the file declares should not hold (rule `kpi`). A finding is a result, not a refusal: `gatter kpi` prints it and exits 0."
+      fields:
+        - {name: kpi, of: name, required: true, summary: "The KPI."}
+        - {name: finding, of: word<finding>, required: true, summary: "`gap` or `out-of-bounds`."}
+        - {name: derived, of: number, required: false, summary: "`gap` only: the derived value."}
+        - {name: measured, of: number, required: false, summary: "`gap` only: the measured value."}
+        - {name: gap, of: number, required: false, summary: "`gap` only: the absolute difference of the two, computed as binary64."}
+        - {name: tolerance, of: number, required: false, summary: "`gap` only: the declared tolerance, which the gap is above."}
+        - {name: value, of: number, required: false, summary: "`out-of-bounds` only: the value of the KPI (the derived one when it has a rule, else the measured one)."}
+        - {name: min, of: number, required: false, summary: "`out-of-bounds` only: the declared `min`, when there is one."}
+        - {name: max, of: number, required: false, summary: "`out-of-bounds` only: the declared `max`, when there is one."}
 
     - name: refusal
       summary: A refusal (`spec/meta/refusals.yaml`).
@@ -412,7 +518,8 @@ meta:
         - {word: check, summary: "Reads a document and checks a composite."}
         - {word: run, summary: "Runs a document's scenarios."}
         - {word: explore, summary: "Explores a composite exhaustively."}
-        - {word: search, summary: "Searches the variants of a composite."}
+        - {word: search, summary: "Searches the variants of a composite, exhaustively or genetically."}
+        - {word: kpi, summary: "Derives and measures the KPIs of a composite."}
     - set: property-verdict
       summary: The verdict of a property in an exploration.
       words:
@@ -433,4 +540,22 @@ meta:
         - {word: stillborn, summary: "`check` refuses the variant."}
         - {word: fails-scenarios, summary: "A scenario of the composite fails on the variant."}
         - {word: fails-property, summary: "A required property fails in the variant's exploration."}
+        - {word: out-of-bounds, summary: "The composite declares KPIs and a KPI of the variant is outside its declared bounds (rule `search`)."}
         - {word: passes, summary: "None of the above."}
+    - set: kpi-better
+      summary: Which way a KPI is better.
+      words:
+        - {word: lower, summary: "A smaller value is better (cost, ticks)."}
+        - {word: higher, summary: "A larger value is better (success probability, accuracy)."}
+    - set: kpi-compose
+      summary: "How a KPI composes (design § 7.4, rule `kpi-compose`); the table of rule `kpi-compose` gives each word's operation for each term."
+      words:
+        - {word: additive, summary: "A sum everywhere: cost, tokens, gate count."}
+        - {word: critical, summary: "A sum in series, the greatest in parallel: latency, ticks."}
+        - {word: reliability, summary: "A product in series, one minus the product of the complements over a `fallback`: success probability, given independent failures."}
+        - {word: measured, summary: "No rule: the value comes only from the scenarios (rule `kpi-measure`)."}
+    - set: finding
+      summary: "The findings of `gatter kpi` (rule `kpi`)."
+      words:
+        - {word: gap, summary: "The derived and the measured value of a KPI differ by more than its tolerance."}
+        - {word: out-of-bounds, summary: "The value of a KPI is outside its declared bounds."}

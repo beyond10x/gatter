@@ -1,0 +1,37 @@
+# An entry with a `structure` in a document whose top composite has no `kpis` key: a structure is
+# there exactly when `kpis` is (shape `composite`, key `structure`; rule `entries`, fault 4). The
+# reader refuses the document, for every command, at the key that is there.
+format: gatter/1
+composites:
+  - name: pair
+    summary: One gate, with a structure no KPI reads.
+    inputs:
+      - {name: p, type: bool}
+      - {name: r, type: bool}
+    outputs:
+      - {name: z, type: bool}
+    instances:
+      - {name: g, kind: and, params: {t: bool}}
+    connections:
+      - {from: p, to: g.a}
+      - {from: r, to: g.b}
+      - {from: g.z, to: z}
+    structure: g
+composite:
+  name: tiny
+  summary: One entry in use, and no KPI.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: e, kind: pair}
+  connections:
+    - {from: x, to: e.p}
+    - {from: y, to: e.r}
+    - {from: e.z, to: z}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composites[0].structure

@@ -18,6 +18,10 @@ and the behaviour-tree atoms compile to `fsm` (`story:behaviour-tree-atoms`,
 `spec/examples/behaviour-tree.yaml`). The opaque kinds `harness_node` and `llm_node` take one
 answer per tick from an oracle, and exploration enumerates their outcomes; the LLM route choice
 is the first consumer circuit (`story:llm-route-selection-circuit`, `spec/examples/llm-route.yaml`).
+A composite declares KPIs, derived from a declared structure and measured over its scenarios,
+side by side (`gatter kpi`), and `gatter search --genetic` searches its variants by a seeded
+genetic algorithm whose front does not depend on the thread count
+(`story:kpi-composition-genetic-search`, `spec/examples/kpi.yaml`).
 Next: widening the other layers. Public repository.
 
 ## Map
@@ -52,7 +56,8 @@ Next: widening the other layers. Public repository.
 - Every nextest profile kills a test at 60 s; a test in `gatter-xtask` fails when a profile of
   `.config/nextest.toml` or the profile `check.yml` names does not.
 - `task budget-proof` (over 60 s, not in `check`) shows a test past 60 s killed and the step
-  failing on its deadline. `task slow` is the lane for full regenerations; it is empty.
+  failing on its deadline. `task slow` is the lane for full regenerations and larger searches: a genetic search over
+  2,187 variants held to the exhaustive front.
 - CI's path list is `gatter-xtask classify-paths`: `.engineering/**` and `*.md` outside `crates/`
   are planning or prose; any other path, or no path, runs the full gate.
 

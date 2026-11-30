@@ -1,7 +1,7 @@
 [package]
 name = "gatter-cli"
 version = "0.0.0"
-description = "The gatter command line: check, run, explore and search a gatter/1 file; the one crate that does IO"
+description = "The gatter command line: check, run, explore, search and kpi over a gatter/1 file; the one crate that does IO"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
