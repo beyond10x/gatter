@@ -1,0 +1,22 @@
+[package]
+name = "gatter-explore"
+version = "0.0.0"
+description = "Exhaustive exploration of a finite gatter circuit: reachable states, invariant verdicts, shortest failing traces"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+autotests = false
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+gatter-core = { path = "../gatter-core" }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true
