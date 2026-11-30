@@ -1,8 +1,8 @@
 //! The entries of a document's `composites` (rule `entries` of `spec/meta/semantics.yaml`):
-//! each a kind with no `scenarios` key and no `properties` key, named after no atom, no earlier
+//! each a kind with no `scenarios`, `properties` or `kpis` key, named after no atom, no earlier
 //! entry and not the top composite, and reached from the top composite; else
-//! `MalformedDocument` at `composites[i].scenarios`, `composites[i].properties` or
-//! `composites[i]`.
+//! `MalformedDocument` at `composites[i].scenarios`, `composites[i].properties`,
+//! `composites[i].kpis` or `composites[i]`.
 
 use std::collections::BTreeMap;
 
@@ -31,6 +31,13 @@ pub(super) fn entries(document: &CompositeDocument, tree: &Node) -> Result<(), R
             return Err(malformed(
                 format!("{at}.properties"),
                 "an entry of `composites` has no `properties` key, not even an empty one",
+            ));
+        }
+        if keys.kpis {
+            return Err(malformed(
+                format!("{at}.kpis"),
+                "an entry of `composites` has no `kpis` key, not even an empty one: KPIs are the \
+                 top composite's",
             ));
         }
         let earlier = document
@@ -64,6 +71,7 @@ pub(super) fn entries(document: &CompositeDocument, tree: &Node) -> Result<(), R
 struct Written {
     scenarios: bool,
     properties: bool,
+    kpis: bool,
 }
 
 /// Per entry of `composites` in `tree`, the refused keys it writes.
@@ -84,6 +92,7 @@ fn written(tree: &Node) -> Vec<Written> {
             Written {
                 scenarios: has("scenarios"),
                 properties: has("properties"),
+                kpis: has("kpis"),
             }
         })
         .collect()

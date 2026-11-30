@@ -145,6 +145,7 @@ fn a_failing_requirement_names_the_answers_of_its_trace() {
         mode: gatter_core::SearchMode::Exhaustive,
         require: vec![Name::new("routed_request_is_served").expect("a name")],
         points: Vec::new(),
+        genetic: None,
         expect: None,
     });
     let table = search(&document, &Sequential).expect("the search runs");
@@ -174,6 +175,7 @@ fn search_refuses_an_explore_result_without_combinations() {
         mode: gatter_core::SearchMode::Exhaustive,
         require: Vec::new(),
         points: Vec::new(),
+        genetic: None,
         expect: None,
     });
     match Search::new(&document) {

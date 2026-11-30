@@ -28,7 +28,7 @@ const IO_ERROR: u8 = 4;
 /// What `--help` prints, and a usage error after its message. The exit codes are the constants
 /// above.
 const USAGE: &str = "\
-usage: gatter <command> <file> [--threads <n>]
+usage: gatter <command> <file> [--threads <n>] [--genetic] [--seed <n>]
 
 Reads one gatter/1 file, hands it to the kernel and prints the result on stdout as YAML, in the
 shape of the file's own `expect` block.
@@ -41,12 +41,21 @@ commands:
                                 `explore`; prints `complete`, `reachable`, `states`, `properties`
   search <file> [--threads <n>] search the variants of the file's `search` on n threads
                                 (default: the available parallelism); prints `product`, `rows`
+                                and, when the composite declares KPIs, their Pareto `front`
+  search <file> --genetic [--seed <n>] [--threads <n>]
+                                search the variants genetically with the parameters of the
+                                file's `search.genetic`, --seed (0 to 18446744073709551615)
+                                replacing its seed; prints `seed`, `evaluated`, `stillborn`,
+                                `front`, the same for every thread count
+  kpi <file>                    derive and measure the KPIs of the composite; prints `kpis`
+                                (each `derived` and `measured` value) and `findings`
 
 exit codes:
-  0  done; the result is on stdout
+  0  done; the result is on stdout (a KPI finding is a result)
   1  refused; stderr holds `refused` (command, word, at) and `detail`
   2  usage error
-  3  a scenario failed; stderr holds `failed` (name, tick, port, expected, actual)
+  3  a scenario failed (`run`, or `kpi` measuring a KPI); stderr holds `failed` (name, tick,
+     port, expected, actual)
   4  gatter could not finish: the file could not be read, the output could not be written,
      or the search's executor broke its contract
 ";

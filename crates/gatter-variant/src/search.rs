@@ -1,20 +1,24 @@
-//! The `exhaustive` search (design § 7.3; rule `search` of `spec/meta/semantics.yaml`).
+//! The `exhaustive` search (design § 7.3; rule `search` of `spec/meta/semantics.yaml`), and
+//! what it shares with the genetic search: the admission of the base composite and its points,
+//! the evaluation of a variant, and the sizing of a variant against `flatten_limit`.
 
 use std::fmt;
 
 use gatter_core::{
     Catalog, Circuit, Command, Composite, CompositeDocument, Edit, ExpectedPropertyFailure,
-    ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Name, Refusal, RefusalWord,
-    SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes, Verdict, check_sections,
-    check_with, run_scenarios,
+    ExpectedRefusal, ExpectedScenarioFailure, FLATTEN_LIMIT, Kpi, KpiBetter, KpiValues, Name,
+    Number, Refusal, RefusalWord, SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Sizes,
+    Verdict, bind_measures, check_sections, check_with, declared_kpis, derive_kpis, measure_kpis,
+    require_ticks, run_scenarios,
 };
 use gatter_explore::{explore, require_input_limit};
 
 use crate::executor::{Executor, Variant, VariantResult};
+use crate::front::front;
 use crate::point::{self, Point, Target, malformed};
 
-/// An `exhaustive` search whose base composite, points and product were admitted: the product
-/// is known and at most [`SEARCH_LIMIT`], and no variant has been applied or evaluated yet.
+/// A search whose base composite and points were admitted: for an `exhaustive` search the
+/// product is known and at most [`SEARCH_LIMIT`]; no variant has been applied or evaluated yet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Search {
     catalog: Catalog,
@@ -23,6 +27,7 @@ pub struct Search {
     require: Vec<Name>,
     bound: u32,
     product: u64,
+    kpis: Vec<Kpi>,
 }
 
 /// Why a search gave no table.
@@ -64,10 +69,18 @@ pub fn search(
         .run(executor)
 }
 
+/// The sizes rule `search` holds a variant to: the size of the base circuit without the kinds
+/// its `kind` points vary, and per point the size of each value (`None` for a `source` point).
+pub(crate) struct Sizing {
+    fixed: u64,
+    varied: Vec<Option<Vec<u64>>>,
+}
+
 impl Search {
     /// Admits the search of `document`, in this order: the document has a `search`; `check`
     /// admits the base composite, and its `explore` result agrees with it
     /// ([`gatter_core::check_sections`]); the points fit it, each in point order (rule `search`);
+    /// when the composite declares KPIs, steps 1 to 3 of rule `kpi` admit the base circuit;
     /// every property `require` names is the composite's, and `explore` gives the bound when
     /// `require` names one; the product of the points' value counts, multiplied in point order,
     /// does not pass [`SEARCH_LIMIT`] (else `SearchTooLarge` at the composite, naming the point
@@ -84,6 +97,37 @@ impl Search {
     /// [`Catalog::insert`]) instead of the kernel's atoms alone; the document's `composites`
     /// are added after them.
     pub fn with_atoms(document: &CompositeDocument, atoms: Catalog) -> Result<Self, Refusal> {
+        let (search, circuit) = Self::admit(document, atoms)?;
+        let mut product: u64 = 1;
+        for point in &search.points {
+            product = product.saturating_mul(u64::try_from(point.values.len()).unwrap_or(u64::MAX));
+            if product > SEARCH_LIMIT {
+                return Err(Refusal::new(
+                    RefusalWord::SearchTooLarge,
+                    search.base.name.as_str(),
+                    format!(
+                        "the search has more than {} variants (search_limit), passed at point `{}`",
+                        grouped(SEARCH_LIMIT),
+                        point.name
+                    ),
+                ));
+            }
+        }
+        search.sized()?;
+        if !search.require.is_empty() {
+            require_input_limit(&circuit)?;
+        }
+        Ok(search)
+    }
+
+    /// The steps of rule `search` that come before its product: the base composite, its points
+    /// and the values of its kind points, the base circuit's KPI steps and the properties
+    /// `require` names with their bound. The product is counted but held to no limit. Gives
+    /// the circuit of the base composite with the search.
+    pub(crate) fn admit(
+        document: &CompositeDocument,
+        atoms: Catalog,
+    ) -> Result<(Self, Circuit), Refusal> {
         let section = document
             .search
             .as_ref()
@@ -93,7 +137,13 @@ impl Search {
         let catalog = atoms.with_composites(&document.composites);
         let circuit = check_with(&catalog, base)?;
         check_sections(document, &circuit)?;
-        let points = point::resolve(&catalog, document, &circuit, &section.points)?;
+        let kpis = declared_kpis(base)?;
+        let points = point::resolve(&catalog, document, &circuit, &section.points, &kpis)?;
+        if !kpis.is_empty() {
+            bind_measures(&circuit, &kpis)?;
+            derive_kpis(&catalog, base, &kpis)?;
+            require_ticks(&circuit, &kpis)?;
+        }
         for (index, name) in section.require.iter().enumerate() {
             if !base
                 .properties
@@ -116,21 +166,9 @@ impl Search {
                 ));
             }
         };
-        let mut product: u64 = 1;
-        for point in &points {
-            product = product.saturating_mul(u64::try_from(point.values.len()).unwrap_or(u64::MAX));
-            if product > SEARCH_LIMIT {
-                return Err(Refusal::new(
-                    RefusalWord::SearchTooLarge,
-                    base.name.as_str(),
-                    format!(
-                        "the search has more than {} variants (search_limit), passed at point `{}`",
-                        grouped(SEARCH_LIMIT),
-                        point.name
-                    ),
-                ));
-            }
-        }
+        let product = points.iter().fold(1_u64, |product, point| {
+            product.saturating_mul(u64::try_from(point.values.len()).unwrap_or(u64::MAX))
+        });
         let search = Self {
             catalog,
             base: base.clone(),
@@ -138,17 +176,30 @@ impl Search {
             require: section.require.clone(),
             bound,
             product,
+            kpis,
         };
-        search.sized()?;
-        if !section.require.is_empty() {
-            require_input_limit(&circuit)?;
-        }
-        Ok(search)
+        Ok((search, circuit))
     }
 
-    /// The number of variants, the base circuit included; at most [`SEARCH_LIMIT`].
+    /// The number of variants, the base circuit included; at most [`SEARCH_LIMIT`] for a search
+    /// [`Search::new`] admitted.
     pub fn product(&self) -> u64 {
         self.product
+    }
+
+    /// The number of values of each point, in point order.
+    pub(crate) fn value_counts(&self) -> Vec<usize> {
+        self.points.iter().map(|point| point.values.len()).collect()
+    }
+
+    /// The direction of each KPI, in declaration order.
+    pub(crate) fn directions(&self) -> Vec<KpiBetter> {
+        self.kpis.iter().map(|kpi| kpi.better).collect()
+    }
+
+    /// Whether the composite declares KPIs.
+    pub(crate) fn has_kpis(&self) -> bool {
+        !self.kpis.is_empty()
     }
 
     /// Every variant, in enumeration order: every combination of values, ordered
@@ -156,7 +207,9 @@ impl Search {
     /// is the base circuit.
     pub fn variants(&self) -> Vec<Variant> {
         let count = usize::try_from(self.product).unwrap_or(usize::MAX);
-        (0..count).map(|index| self.variant(index)).collect()
+        (0..count)
+            .map(|index| self.variant(index, &self.choices(index)))
+            .collect()
     }
 
     /// Per point, the index of its value in the variant at `index`.
@@ -171,12 +224,8 @@ impl Search {
         choices
     }
 
-    /// Holds every variant to `flatten_limit` without building it (rule `search`): the size
-    /// of the base circuit (rule `flatten`) with, per `kind` point, the size of the instance's
-    /// kind replaced by the size of the chosen value. The first variant in enumeration order
-    /// that passes the limit refuses the search as `CircuitTooLarge` at the top composite,
-    /// naming its delta.
-    fn sized(&self) -> Result<(), Refusal> {
+    /// The sizes every variant is held to (rule `flatten`).
+    pub(crate) fn sizing(&self) -> Result<Sizing, Refusal> {
         let sizes = Sizes::of(&self.catalog, &self.base)?;
         let kind_of = |name: &str| sizes.kind(&self.catalog, name);
         let mut fixed = sizes.top();
@@ -197,39 +246,62 @@ impl Search {
                 Target::Source(_) => varied.push(None),
             }
         }
-        let count = usize::try_from(self.product).unwrap_or(usize::MAX);
-        for index in 0..count {
-            let choices = self.choices(index);
-            let size = varied
-                .iter()
-                .zip(&choices)
-                .filter_map(|(sizes, choice)| sizes.as_ref()?.get(*choice).copied())
-                .fold(fixed, u64::saturating_add);
-            if size > FLATTEN_LIMIT {
-                let variant = self.variant(index);
-                return Err(Refusal::new(
-                    RefusalWord::CircuitTooLarge,
-                    self.base.name.as_str(),
-                    format!(
-                        "the variant with delta [{}] flattens to more than {} atom instances \
-                         (flatten_limit)",
-                        spelled(&variant.delta),
-                        grouped(FLATTEN_LIMIT)
-                    ),
-                ));
-            }
+        Ok(Sizing { fixed, varied })
+    }
+
+    /// `CircuitTooLarge` at the top composite, naming the delta of `variant`, when the variant
+    /// with `choices` passes `flatten_limit`.
+    pub(crate) fn too_large(
+        &self,
+        sizing: &Sizing,
+        choices: &[usize],
+        variant: &Variant,
+    ) -> Result<(), Refusal> {
+        let size = sizing
+            .varied
+            .iter()
+            .zip(choices)
+            .filter_map(|(sizes, choice)| sizes.as_ref()?.get(*choice).copied())
+            .fold(sizing.fixed, u64::saturating_add);
+        if size > FLATTEN_LIMIT {
+            return Err(Refusal::new(
+                RefusalWord::CircuitTooLarge,
+                self.base.name.as_str(),
+                format!(
+                    "the variant with delta [{}] flattens to more than {} atom instances \
+                     (flatten_limit)",
+                    spelled(&variant.delta),
+                    grouped(FLATTEN_LIMIT)
+                ),
+            ));
         }
         Ok(())
     }
 
-    fn variant(&self, index: usize) -> Variant {
-        let choices = self.choices(index);
+    /// Holds every variant to `flatten_limit` without building it (rule `search`): the size
+    /// of the base circuit (rule `flatten`) with, per `kind` point, the size of the instance's
+    /// kind replaced by the size of the chosen value. The first variant in enumeration order
+    /// that passes the limit refuses the search as `CircuitTooLarge` at the top composite,
+    /// naming its delta.
+    fn sized(&self) -> Result<(), Refusal> {
+        let sizing = self.sizing()?;
+        let count = usize::try_from(self.product).unwrap_or(usize::MAX);
+        for index in 0..count {
+            let choices = self.choices(index);
+            self.too_large(&sizing, &choices, &self.variant(index, &choices))?;
+        }
+        Ok(())
+    }
+
+    /// The variant with `index` whose value of each point is the one at `choices`: its delta
+    /// names every point whose value is not the base value, in point order.
+    pub(crate) fn variant(&self, index: usize, choices: &[usize]) -> Variant {
         let delta = self
             .points
             .iter()
             .zip(choices)
             .filter_map(|(point, choice)| {
-                let value = point.values.get(choice)?;
+                let value = point.values.get(*choice)?;
                 (Some(value) != point.values.first()).then(|| Edit {
                     point: point.name.clone(),
                     value: value.clone(),
@@ -299,8 +371,12 @@ impl Search {
     /// The verdict of `variant`, the first that applies: `stillborn` with the refusal of
     /// `check`; `fails-scenarios` with the first failure of the base composite's scenarios;
     /// `fails-property` with the first property of `require`, in its order, that fails in an
-    /// exploration with the bound of `explore`, and its trace; else `passes`. A pure function
-    /// of the search and the variant, so a host may call it from any thread.
+    /// exploration with the bound of `explore`, and its trace; when the composite declares
+    /// KPIs, `out-of-bounds` with the first KPI whose value is outside its bounds; else
+    /// `passes`. A `passes` and an `out-of-bounds` row carry the value of every KPI, derived
+    /// over the variant's kinds and measured over its own run of the scenarios (rule
+    /// `search`). A pure function of the search and the variant, so a host may call it from
+    /// any thread.
     pub fn evaluate(&self, variant: &Variant) -> VariantResult {
         VariantResult {
             index: variant.index,
@@ -317,6 +393,8 @@ impl Search {
             refusal: None,
             scenario: None,
             property: None,
+            kpis: None,
+            broken: None,
         };
         let circuit = match check_with(&self.catalog, composite) {
             Ok(circuit) => circuit,
@@ -332,19 +410,28 @@ impl Search {
                 });
             }
         };
-        if let Err(failure) = run_scenarios(&circuit) {
-            return Ok(SearchResultRow {
-                verdict: Verdict::FailsScenarios,
-                scenario: Some(ExpectedScenarioFailure {
-                    name: failure.name,
-                    tick: u64::try_from(failure.tick).unwrap_or(u64::MAX),
-                    port: failure.port,
-                    expected: failure.expected.to_literal(),
-                    actual: failure.actual.to_literal(),
-                }),
-                ..row
-            });
-        }
+        let measures = bind_measures(&circuit, &self.kpis)?;
+        let measured = if self.kpis.is_empty() {
+            run_scenarios(&circuit).map(|()| Vec::new())
+        } else {
+            measure_kpis(&circuit, &measures)
+        };
+        let measured = match measured {
+            Ok(measured) => measured,
+            Err(failure) => {
+                return Ok(SearchResultRow {
+                    verdict: Verdict::FailsScenarios,
+                    scenario: Some(ExpectedScenarioFailure {
+                        name: failure.name,
+                        tick: u64::try_from(failure.tick).unwrap_or(u64::MAX),
+                        port: failure.port,
+                        expected: failure.expected.to_literal(),
+                        actual: failure.actual.to_literal(),
+                    }),
+                    ..row
+                });
+            }
+        };
         if let Some(property) = self.failing_requirement(&circuit, &row.delta)? {
             return Ok(SearchResultRow {
                 verdict: Verdict::FailsProperty,
@@ -352,7 +439,35 @@ impl Search {
                 ..row
             });
         }
-        Ok(row)
+        if self.kpis.is_empty() {
+            return Ok(row);
+        }
+        let derived = derive_kpis(&self.catalog, composite, &self.kpis)?;
+        let mut values = KpiValues::new();
+        let mut broken = None;
+        for (index, kpi) in self.kpis.iter().enumerate() {
+            let value = kpi.value(
+                derived.get(index).copied().flatten(),
+                measured.get(index).copied().flatten(),
+            );
+            let Some(value) = value.and_then(Number::new) else {
+                continue;
+            };
+            if broken.is_none() && kpi.outside(value.get()) {
+                broken = Some(kpi.name.clone());
+            }
+            values.insert(kpi.name.clone(), value);
+        }
+        Ok(SearchResultRow {
+            verdict: if broken.is_some() {
+                Verdict::OutOfBounds
+            } else {
+                Verdict::Passes
+            },
+            kpis: Some(values),
+            broken,
+            ..row
+        })
     }
 
     fn failing_requirement(
@@ -388,12 +503,32 @@ impl Search {
         }))
     }
 
-    /// Runs every variant through `executor` as one batch and gives the product and one row per
-    /// variant in enumeration order. A refusal of a variant's evaluation refuses the search,
-    /// the first in enumeration order; a variant the executor gave no result, or two, for is
-    /// [`SearchError::Executor`].
+    /// Runs every variant through `executor` as one batch and gives the product, one row per
+    /// variant in enumeration order and, when the composite declares KPIs, the Pareto front
+    /// of the rows that pass (rule `front`). A refusal of a variant's evaluation refuses the
+    /// search, the first in enumeration order; a variant the executor gave no result, or two,
+    /// for is [`SearchError::Executor`].
     pub fn run(&self, executor: &dyn Executor) -> Result<SearchExpect, SearchError> {
-        let batch = self.variants();
+        let rows = self.batch(self.variants(), executor)?;
+        let front = self
+            .has_kpis()
+            .then(|| front(&self.directions(), rows.iter()));
+        Ok(SearchExpect {
+            product: self.product,
+            rows,
+            front,
+        })
+    }
+
+    /// Runs `batch`, whose variants are indexed by their place in it, through `executor` and
+    /// gives one row per variant in the batch's order. A refusal of a variant's evaluation
+    /// refuses the search, the first in the batch's order; a variant the executor gave no
+    /// result, or two, for is [`SearchError::Executor`].
+    pub(crate) fn batch(
+        &self,
+        batch: Vec<Variant>,
+        executor: &dyn Executor,
+    ) -> Result<Vec<SearchResultRow>, SearchError> {
         let count = batch.len();
         let evaluate = |variant: &Variant| self.evaluate(variant);
         let results = executor.execute(batch, &evaluate);
@@ -420,15 +555,10 @@ impl Search {
         {
             return Err(SearchError::Executor { variant, results });
         }
-        let rows = rows
-            .into_iter()
+        rows.into_iter()
             .flatten()
             .collect::<Result<Vec<SearchResultRow>, Refusal>>()
-            .map_err(SearchError::Refused)?;
-        Ok(SearchExpect {
-            product: self.product,
-            rows,
-        })
+            .map_err(SearchError::Refused)
     }
 }
 

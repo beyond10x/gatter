@@ -237,6 +237,17 @@ pub(super) fn properties(
 }
 
 impl Circuit {
+    /// `predicate` bound to this circuit as a property's invariant is: each reference an
+    /// exposed port, an instance's port at any depth or an atom instance's state at the start
+    /// of the tick, each value read against its type; else why not, for people.
+    pub fn bind_predicate(
+        &self,
+        predicate: &crate::predicate::Predicate,
+    ) -> Result<BoundPredicate<Probe>, String> {
+        let resolve = |reference: &str| resolve(self, reference);
+        predicate.bind(&resolve)
+    }
+
     /// The type of the place a property reference reads in this circuit, as rule `search`
     /// compares it between the base circuit and a kind point's value: an exposed port (`ack`),
     /// an instance's port (`held.q`, `t/e.rise`) or an atom instance's state (`t/c.state`);

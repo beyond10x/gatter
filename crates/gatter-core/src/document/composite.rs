@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::document::kind::Port;
+use crate::document::kpis::{KpiDeclaration, Term};
 use crate::name::Name;
 use crate::node::Node;
 use crate::path::Path;
@@ -34,6 +35,12 @@ pub struct Composite {
     /// Its invariants.
     #[serde(default)]
     pub properties: Vec<Property>,
+    /// How its instances compose, which every KPI with a rule reads (rule `kpi-compose`).
+    #[serde(default)]
+    pub structure: Option<Term>,
+    /// Its KPIs, part of its contract (rule `kpi`); the top composite's only.
+    #[serde(default)]
+    pub kpis: Vec<KpiDeclaration>,
 }
 
 /// One use of a kind.

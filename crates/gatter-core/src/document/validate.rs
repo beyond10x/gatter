@@ -5,11 +5,16 @@
 
 use std::collections::BTreeSet;
 
+use crate::constants::SEARCH_LIMIT;
 use crate::document::kind::{
     AbsentPolicy, ComponentKind, OnlyFor, Opaque, Outcome, Parameter, ParameterSort, Port,
     PortEntry, Ports,
 };
-use crate::document::{Composite, CompositeDocument, Document, malformed, nesting};
+use crate::document::{
+    Composite, CompositeDocument, Document, GeneticParameters, GeneticSection, SearchSection,
+    malformed, nesting,
+};
+use crate::kpi::declared_kpis;
 use crate::name::Name;
 use crate::node::Node;
 use crate::refusal::Refusal;
@@ -310,6 +315,7 @@ fn decided_by(
 
 fn composite_document(document: &CompositeDocument, tree: &Node) -> Result<(), Refusal> {
     composite_shape(&document.composite, "composite")?;
+    declared_kpis(&document.composite)?;
     for (index, entry) in document.composites.iter().enumerate() {
         composite_shape(entry, &format!("composites[{index}]"))?;
     }
@@ -322,11 +328,67 @@ fn composite_document(document: &CompositeDocument, tree: &Node) -> Result<(), R
                 .enumerate()
                 .map(|(index, point)| (format!("search.points[{index}].name"), &point.name)),
         )?;
+        if let Some(genetic) = &search.genetic {
+            genetic_parameters(genetic)?;
+        }
+        front_stated(search, !document.composite.kpis.is_empty())?;
     }
     if document.refuse.is_some() {
         refusal_document(document)?;
     }
     Ok(())
+}
+
+/// Rule `genetic`: each parameter in its range, in the order of the keys, and `population`
+/// times `generations` plus one at most `search_limit`, at `search.genetic.generations`.
+fn genetic_parameters(genetic: &GeneticSection) -> Result<(), Refusal> {
+    let at = |key: &str| format!("search.genetic.{key}");
+    let parameters = GeneticParameters::of(Some(genetic));
+    if parameters.population < 2 {
+        return Err(malformed(at("population"), "a population is at least 2"));
+    }
+    if parameters.generations < 1 {
+        return Err(malformed(
+            at("generations"),
+            "a search has at least 1 generation",
+        ));
+    }
+    let evaluations = parameters
+        .population
+        .saturating_mul(parameters.generations.saturating_add(1));
+    if evaluations > SEARCH_LIMIT {
+        return Err(malformed(
+            at("generations"),
+            format!(
+                "`population` times `generations` plus one is {evaluations}, over the search \
+                 limit of {SEARCH_LIMIT} evaluations"
+            ),
+        ));
+    }
+    for (key, percent) in [
+        ("crossover", parameters.crossover),
+        ("mutation", parameters.mutation),
+    ] {
+        if percent > 100 {
+            return Err(malformed(at(key), "a percent is from 0 to 100"));
+        }
+    }
+    Ok(())
+}
+
+/// A search result states its `front` exactly when the composite declares KPIs.
+fn front_stated(search: &SearchSection, kpis: bool) -> Result<(), Refusal> {
+    match search.expect.as_ref().map(|expect| expect.front.is_some()) {
+        Some(false) if kpis => Err(malformed(
+            "search.expect",
+            "the composite declares KPIs; the result states its `front`",
+        )),
+        Some(true) if !kpis => Err(malformed(
+            "search.expect.front",
+            "the composite declares no KPI; the result states no `front`",
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Names unique where they must be and no port named `state`, in a composite at `key`.
@@ -385,6 +447,21 @@ fn refusal_document(document: &CompositeDocument) -> Result<(), Refusal> {
         .is_some_and(|search| search.expect.is_some())
     {
         return Err(malformed("search.expect", expect_in_refusal));
+    }
+    if document
+        .search
+        .as_ref()
+        .and_then(|search| search.genetic.as_ref())
+        .is_some_and(|genetic| genetic.expect.is_some())
+    {
+        return Err(malformed("search.genetic.expect", expect_in_refusal));
+    }
+    if document
+        .kpi
+        .as_ref()
+        .is_some_and(|kpi| kpi.expect.is_some())
+    {
+        return Err(malformed("kpi.expect", expect_in_refusal));
     }
     Ok(())
 }

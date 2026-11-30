@@ -49,6 +49,9 @@ fn help_prints_the_usage_and_the_exit_codes() {
             "explore",
             "search",
             "--threads",
+            "kpi",
+            "--genetic",
+            "--seed",
         ] {
             assert!(
                 run.stdout.contains(word),

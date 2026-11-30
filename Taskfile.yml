@@ -61,8 +61,9 @@ tasks:
       - cargo run --quiet --locked -p gatter-xtask -- test
 
   slow:
-    desc: 'The slow lane: full regenerations, run only when their sources change (none yet)'
-    cmds: []
+    desc: 'The slow lane, run only when its sources change: the genetic search over 2,187 variants against the exhaustive one'
+    cmds:
+      - cargo nextest run --locked -p gatter-variant --run-ignored only -E 'test(/^genetic::slow_/)'
 
   budget-proof:
     desc: 'Shows that a test past 60 s is killed and that the test step fails on its deadline (over 60 s, not in check)'

@@ -2,7 +2,9 @@
 //! with the word and instance path it names, or by the reader at the document key it names; the
 //! others are admitted by `check`, since another command refuses them.
 
-use gatter_core::{Command, ExpectedRefusal, RefusalWord, check_document, read};
+use gatter_core::{
+    Command, ExpectedRefusal, RefusalWord, RunError, check_document, kpi_document, read,
+};
 
 use crate::support::{spec_composite, spec_refusal, spec_text};
 
@@ -441,5 +443,159 @@ fn refusals_timeout_over_limit() {
         "refusals/timeout-over-limit.yaml",
         RefusalWord::InvalidParameter,
         "late/dec",
+    );
+}
+
+/// `check` admits `path`, and `gatter kpi`'s kernel function refuses it with the word and place
+/// the file names (rule `kpi`).
+fn refused_by_kpi(path: &str, word: RefusalWord, at: &str) {
+    admitted_by_check(path, Command::Kpi, word);
+    let document = spec_composite(path);
+    match kpi_document(&document) {
+        Err(RunError::Refused(refusal)) => assert_eq!(
+            (refusal.word, refusal.at.as_str()),
+            (word, at),
+            "spec/{path}: {refusal}"
+        ),
+        other => panic!("kpi does not refuse spec/{path}: {other:?}"),
+    }
+}
+
+/// `kpi` over a document that declares no KPI: `MalformedDocument` at `composite.kpis`, given
+/// first. `check` admits it.
+#[test]
+fn refusals_kpi_none_declared() {
+    refused_by_kpi(
+        "refusals/kpi-none-declared.yaml",
+        RefusalWord::MalformedDocument,
+        "composite.kpis",
+    );
+}
+
+/// A KPI with a rule and no `structure` on the top composite (rule `kpi-compose`).
+#[test]
+fn refusals_kpi_no_structure() {
+    refused_by_kpi(
+        "refusals/kpi-no-structure.yaml",
+        RefusalWord::InvalidKpi,
+        "tiny",
+    );
+}
+
+/// An entry a term reaches with no `structure` of its own.
+#[test]
+fn refusals_kpi_entry_no_structure() {
+    refused_by_kpi(
+        "refusals/kpi-entry-no-structure.yaml",
+        RefusalWord::InvalidKpi,
+        "tiny/e",
+    );
+}
+
+/// An instance of an atom kind with no figure for the KPI.
+#[test]
+fn refusals_kpi_figure_missing() {
+    refused_by_kpi(
+        "refusals/kpi-figure-missing.yaml",
+        RefusalWord::InvalidKpi,
+        "tiny/g",
+    );
+}
+
+/// An instance named twice in one structure.
+#[test]
+fn refusals_kpi_instance_twice() {
+    refused_by_kpi(
+        "refusals/kpi-instance-twice.yaml",
+        RefusalWord::InvalidKpi,
+        "tiny/g",
+    );
+}
+
+/// A name in a structure that is no instance of its composite.
+#[test]
+fn refusals_kpi_unknown_instance() {
+    refused_by_kpi(
+        "refusals/kpi-unknown-instance.yaml",
+        RefusalWord::UnknownInstance,
+        "tiny/h",
+    );
+}
+
+/// A `measure` whose predicate names nothing (step 1 of rule `kpi`).
+#[test]
+fn refusals_kpi_measure_unknown_port() {
+    refused_by_kpi(
+        "refusals/kpi-measure-unknown-port.yaml",
+        RefusalWord::MalformedDocument,
+        "composite.kpis[0].measure",
+    );
+}
+
+/// A `share` over scenarios with no tick (step 3 of rule `kpi`).
+#[test]
+fn refusals_kpi_share_no_ticks() {
+    refused_by_kpi(
+        "refusals/kpi-share-no-ticks.yaml",
+        RefusalWord::InvalidKpi,
+        "tiny",
+    );
+}
+
+/// A kind point value the cost has no figure for: `check` admits the document, the search
+/// refuses it at the value (rule `search`).
+#[test]
+fn refusals_kpi_search_value_figure() {
+    admitted_by_check(
+        "refusals/kpi-search-value-figure.yaml",
+        Command::Search,
+        RefusalWord::MalformedDocument,
+    );
+}
+
+#[test]
+fn refusals_kpi_better_missing() {
+    refused_by_reader(
+        "refusals/kpi-better-missing.yaml",
+        "composite.kpis[0].better",
+    );
+}
+
+#[test]
+fn refusals_kpi_bounds_reversed() {
+    refused_by_reader("refusals/kpi-bounds-reversed.yaml", "composite.kpis[0].max");
+}
+
+#[test]
+fn refusals_kpi_declared_twice() {
+    refused_by_reader("refusals/kpi-declared-twice.yaml", "composite.kpis[1].name");
+}
+
+/// An entry of `composites` with a `kpis` key, even an empty one (rule `entries`).
+#[test]
+fn refusals_kpi_on_entry() {
+    refused_by_reader("refusals/kpi-on-entry.yaml", "composites[0].kpis");
+}
+
+#[test]
+fn refusals_kpi_tolerance_missing() {
+    refused_by_reader(
+        "refusals/kpi-tolerance-missing.yaml",
+        "composite.kpis[0].tolerance",
+    );
+}
+
+#[test]
+fn refusals_kpi_unit_mismatch() {
+    refused_by_reader("refusals/kpi-unit-mismatch.yaml", "composite.kpis[0].unit");
+}
+
+/// `population` times `generations` plus one over `search_limit`, held by the reader even
+/// though no genetic search runs (rule `genetic`).
+#[test]
+fn refusals_genetic_too_large() {
+    refused_by_reader(
+        "refusals/genetic-too-large.yaml",
+        "search.genetic.generations",
     );
 }

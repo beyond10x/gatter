@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::document::assignment::Assignment;
+use crate::document::kpi_sections::{FrontMember, GeneticSection, KpiValues};
 use crate::name::Name;
 use crate::refusal::{Command, RefusalWord};
 use crate::types::Literal;
@@ -112,6 +113,10 @@ pub struct SearchSection {
     pub require: Vec<Name>,
     /// The mutation points, in the order that orders the variants.
     pub points: Vec<MutationPoint>,
+    /// The parameters of the genetic search (rule `genetic`); absent, every one has its
+    /// default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genetic: Option<GeneticSection>,
     /// The result; `None` in a refusal document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expect: Option<SearchExpect>,
@@ -157,6 +162,10 @@ pub struct SearchExpect {
     pub product: u64,
     /// One per variant, in enumeration order.
     pub rows: Vec<SearchResultRow>,
+    /// The Pareto front of the rows that pass (rule `front`); there exactly when the composite
+    /// declares KPIs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub front: Option<Vec<FrontMember>>,
 }
 
 /// One variant and its verdict.
@@ -176,10 +185,17 @@ pub struct SearchResultRow {
     /// `fails-property` only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub property: Option<ExpectedPropertyFailure>,
+    /// `passes` and `out-of-bounds` only, when the composite declares KPIs: the value of every
+    /// KPI of the variant, in declaration order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kpis: Option<KpiValues>,
+    /// `out-of-bounds` only: the first KPI, in declaration order, outside its bounds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub broken: Option<Name>,
 }
 
 /// One edit of a delta.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Edit {
     /// The mutation point.
@@ -198,6 +214,8 @@ pub enum Verdict {
     FailsScenarios,
     /// A required property fails in the variant's exploration.
     FailsProperty,
+    /// The composite declares KPIs and a KPI of the variant is outside its bounds.
+    OutOfBounds,
     /// None of the above.
     Passes,
 }

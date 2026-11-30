@@ -1,11 +1,11 @@
 //! The four commands: each takes a file's text, calls the kernel and gives the YAML to print.
 
 use gatter_core::{
-    Catalog, CheckExpect, Command, CompositeDocument, Document, ExpectedRefusal, Refusal,
-    RefusalWord, RunError, ScenarioFailure, check_document, read, run,
+    Catalog, CheckExpect, Command, CompositeDocument, Document, ExpectedRefusal, Number, Refusal,
+    RefusalWord, RunError, ScenarioFailure, check_document, kpi_document, read, run,
 };
 use gatter_explore::explore;
-use gatter_variant::{SearchError, search};
+use gatter_variant::{SearchError, genetic, search};
 use serde::Serialize;
 
 use crate::args::Invocation;
@@ -63,7 +63,11 @@ pub fn execute(invocation: &Invocation, text: &str) -> Outcome {
         Command::Check => check_command(text),
         Command::Run => run_command(text),
         Command::Explore => explore_command(text),
+        Command::Search if invocation.genetic => {
+            genetic_command(text, Threads::new(invocation.threads), invocation.seed)
+        }
         Command::Search => search_command(text, Threads::new(invocation.threads)),
+        Command::Kpi => kpi_command(text),
     };
     match result {
         Ok(yaml) => Outcome::Printed(yaml),
@@ -157,12 +161,79 @@ fn explore_command(text: &str) -> Result<String, Stop> {
     printed(&exploration.expect())
 }
 
-/// `search`: the table of the document's `search`, its variants on `threads`.
+/// `search`: the table of the document's `search`, its variants on `threads`, with its front
+/// when the composite declares KPIs.
 fn search_command(text: &str, threads: Threads) -> Result<String, Stop> {
     let document = composite(text)?;
-    match search(&document, &threads) {
-        Ok(table) => printed(&table),
+    searched(search(&document, &threads))
+}
+
+/// `search --genetic`: the seed, the variants evaluated, the stillborn ones and the front of
+/// the genetic search, each batch on `threads`; `seed` replaces the file's.
+fn genetic_command(text: &str, threads: Threads, seed: Option<u64>) -> Result<String, Stop> {
+    let document = composite(text)?;
+    searched(genetic(&document, seed, &threads))
+}
+
+fn searched<T: Serialize>(result: Result<T, SearchError>) -> Result<String, Stop> {
+    match result {
+        Ok(result) => printed(&result).map(plain_numbers),
         Err(SearchError::Refused(refusal)) => Err(Stop::Refused(refusal)),
         Err(error @ SearchError::Executor { .. }) => Err(Stop::Failed(error.to_string())),
     }
+}
+
+/// `kpi`: each KPI's derived and measured value and the findings; a finding exits 0.
+fn kpi_command(text: &str) -> Result<String, Stop> {
+    let document = composite(text)?;
+    match kpi_document(&document) {
+        Ok(result) => printed(&result).map(plain_numbers),
+        Err(RunError::Refused(refusal)) => Err(Stop::Refused(refusal)),
+        Err(RunError::Failed(failure)) => Err(Stop::Scenario(failure)),
+    }
+}
+
+/// Rule `kpi`: a number prints in plain notation, with no exponent. The YAML writer spells a
+/// very small or very large binary64 with one (`1.0e-7`); every plain scalar it wrote that way
+/// is spelled again as the shortest plain decimal that reads back as the same binary64. A
+/// string of that shape is always quoted by the writer, so only numbers change.
+fn plain_numbers(yaml: String) -> String {
+    if !yaml.contains(['e', 'E']) {
+        return yaml;
+    }
+    let mut out = String::with_capacity(yaml.len());
+    for line in yaml.split_inclusive('\n') {
+        let body = line.trim_end_matches('\n');
+        let start = body
+            .rfind(": ")
+            .map(|at| at + 2)
+            .or_else(|| {
+                let indent = body.len() - body.trim_start().len();
+                body.get(indent..)?.starts_with("- ").then_some(indent + 2)
+            })
+            .unwrap_or(0);
+        let (head, scalar) = body.split_at(start);
+        match exponent_number(scalar) {
+            Some(number) => {
+                out.push_str(head);
+                out.push_str(&number.to_string());
+                out.push_str(&line[body.len()..]);
+            }
+            None => out.push_str(line),
+        }
+    }
+    out
+}
+
+/// The number `scalar` spells, when it is a decimal with an exponent (`-1.5e-7`, `2.0e+16`).
+fn exponent_number(scalar: &str) -> Option<Number> {
+    let (mantissa, exponent) = scalar.split_once(['e', 'E'])?;
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    let mantissa = mantissa.strip_prefix('-').unwrap_or(mantissa);
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, "0"));
+    let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+    if !(digits(whole) && digits(fraction) && digits(exponent)) {
+        return None;
+    }
+    scalar.parse::<f64>().ok().and_then(Number::new)
 }
