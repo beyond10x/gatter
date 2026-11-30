@@ -57,6 +57,7 @@ const TESTED: &[&str] = &[
     "refusals/invert-with-n.yaml",
     "refusals/kind-point-oracles.yaml",
     "refusals/kind-point-params.yaml",
+    "refusals/kind-point-state.yaml",
     "refusals/list-length.yaml",
     "refusals/llm-node-subscription.yaml",
     "refusals/nested-fault.yaml",

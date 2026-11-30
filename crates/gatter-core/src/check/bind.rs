@@ -236,6 +236,16 @@ pub(super) fn properties(
         .collect()
 }
 
+impl Circuit {
+    /// The type of the place a property reference reads in this circuit, as rule `search`
+    /// compares it between the base circuit and a kind point's value: an exposed port (`ack`),
+    /// an instance's port (`held.q`, `t/e.rise`) or an atom instance's state (`t/c.state`);
+    /// `None` when the reference names nothing here.
+    pub fn reference_type(&self, reference: &str) -> Option<Type> {
+        resolve(self, reference).map(|(_, ty)| ty)
+    }
+}
+
 /// Resolves a reference of a composite predicate: an exposed port (`ack`), an instance's port
 /// (`held.q`, `t/e.rise`) or an atom instance's state at the start of the tick (`ctl.state`,
 /// `t/c.state`), the instance named by its path below the composite.

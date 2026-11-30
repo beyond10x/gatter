@@ -314,6 +314,17 @@ fn refusals_next_null() {
     );
 }
 
+/// A kind point whose value holds the register a `next` names at another path: `check` admits
+/// the composite, `search` refuses it (rule `search`).
+#[test]
+fn refusals_kind_point_state() {
+    admitted_by_check(
+        "refusals/kind-point-state.yaml",
+        Command::Search,
+        RefusalWord::MalformedDocument,
+    );
+}
+
 /// A kind point whose value holds its opaque instance at another path: `check` admits the
 /// composite, `search` refuses it (rule `search`).
 #[test]

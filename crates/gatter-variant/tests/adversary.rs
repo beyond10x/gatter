@@ -844,3 +844,189 @@ search:
         refused_at_value(&ask("llm_node, host"), catalog);
     }
 }
+
+// ------------------------------------- references below a kind point's instance
+
+/// Rule `search`: a kind value resolves every path the base document references at or below
+/// the point's instance, with the same type; else the search is refused up front at the value.
+/// Entries with the ports of a one-tick delay (`d` to `q`, both bool) hold their state at
+/// different paths or of different types.
+mod references {
+    use gatter_core::{RefusalWord, Verdict};
+    use gatter_variant::{Search, Sequential};
+
+    use crate::support::composite_document;
+
+    /// The register at `r`.
+    const ONE: &str = "  - name: one
+    summary: A delay at r.
+    inputs: [{name: d, type: bool}]
+    outputs: [{name: q, type: bool}]
+    instances:
+      - {name: r, kind: register, params: {t: bool, init: false}}
+    connections:
+      - {from: d, to: r.d}
+      - {from: r.q, to: q}
+";
+
+    /// The register at `s`.
+    const TWO: &str = "  - name: two
+    summary: A delay at s.
+    inputs: [{name: d, type: bool}]
+    outputs: [{name: q, type: bool}]
+    instances:
+      - {name: s, kind: register, params: {t: bool, init: false}}
+    connections:
+      - {from: d, to: s.d}
+      - {from: s.q, to: q}
+";
+
+    /// The register at `r`, of type `tri`, read back as bool by a map.
+    const WIDE: &str = "  - name: wide
+    summary: A delay at r over tri.
+    inputs: [{name: d, type: bool}]
+    outputs: [{name: q, type: bool}]
+    instances:
+      - {name: r, kind: register, params: {t: tri, init: false}}
+      - name: m
+        kind: map
+        params:
+          from: tri
+          to: bool
+          table:
+            - {in: false, out: false}
+            - {in: true, out: true}
+            - {in: unknown, out: false}
+    connections:
+      - {from: d, to: r.d}
+      - {from: r.q, to: m.a}
+      - {from: m.z, to: q}
+";
+
+    /// The register at `r` and one more at `x`.
+    const MORE: &str = "  - name: more
+    summary: A delay at r and a second register at x.
+    inputs: [{name: d, type: bool}]
+    outputs: [{name: q, type: bool}]
+    instances:
+      - {name: r, kind: register, params: {t: bool, init: false}}
+      - {name: x, kind: register, params: {t: bool, init: false}}
+    connections:
+      - {from: d, to: r.d}
+      - {from: d, to: x.d}
+      - {from: r.q, to: q}
+";
+
+    /// A top composite whose `g` is `values`' first entry, with the entries `entries`, the
+    /// scenario tick `tick` (none when empty) and the properties `properties`.
+    fn document(entries: &[&str], values: &str, tick: &str, properties: &str) -> String {
+        let base = values.split(", ").next().unwrap_or_default();
+        let scenarios = if tick.is_empty() {
+            String::new()
+        } else {
+            format!("  scenarios:\n    - name: one\n      ticks:\n        - {tick}\n")
+        };
+        format!(
+            "\
+format: gatter/1
+composites:
+{entries}composite:
+  name: top
+  summary: A delay a point varies.
+  inputs: [{{name: d, type: bool}}]
+  outputs: [{{name: q, type: bool}}]
+  instances:
+    - {{name: g, kind: {base}}}
+  connections:
+    - {{from: d, to: g.d}}
+    - {{from: g.q, to: q}}
+{scenarios}{properties}search:
+  mode: exhaustive
+  require: []
+  points:
+    - {{name: k, point: kind, at: g, values: [{values}]}}
+",
+            entries = entries.concat()
+        )
+    }
+
+    fn refused_up_front(text: &str) {
+        match Search::new(&composite_document(text)) {
+            Err(refusal) => assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (RefusalWord::MalformedDocument, "search.points[0].values[1]"),
+                "{refusal}"
+            ),
+            Ok(admitted) => {
+                let rows = admitted.run(&Sequential).map(|table| table.rows);
+                panic!("the search is admitted; its rows: {rows:?}");
+            }
+        }
+    }
+
+    fn verdicts(text: &str) -> Vec<Verdict> {
+        let search = Search::new(&composite_document(text)).unwrap_or_else(|r| panic!("{r}"));
+        let table = search.run(&Sequential).expect("the search runs");
+        table.rows.iter().map(|row| row.verdict).collect()
+    }
+
+    /// The base scenario's `next` names `g/r`; `two` holds its register at `g/s`.
+    #[test]
+    fn a_kind_point_that_moves_a_state_named_by_next_is_refused_up_front() {
+        refused_up_front(&document(
+            &[ONE, TWO],
+            "one, two",
+            "{in: {d: true}, out: {q: false}, next: {g/r: true}}",
+            "",
+        ));
+    }
+
+    /// No `next`; a property reads `g/r.q`, which `two` does not have.
+    #[test]
+    fn a_kind_point_that_moves_a_port_a_property_reads_is_refused_up_front() {
+        refused_up_front(&document(
+            &[ONE, TWO],
+            "one, two",
+            "",
+            "  properties:\n    - {name: p, summary: Reads r., invariant: {ne: [g/r.q, absent]}}\n",
+        ));
+    }
+
+    /// A property reads `g/r.state`, of type bool in `one` and tri in `wide`: the reference
+    /// resolves, and `false` would still read, but not with the same type.
+    #[test]
+    fn a_kind_point_that_changes_the_type_of_a_state_a_property_reads_is_refused_up_front() {
+        refused_up_front(&document(
+            &[ONE, WIDE],
+            "one, wide",
+            "",
+            "  properties:\n    - {name: p, summary: Reads r., invariant: {ne: [g/r.state, absent]}}\n",
+        ));
+    }
+
+    /// A tick writes `next`, which names every atom instance with state: `more` brings `g/x`.
+    #[test]
+    fn a_kind_point_that_brings_a_state_where_next_is_written_is_refused_up_front() {
+        refused_up_front(&document(
+            &[ONE, MORE],
+            "one, more",
+            "{in: {d: true}, out: {q: false}, next: {g/r: true}}",
+            "",
+        ));
+    }
+
+    /// No tick writes `next`, so the state of `g/x` is named nowhere: `more` is admitted, and
+    /// its row is evaluated, not stillborn.
+    #[test]
+    fn a_kind_point_that_brings_a_state_no_key_names_runs() {
+        assert_eq!(
+            verdicts(&document(
+                &[ONE, MORE],
+                "one, more",
+                "{in: {d: true}, out: {q: false}}",
+                "  properties:\n    - {name: p, summary: Reads r., invariant: {ne: [g/r.state, absent]}}\n",
+            )),
+            [Verdict::Passes, Verdict::Passes]
+        );
+    }
+}

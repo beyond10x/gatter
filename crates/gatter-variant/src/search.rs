@@ -93,7 +93,7 @@ impl Search {
         let catalog = atoms.with_composites(&document.composites);
         let circuit = check_with(&catalog, base)?;
         check_sections(document, &circuit)?;
-        let points = point::resolve(&catalog, base, &circuit, &section.points)?;
+        let points = point::resolve(&catalog, document, &circuit, &section.points)?;
         for (index, name) in section.require.iter().enumerate() {
             if !base
                 .properties
