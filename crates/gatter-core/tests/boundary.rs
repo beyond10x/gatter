@@ -161,7 +161,7 @@ fn offenders(names: &[String], forbidden: &[&str]) -> Vec<String> {
 
 /// Every use of a forbidden `std` module in `source`: `std::fs`, `::std::net::...`, and
 /// `std::{.., thread, ..}`.
-fn io_uses(source: &str) -> Vec<String> {
+pub(crate) fn io_uses(source: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut rest = source;
     while let Some(index) = rest.find("std::") {

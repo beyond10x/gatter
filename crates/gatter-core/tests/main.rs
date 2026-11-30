@@ -1,5 +1,6 @@
 //! The one integration-test binary of `gatter-core`.
 
+mod adversary;
 mod boundary;
 mod check_rules;
 mod reader;
