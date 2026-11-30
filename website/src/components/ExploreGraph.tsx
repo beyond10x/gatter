@@ -151,11 +151,13 @@ export default function ExploreGraph({data, src, title}: {data: ExploreData; src
             <text key={index} className={`gatter-level-label ${index <= frame ? '' : 'gatter-hidden'}`} x={MARGIN + index * COLUMN} y={18}>level {index}</text>
           ))}
           {data.edges.map((edge) => {
+            // An edge, its arrowhead included, is not drawn until both its ends are shown.
+            if (!edgeShown(edge.from, edge.to)) return null;
             const traced = onTrace(edge.from, edge.to);
             return (
               <path
                 key={`${edge.from}-${edge.to}`}
-                className={['gatter-edge', traced && 'gatter-edge--trace', !edgeShown(edge.from, edge.to) && 'gatter-hidden'].filter(Boolean).join(' ')}
+                className={['gatter-edge', traced && 'gatter-edge--trace'].filter(Boolean).join(' ')}
                 d={edgePath(edge.from, edge.to)}
                 markerEnd={`url(#gatter-arrow${traced ? '-trace' : ''}-${data.composite})`}>
                 <title>{`${edge.inputs.length} of ${data.combinations} input combinations, for example ${spell(data.inputs, edge.inputs[0])}`}</title>

@@ -193,7 +193,8 @@
 }
 
 .gatter-hidden {
-  opacity: 0;
+  opacity: 0 !important;
+  stroke: none;
 }
 
 .gatter-level-label {
