@@ -86,6 +86,25 @@ jobs:
           tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$RUNNER_TEMP/nextest-bin" cargo-nextest
           echo "$RUNNER_TEMP/nextest-bin" >> "$GITHUB_PATH"
 
+      - name: Install ess, the release spec/ess-inputs.yaml pins
+        if: steps.classify.outputs.class == 'code'
+        env:
+          ESS_VERSION: "0.99.22"
+          ESS_SHA256: a561a64e2a5651ffb31ca35442b09de15ae9920f8e0ab55b7d0b309ef9105cb5
+        run: |
+          set -euo pipefail
+          asset="ess-$ESS_VERSION-x86_64-unknown-linux-gnu"
+          base="https://github.com/beyond10x/ess/releases/download/$ESS_VERSION"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/SHA256SUMS" "$base/SHA256SUMS"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$asset.tar.gz" "$base/$asset.tar.gz"
+          grep --quiet --fixed-strings --line-regexp "$ESS_SHA256  $asset.tar.gz" "$RUNNER_TEMP/SHA256SUMS" \
+            || { echo "the pinned digest is not the release's SHA256SUMS entry for $asset.tar.gz" >&2; exit 1; }
+          echo "$ESS_SHA256  $RUNNER_TEMP/$asset.tar.gz" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/ess-bin"
+          tar -xzf "$RUNNER_TEMP/$asset.tar.gz" -C "$RUNNER_TEMP/ess-bin" --strip-components=1 "$asset/ess"
+          echo "$RUNNER_TEMP/ess-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/ess-bin/ess" --version
+
       - name: task check
         if: steps.classify.outputs.class == 'code'
         run: task check

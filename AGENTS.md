@@ -18,6 +18,7 @@ build order is one vertical slice through every layer first, then each layer wid
 |---|---|
 | `docs/design/gatter-v0.1.md` | the design: model, oracles, learned nodes, consumers, search |
 | `.engineering/planning/` | the AEP planning store; change it only through `aep plan artifact` |
+| `spec/` | spec first: the ESS domain `gatter.kernel` (`domains/`, pinned by `ess-inputs.yaml`), the `gatter/1` meta-spec (`meta/`), the atoms (`atoms/`), the slice example with its expected results (`examples/confirm.yaml`) and the documents each command must refuse (`refusals/`); `task spec` checks the ESS part |
 | `Taskfile.yml` | `task check`: the gate; `task budget-proof`, `task slow` |
 | `Cargo.toml`, `Cargo.lock` | the Cargo workspace: every crate under `crates/` |
 | `rust-toolchain.toml` | the one pinned rustc; the local gate and CI both read it |
@@ -28,7 +29,8 @@ build order is one vertical slice through every layer first, then each layer wid
 
 ## Gate
 
-- `slot task check`: file and no-Python checks, `cargo fmt --check`,
+- `slot task check`: file and no-Python checks, `task spec` (in `spec/`, so the pin in
+  `spec/ess-inputs.yaml` picks ess 0.99.22 with no override; CI installs that release), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, then the test step.
 - The test step is `gatter-xtask test` (`task test`): it builds the test binaries
   (`cargo nextest run --workspace --no-run`, bounded only by the build pool), then runs them with

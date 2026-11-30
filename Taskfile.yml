@@ -11,6 +11,7 @@ tasks:
     cmds:
       - task: files
       - task: no-python
+      - task: spec
       - task: fmt
       - task: clippy
       - task: test
@@ -30,6 +31,19 @@ tasks:
     cmds:
       - |
         test -z "$(git ls-files '*.py')" || { git ls-files '*.py'; exit 1; }
+
+  spec:
+    desc: 'spec/ validates with the ess release spec/ess-inputs.yaml pins, and each of the 15 entities of the slice inspects'
+    dir: spec
+    cmds:
+      - ess specify validate --path . --strict-requires
+      - |
+        for e in ComponentKind Port PortType Contract Instance Connection Composite Scenario Tick \
+          Property MutationPoint Variant Search SearchResultRow Refusal; do
+          ess specify inspect --path . "gatter.kernel.$e" > /dev/null \
+            || { echo "inspect failed: gatter.kernel.$e"; exit 1; }
+        done
+        echo "15 entities inspect"
 
   fmt:
     desc: The code is formatted
