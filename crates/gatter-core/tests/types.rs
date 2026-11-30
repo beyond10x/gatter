@@ -188,7 +188,8 @@ composite:
         (Name::new("active").expect("a name"), Value::True),
         (Name::new("extra").expect("a name"), Value::Unknown),
     ]);
-    let (_, next) = step(&circuit, &circuit.initial_state(), &[tagged]);
+    let (_, next) =
+        step(&circuit, &circuit.initial_state(), &[tagged]).expect("no learned node faults");
     assert_eq!(next.get(0).to_string(), "{active: true, note: none}");
 }
 
@@ -208,7 +209,7 @@ fn ticks(text: &str, ticks: &[Vec<Value>]) -> Vec<Vec<Value>> {
     ticks
         .iter()
         .map(|inputs| {
-            let (outputs, next) = step(&circuit, &state, inputs);
+            let (outputs, next) = step(&circuit, &state, inputs).expect("no learned node faults");
             state = next;
             outputs
         })
@@ -248,12 +249,13 @@ fn a_timer_of_the_largest_n_counts_down_without_overflow() {
         "[{from: start, to: t.start}, {from: t.due, to: due}]",
     );
     let circuit = check(&composite(&text)).expect("admitted");
-    let (due, next) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+    let (due, next) =
+        step(&circuit, &circuit.initial_state(), &[Value::True]).expect("no learned node faults");
     assert_eq!(
         (due, next.get(0)),
         (vec![Value::False], &Value::Int(i64::MAX))
     );
-    let (due, next) = step(&circuit, &next, &[Value::False]);
+    let (due, next) = step(&circuit, &next, &[Value::False]).expect("no learned node faults");
     assert_eq!(
         (due, next.get(0)),
         (vec![Value::False], &Value::Int(i64::MAX - 1))

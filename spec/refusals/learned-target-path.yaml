@@ -1,0 +1,40 @@
+# `train.target` names `ghost.z`, and the composite has no instance `ghost`: the target is no
+# signal path of the composite that holds the node (rule `learned`). It is `MalformedDocument` at
+# that one key, given by the reader, not `UnknownInstance`.
+format: gatter/1
+composite:
+  name: net
+  summary: A learned node whose target names an instance that is not there.
+  inputs:
+    - {name: x, type: {tensor: [f32, [1, 3]]}}
+  outputs:
+    - {name: y, type: {tensor: [f32, [1, 3]]}}
+  instances:
+    - name: brain
+      kind: learned
+      params:
+        inputs:
+          - {name: x, type: {tensor: [f32, [1, 3]]}}
+        outputs:
+          - {name: y, type: {tensor: [f32, [1, 3]]}}
+        model: |
+          param w: Tensor<f32, [3, 3]> = xavier_uniform();
+
+          fn forward(x: Tensor<f32, [1, 3]>) -> Tensor<f32, [1, 3]> {
+              return matmul(x, w);
+          }
+        weights: none
+        train:
+          features: [x]
+          target: ghost.z
+          loss: mse
+          optimizer: {sgd: {lr: 0.5}}
+          steps: 200
+          seed: 7
+  connections:
+    - {from: x, to: brain.x}
+    - {from: brain.y, to: y}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.instances[0].params.train.target

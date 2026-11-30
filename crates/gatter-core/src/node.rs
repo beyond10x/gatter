@@ -1,9 +1,61 @@
 //! A YAML value as read, before it is given a meaning: instance parameters (`map<name, any>`)
 //! and the leaves whose shape depends on their content (types, values, predicates).
 
+use std::cmp::Ordering;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
+
+/// A plain YAML decimal as read: its binary64, `.nan` and `.inf` included. Equality, order and
+/// hash read its bits through `total_cmp`, so a decimal is a key like any other node.
+#[derive(Clone, Copy, Debug)]
+pub struct Decimal(f64);
+
+impl Decimal {
+    /// The decimal of `value`.
+    pub fn new(value: f64) -> Self {
+        Self(value)
+    }
+
+    /// Its binary64.
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
+impl Ord for Decimal {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+impl PartialOrd for Decimal {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Decimal {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for Decimal {}
+
+impl Hash for Decimal {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.to_bits().hash(state);
+    }
+}
+
+/// The shortest decimal that reads back as the same binary64 (`0.5`, `2`, `NaN`).
+impl fmt::Display for Decimal {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.0)
+    }
+}
 
 /// A YAML value with its mapping keys in document order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -14,7 +66,10 @@ pub enum Node {
     Bool(bool),
     /// An integer.
     Int(i128),
-    /// A string; a number with a fraction is kept as its decimal spelling.
+    /// A plain number with a fraction or an exponent, `.nan` or `.inf`. A quoted scalar is a
+    /// string, whatever it spells.
+    Float(Decimal),
+    /// A string.
     Str(String),
     /// A sequence.
     Seq(Vec<Node>),
@@ -61,6 +116,7 @@ impl Node {
             Node::Null => "null",
             Node::Bool(_) => "a boolean",
             Node::Int(_) => "an integer",
+            Node::Float(_) => "a decimal",
             Node::Str(_) => "a string",
             Node::Seq(_) => "a sequence",
             Node::Map(_) => "a mapping",
@@ -147,7 +203,7 @@ impl<'de> Visitor<'de> for NodeVisitor {
     }
 
     fn visit_f64<E: de::Error>(self, value: f64) -> Result<Node, E> {
-        Ok(Node::Str(value.to_string()))
+        Ok(Node::Float(Decimal(value)))
     }
 
     fn visit_str<E: de::Error>(self, value: &str) -> Result<Node, E> {

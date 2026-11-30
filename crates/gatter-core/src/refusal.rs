@@ -37,11 +37,19 @@ pub enum RefusalWord {
     CircuitTooLarge,
     /// The KPIs of a document `check` admits cannot be derived or measured.
     InvalidKpi,
+    /// A command that runs scenarios meets a learned node with no weights.
+    UntrainedNode,
+    /// Lifting cannot take a learned node's model.
+    ModelRefused,
+    /// A learned node's checkpoint is not one the node can take.
+    CheckpointMismatch,
+    /// The scenarios give a learned node no sample.
+    NoTrainingData,
 }
 
 impl RefusalWord {
     /// Every word, in the order of `spec/meta/refusals.yaml`.
-    pub const ALL: [RefusalWord; 15] = [
+    pub const ALL: [RefusalWord; 19] = [
         RefusalWord::UnsupportedFormat,
         RefusalWord::MalformedDocument,
         RefusalWord::UnknownKind,
@@ -57,6 +65,10 @@ impl RefusalWord {
         RefusalWord::SearchTooLarge,
         RefusalWord::CircuitTooLarge,
         RefusalWord::InvalidKpi,
+        RefusalWord::UntrainedNode,
+        RefusalWord::ModelRefused,
+        RefusalWord::CheckpointMismatch,
+        RefusalWord::NoTrainingData,
     ];
 
     /// The word as documents spell it.
@@ -77,6 +89,10 @@ impl RefusalWord {
             RefusalWord::SearchTooLarge => "SearchTooLarge",
             RefusalWord::CircuitTooLarge => "CircuitTooLarge",
             RefusalWord::InvalidKpi => "InvalidKpi",
+            RefusalWord::UntrainedNode => "UntrainedNode",
+            RefusalWord::ModelRefused => "ModelRefused",
+            RefusalWord::CheckpointMismatch => "CheckpointMismatch",
+            RefusalWord::NoTrainingData => "NoTrainingData",
         }
     }
 }
@@ -101,6 +117,8 @@ pub enum Command {
     Search,
     /// Derives and measures the KPIs of a composite.
     Kpi,
+    /// Trains the learned nodes of a composite through `modelspec train`.
+    Learn,
 }
 
 /// A refusal: its word, the place at fault and a message for people.

@@ -22,6 +22,13 @@ A composite declares KPIs, derived from a declared structure and measured over i
 side by side (`gatter kpi`), and `gatter search --genetic` searches its variants by a seeded
 genetic algorithm whose front does not depend on the thread count
 (`story:kpi-composition-genetic-search`, `spec/examples/kpi.yaml`).
+A learned node is built (`story:learned-node-modelspec`, `spec/examples/learned.yaml`): the type
+`tensor`, the atoms `encode`, `decode` and `learned`; `gatter-modelspec` lowers a node to `.mspec`,
+lifts a `.msckpt` and evaluates it on modelspec's CPU interpreter; `run`, `explore`, `search` and
+`kpi` read the checkpoint beside the document or from `--weights`; `gatter learn` records the
+scenarios and runs `modelspec train`. The test step runs over the committed checkpoints and never
+trains; `task slow` builds the modelspec CLI at the tag 0.28.0 under `target/modelspec` and trains
+on its CPU backend.
 Next: widening the other layers. Public repository.
 
 ## Map
@@ -37,7 +44,8 @@ Next: widening the other layers. Public repository.
 | `crates/gatter-core` | kernel: the `gatter/1` reader, `check`, `step`, the scenario runner, refusals; its tests hold the IO-free boundary of every kernel crate (`KERNEL_CRATES`) |
 | `crates/gatter-explore` | kernel: exhaustive exploration of a finite circuit, invariant verdicts, shortest failing traces |
 | `crates/gatter-variant` | kernel: mutation points, sparse deltas, the `exhaustive` search; parallel only through the host's `Executor` |
-| `crates/gatter-cli` | binary `gatter`, the one crate that does IO (not a kernel crate): `check`, `run`, `explore`, `search` over a file, YAML on stdout, the refusal or scenario failure as YAML on stderr, exit codes in `gatter --help`; `search` runs variants on scoped threads |
+| `crates/gatter-modelspec` | kernel: a learned node and modelspec 0.28.0 (a git dependency pinned in the workspace manifest): lowering, lifting a checkpoint the host read, evaluation on the CPU interpreter; IO-free, and its boundary test names the two crates modelspec links that it cannot drop |
+| `crates/gatter-cli` | binary `gatter`, the one crate that does IO (not a kernel crate): `check`, `run`, `explore`, `search`, `kpi`, `learn` over a file, YAML on stdout, the refusal or scenario failure as YAML on stderr, exit codes in `gatter --help`; `search` runs variants on scoped threads |
 | `crates/gatter-xtask` | repository tasks, a tool crate that does IO (not a kernel crate): the test step, the CI path classifier, the budget proof |
 | `.config/nextest.toml` | nextest profiles `default` and `ci`: a test is killed at 60 s; JUnit report for the ten slowest tests |
 | `.github/workflows/check.yml` | CI job `check`: passes a planning-only change without build or test, else runs `task check` with `NEXTEST_PROFILE=ci` |
@@ -48,7 +56,10 @@ Next: widening the other layers. Public repository.
 - `slot task check`: file and no-Python checks, `task spec` (in `spec/`, so the pin in
   `spec/ess-inputs.yaml` picks ess 0.99.22 with no override; CI installs that release), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, then the test step.
-- The test step is `gatter-xtask test` (`task test`): it builds the test binaries
+- The test step is `gatter-xtask test` (`task test`): it fetches every package of the lockfile
+  for every platform (`cargo fetch --locked`; the tests read `cargo metadata --offline`, and a
+  build fetches only what it compiles, so CI's fresh cargo home and a warm local one take the same
+  path), then builds the test binaries
   (`cargo nextest run --workspace --no-run`, bounded only by the build pool), then runs them with
   `cargo nextest run --workspace` under a deadline of 120 s (`--deadline <secs>` lowers it, never
   raises it), then prints the ten slowest tests from nextest's JUnit report. The profile is `NEXTEST_PROFILE`, else `default`; CI sets `ci`.

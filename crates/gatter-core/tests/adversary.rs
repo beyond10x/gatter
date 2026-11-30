@@ -213,7 +213,9 @@ fn set_source(composite: &mut Composite, input: &str, from: &str) {
 }
 
 fn failure(composite: &Composite) -> Result<(), ScenarioFailure> {
-    run_scenarios(&check(composite).expect("the variant is admitted"))
+    crate::support::failed(run_scenarios(
+        &check(composite).expect("the variant is admitted"),
+    ))
 }
 
 /// `spec/examples/confirm.yaml`, rows 2, 4 and 5 of its search, run through `step` by the
@@ -282,7 +284,8 @@ fn a_register_may_start_absent() {
         .replace("{from: n2.z, to: y}", "{from: n2.q, to: y}");
     let circuit = check(&composite(&text)).expect("admitted");
     assert_eq!(circuit.initial_state(), State::new(vec![Value::Absent]));
-    let (outputs, next) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+    let (outputs, next) =
+        step(&circuit, &circuit.initial_state(), &[Value::True]).expect("no learned node faults");
     assert_eq!(outputs, [Value::Absent]);
     assert_eq!(next, State::new(vec![Value::False]));
 }
@@ -318,7 +321,8 @@ fn checking_a_chain_of_600_gates_is_linear() {
     };
     let (_, small) = count(300);
     let (circuit, large) = count(600);
-    let (outputs, _) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+    let (outputs, _) =
+        step(&circuit, &circuit.initial_state(), &[Value::True]).expect("no learned node faults");
     assert_eq!(outputs, [Value::True], "an even chain passes its input");
     assert!(
         large <= 2 * small,
@@ -488,7 +492,7 @@ fn bt_walk_every_row(kind: &str, pass: &str) {
         let circuit = bt_node(kind, &params, &bt_status_inputs(&children));
         let state = circuit.initial_state();
         for row in bt_rows(&bt_values(), n) {
-            let (outputs, next) = step(&circuit, &state, &row);
+            let (outputs, next) = step(&circuit, &state, &row).expect("no learned node faults");
             assert_eq!(
                 outputs,
                 [bt_walk(&row, &pass)],
@@ -534,7 +538,7 @@ fn a_parallel_gives_its_rule_on_every_row_and_every_k() {
         let circuit = bt_node("parallel", &params, &bt_status_inputs(&children));
         let state = circuit.initial_state();
         for row in bt_rows(values, n) {
-            let (outputs, _) = step(&circuit, &state, &row);
+            let (outputs, _) = step(&circuit, &state, &row).expect("no learned node faults");
             assert_eq!(
                 outputs,
                 [bt_parallel(&row, k)],
@@ -583,7 +587,8 @@ fn bt_drive(mode: &str, n: i64, ticks: &[Value]) {
     assert_eq!(state.values(), [Value::Int(0)], "{params}: reset state");
     let mut counter = 0;
     for (tick, child) in ticks.iter().enumerate() {
-        let (outputs, next) = step(&circuit, &state, std::slice::from_ref(child));
+        let (outputs, next) =
+            step(&circuit, &state, std::slice::from_ref(child)).expect("no learned node faults");
         let (status, after) = bt_decorator(mode, n, counter, child);
         assert_eq!(
             outputs,
@@ -677,7 +682,8 @@ fn condition_and_action_give_their_rule_on_every_row_with_absent() {
         (Value::False, bt_word("failure")),
         (Value::Absent, Value::Absent),
     ] {
-        let (outputs, _) = step(&holds, &holds.initial_state(), std::slice::from_ref(&input));
+        let (outputs, _) = step(&holds, &holds.initial_state(), std::slice::from_ref(&input))
+            .expect("no learned node faults");
         assert_eq!(outputs, [expected], "condition on {input:?}");
     }
     let action = bt_node(
@@ -699,7 +705,8 @@ fn condition_and_action_give_their_rule_on_every_row_with_absent() {
                 &action,
                 &action.initial_state(),
                 &[done.clone(), failed.clone()],
-            );
+            )
+            .expect("no learned node faults");
             assert_eq!(
                 outputs,
                 [expected],
@@ -842,7 +849,8 @@ fn a_decorator_inside_a_nested_entry_does_not_break_a_loop() {
 fn a_register_inside_a_nested_entry_breaks_the_loop() {
     let across = bt_check_document(&bt_cycle_through("held"))
         .unwrap_or_else(|refusal| panic!("a register on the cycle across `held`: {refusal}"));
-    let (outputs, _) = step(&across, &across.initial_state(), &[bt_word("success")]);
+    let (outputs, _) = step(&across, &across.initial_state(), &[bt_word("success")])
+        .expect("no learned node faults");
     assert_eq!(
         outputs,
         [bt_word("running")],
@@ -853,7 +861,7 @@ fn a_register_inside_a_nested_entry_breaks_the_loop() {
     let mut state = inside.initial_state();
     let mut seen = Vec::new();
     for _ in 0..4 {
-        let (outputs, next) = step(&inside, &state, &[]);
+        let (outputs, next) = step(&inside, &state, &[]).expect("no learned node faults");
         seen.extend(outputs);
         state = next;
     }
@@ -931,7 +939,8 @@ fn a_decorator_stepped_from_a_foreign_state_does_not_panic() {
         vec![],
     ] {
         for child in bt_values() {
-            let (outputs, _) = step(&circuit, &State::new(state.clone()), &[child]);
+            let (outputs, _) = step(&circuit, &State::new(state.clone()), &[child])
+                .expect("no learned node faults");
             assert_eq!(outputs.len(), 1, "{state:?}");
         }
     }
@@ -1472,6 +1481,7 @@ composite:
         });
         match run(&document, &Catalog::atoms()) {
             Err(RunError::Refused(_) | RunError::Failed(_)) => {}
+            Err(RunError::Broken(error)) => panic!("{error}"),
             Ok(count) => panic!(
                 "`run` passes {count} scenarios of a declaration whose outcome `answer` gives \
                  `refusal` while its scenarios answer `answer` and expect `answer`"
@@ -1501,16 +1511,18 @@ composite:
             Value::Record(Vec::new()),
             Value::List(vec![variant("answer")]),
         ] {
-            let (outputs, _) = step(&circuit, &state, &[variant("api_key"), answer.clone()]);
+            let (outputs, _) = step(&circuit, &state, &[variant("api_key"), answer.clone()])
+                .expect("no learned node faults");
             assert_eq!(outputs, [Value::Absent], "{answer:?}");
         }
         let (outputs, _) = step(
             &circuit,
             &state,
             &[variant("subscription"), variant("error"), variant("answer")],
-        );
+        )
+        .expect("no learned node faults");
         assert_eq!(outputs, [variant("error")]);
-        let (outputs, _) = step(&circuit, &state, &[]);
+        let (outputs, _) = step(&circuit, &state, &[]).expect("no learned node faults");
         assert_eq!(outputs, [Value::Absent]);
     }
 

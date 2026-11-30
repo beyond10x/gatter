@@ -231,13 +231,13 @@ outcomes (`ess/docs/design/guarded-external-outcomes.md:1-10`) and spindle's
 
 A `learned` atom declares:
 
-- its ports: `tensor<…>` types, or enums and records that `encode` / `decode` atoms turn into
-  `i32` indices and `f32` features;
-- a modelspec model: `.mspec` text carried by the spec (or a digest of one), and the name of the
-  model function that is the node's forward;
+- its ports: `tensor<…>` types only. Enums and records are turned into `i32` indices and `f32`
+  features by `encode` and `decode` atoms outside the node;
+- a modelspec model: `.mspec` text carried by the spec, and the name of the model function that is
+  the node's forward. A model by digest is left out of v0.1 (5.7);
 - its weights: a `.msckpt` digest (or none, untrained);
-- its training declaration: which upstream ports are features, which port or oracle answer is the
-  target, the loss, the optimizer, steps and seed.
+- its training declaration: which input ports are features, which signal path is the target (the
+  target is not a port of the node), the loss, the optimizer, steps and seed.
 
 ### 5.3 Lowering (Gatter -> modelspec)
 

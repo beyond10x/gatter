@@ -1,9 +1,9 @@
 //! One test per file of `spec/atoms/`: the declaration is the kernel's kind, and every scenario
 //! passes through `step`.
 
-use gatter_core::{Catalog, Document, kind_circuits, run_scenarios};
+use gatter_core::{Catalog, Document, Untrained, kind_circuits, lift, run_scenarios};
 
-use crate::support::spec_document;
+use crate::support::{HandWeights, spec_document};
 
 fn atom(path: &str, expected_scenarios: usize) {
     let Document::Kind(kind) = spec_document(path) else {
@@ -21,9 +21,11 @@ fn atom(path: &str, expected_scenarios: usize) {
     let circuits =
         kind_circuits(&kind, &catalog).unwrap_or_else(|refusal| panic!("spec/{path}: {refusal}"));
     assert_eq!(circuits.len(), expected_scenarios);
-    for circuit in &circuits {
+    for circuit in circuits {
         assert_eq!(circuit.scenarios().len(), 1);
-        if let Err(failure) = run_scenarios(circuit) {
+        let circuit = lift(circuit, &HandWeights, Untrained::Refuse)
+            .unwrap_or_else(|refusal| panic!("spec/{path}: {refusal}"));
+        if let Err(failure) = run_scenarios(&circuit) {
             panic!("spec/{path}: {failure:?}");
         }
     }
@@ -137,12 +139,30 @@ fn atoms_harness_node() {
 }
 
 #[test]
+fn atoms_encode() {
+    atom("atoms/encode.yaml", 5);
+}
+
+#[test]
+fn atoms_decode() {
+    atom("atoms/decode.yaml", 5);
+}
+
+/// A learned node lifted by the stand-in of `support`, the hand weights of the committed
+/// checkpoint: the tick reads its features, not its target, and an absent feature is absent.
+/// The same scenarios over modelspec and the checkpoint file run in `gatter-modelspec`.
+#[test]
+fn atoms_learned() {
+    atom("atoms/learned.yaml", 3);
+}
+
+#[test]
 fn atoms_llm_node() {
     atom("atoms/llm_node.yaml", 3);
 }
 
 /// The kernel knows exactly the kinds of `spec/atoms/`, in the order of rule `read`: the
-/// twenty atoms, then the two opaque kinds.
+/// twenty-three atoms, then the two opaque kinds.
 #[test]
 fn the_kernel_knows_the_kinds_of_spec_atoms() {
     let catalog = Catalog::atoms();
@@ -174,6 +194,9 @@ fn the_kernel_knows_the_kinds_of_spec_atoms() {
             "decorator",
             "condition",
             "action",
+            "encode",
+            "decode",
+            "learned",
             "harness_node",
             "llm_node"
         ]

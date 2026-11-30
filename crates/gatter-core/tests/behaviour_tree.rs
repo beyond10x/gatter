@@ -321,8 +321,10 @@ fn agrees_with_hand_written_fsm(atom: &str) {
         let mut atom_state = circuit.initial_state();
         let mut hand_state = hand.initial_state();
         for (tick, expected) in bound.ticks.iter().enumerate() {
-            let (atom_out, atom_next) = step(circuit, &atom_state, &expected.inputs);
-            let (hand_out, hand_next) = step(&hand, &hand_state, &expected.inputs);
+            let (atom_out, atom_next) =
+                step(circuit, &atom_state, &expected.inputs).expect("no learned node faults");
+            let (hand_out, hand_next) =
+                step(&hand, &hand_state, &expected.inputs).expect("no learned node faults");
             let at = format!("{atom} {} tick {tick}", scenario.name);
             assert_eq!(atom_out, hand_out, "{at}: outputs");
             assert_eq!(atom_out, expected.outputs, "{at}: the scenario's outputs");

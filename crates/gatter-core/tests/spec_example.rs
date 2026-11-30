@@ -1,9 +1,12 @@
 //! The examples of `spec/examples/`: `check` admits each with the obligations it states, and
 //! every scenario passes through `step`.
 
-use gatter_core::{check, check_document, kpi_document, run_scenario};
+use gatter_core::{
+    Catalog, Document, NoCheckpoints, RefusalWord, RunError, Untrained, check, check_document,
+    kpi_document, lift, record, run, run_scenario,
+};
 
-use crate::support::spec_composite;
+use crate::support::{HandWeights, spec_composite};
 
 #[test]
 fn examples_confirm() {
@@ -234,5 +237,88 @@ fn examples_llm_route() {
             "route_and_node_agree",
             "routed_request_is_served"
         ]
+    );
+}
+
+/// A learned node between `encode` and `decode` (rules `learned`, `lifting`, `evaluation`,
+/// `recording`): `check` admits it; with no checkpoint given the kernel refuses to run it; lifted
+/// by the stand-in of the hand weights its scenario passes; and its recording holds the six ticks
+/// at which `level` and `truth` are present, in tick order. The scenario and the exploration
+/// over modelspec and the committed checkpoint run in `gatter-modelspec`.
+#[test]
+fn examples_learned() {
+    const PATH: &str = "examples/learned.yaml";
+    let document = spec_composite(PATH);
+    let circuit = check_document(&document)
+        .unwrap_or_else(|refusal| panic!("check refuses spec/{PATH}: {refusal}"));
+    let learned: Vec<&str> = circuit
+        .units()
+        .iter()
+        .filter(|unit| unit.learned().is_some())
+        .map(|unit| unit.path.as_str())
+        .collect();
+    assert_eq!(learned, ["brain"]);
+    match run(
+        &Document::Composite(Box::new(document.clone())),
+        &Catalog::atoms(),
+    ) {
+        Err(RunError::Refused(refusal)) => {
+            assert_eq!(
+                (refusal.word, refusal.at.as_str()),
+                (RefusalWord::CheckpointMismatch, "policy/brain"),
+                "{refusal}"
+            );
+            assert!(refusal.detail.starts_with("file: "), "{refusal}");
+        }
+        other => panic!("run without checkpoints gives {other:?}"),
+    }
+    let unlifted = lift(circuit.clone(), &NoCheckpoints, Untrained::Absent);
+    assert!(
+        unlifted.is_err(),
+        "a node with weights is lifted or refused"
+    );
+    let circuit = lift(circuit, &HandWeights, Untrained::Refuse)
+        .unwrap_or_else(|refusal| panic!("spec/{PATH}: {refusal}"));
+    assert!(
+        circuit
+            .units()
+            .iter()
+            .all(|unit| unit.learned().is_none() || unit.is_lifted())
+    );
+    for scenario in circuit.scenarios() {
+        if let Err(failure) = run_scenario(&circuit, scenario) {
+            panic!("spec/{PATH}: {failure:?}");
+        }
+    }
+    let recording = record(&circuit, "brain")
+        .expect("brain is a learned instance")
+        .unwrap_or_else(|refusal| panic!("spec/{PATH}: {refusal}"));
+    assert_eq!(recording.samples, 6);
+    let names: Vec<&str> = recording
+        .files
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(names, ["x.f32", "y_true.f32"]);
+    // low, mid, high, mid, low, high: one-hot rows, the target the same row for `truth`.
+    let rows: [[f32; 3]; 6] = [
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+    ];
+    let bytes: Vec<u8> = rows
+        .iter()
+        .flatten()
+        .flat_map(|element| element.to_le_bytes())
+        .collect();
+    for (name, file) in &recording.files {
+        assert_eq!(*file, bytes, "{name}");
+    }
+    assert!(
+        record(&circuit, "dec").is_none(),
+        "dec is no learned instance"
     );
 }

@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-30T08:22:54Z",
+  "actor": "human:operator",
+  "artifact": "story:kpi-composition-genetic-search",
+  "kind": "story",
+  "revision": 7,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "CI check job at d9470b1 (merged in PR 6): 495 tests passed",
+    "reference": "https://github.com/beyond10x/gatter/actions/runs/46377219961"
+  }
+}

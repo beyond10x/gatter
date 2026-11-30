@@ -34,7 +34,7 @@ fn an_option_value_that_repeats_the_option_is_a_usage_error() {
 
 #[test]
 fn a_command_line_gatter_does_not_understand_is_a_usage_error() {
-    let lines: [&[&str]; 7] = [
+    let lines: [&[&str]; 14] = [
         &[],
         &["frobnicate", "x.yaml"],
         &["check"],
@@ -42,6 +42,29 @@ fn a_command_line_gatter_does_not_understand_is_a_usage_error() {
         &["check", "a.yaml", "--threads", "2"],
         &["explore", "--bound", "3", "a.yaml"],
         &["run", "-x", "a.yaml"],
+        &["learn", "a.yaml"],
+        &["learn", "a.yaml", "--modelspec", "m"],
+        &["learn", "a.yaml", "--out", "d"],
+        &[
+            "learn",
+            "a.yaml",
+            "--modelspec",
+            "m",
+            "--out",
+            "d",
+            "--backend",
+            "gpu",
+        ],
+        &["check", "a.yaml", "--weights", "brain=b.msckpt"],
+        &["run", "a.yaml", "--weights", "brain"],
+        &[
+            "run",
+            "a.yaml",
+            "--weights",
+            "brain=b",
+            "--weights",
+            "brain=c",
+        ],
     ];
     for line in lines {
         let run = gatter(line);
@@ -74,6 +97,11 @@ fn help_prints_the_usage_and_the_exit_codes() {
             "kpi",
             "--genetic",
             "--seed",
+            "learn",
+            "--modelspec",
+            "--out",
+            "--backend",
+            "--weights",
         ] {
             assert!(
                 run.stdout.contains(word),

@@ -7,20 +7,23 @@ use std::hash::{Hash, Hasher};
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Serialize, Serializer};
 
-use crate::node::Node;
+use crate::node::{Decimal, Node};
 use crate::types::Value;
 
 /// A value as a document writes it, before it is read against a type: a YAML boolean, an
-/// integer, a word (`unknown`, `absent`, `none`, an enum variant, a bits word), a sequence (a
-/// list) or a mapping (a record). Two record literals are equal when they name the same fields
-/// with equal values, in any order (`spec/meta/types.yaml`: the order of the keys does not
-/// count); equality, order and hash agree.
+/// integer, a decimal (an element of a tensor), a word (`unknown`, `absent`, `none`, an enum
+/// variant, a bits word), a sequence (a list or a tensor) or a mapping (a record). Two record
+/// literals are equal when they name the same fields with equal values, in any order
+/// (`spec/meta/types.yaml`: the order of the keys does not count); equality, order and hash
+/// agree.
 #[derive(Clone, Debug)]
 pub enum Literal {
     /// `true` or `false`.
     Bool(bool),
     /// A YAML integer.
     Int(i128),
+    /// A plain YAML decimal.
+    Float(Decimal),
     /// Any other scalar.
     Word(String),
     /// A sequence.
@@ -34,6 +37,7 @@ impl Literal {
         match node {
             Node::Bool(value) => Ok(Literal::Bool(*value)),
             Node::Int(value) => Ok(Literal::Int(*value)),
+            Node::Float(value) => Ok(Literal::Float(*value)),
             Node::Str(word) => Ok(Literal::Word(word.clone())),
             Node::Seq(items) => items
                 .iter()
@@ -45,7 +49,7 @@ impl Literal {
                 .map(|(key, value)| Ok((key.clone(), Literal::from_node(value)?)))
                 .collect::<Result<_, String>>()
                 .map(Literal::Record),
-            Node::Null => Err("a value is a boolean, an integer, a word, a sequence or a \
+            Node::Null => Err("a value is a boolean, a number, a word, a sequence or a \
                                mapping, not null"
                 .to_owned()),
         }
@@ -60,9 +64,10 @@ impl Literal {
         match self {
             Literal::Bool(_) => 0,
             Literal::Int(_) => 1,
-            Literal::Word(_) => 2,
-            Literal::List(_) => 3,
-            Literal::Record(_) => 4,
+            Literal::Float(_) => 2,
+            Literal::Word(_) => 3,
+            Literal::List(_) => 4,
+            Literal::Record(_) => 5,
         }
     }
 }
@@ -79,6 +84,7 @@ impl Ord for Literal {
         match (self, other) {
             (Literal::Bool(a), Literal::Bool(b)) => a.cmp(b),
             (Literal::Int(a), Literal::Int(b)) => a.cmp(b),
+            (Literal::Float(a), Literal::Float(b)) => a.cmp(b),
             (Literal::Word(a), Literal::Word(b)) => a.cmp(b),
             (Literal::List(a), Literal::List(b)) => a.cmp(b),
             (Literal::Record(a), Literal::Record(b)) => by_key(a).cmp(&by_key(b)),
@@ -107,6 +113,7 @@ impl Hash for Literal {
         match self {
             Literal::Bool(value) => value.hash(state),
             Literal::Int(value) => value.hash(state),
+            Literal::Float(value) => value.hash(state),
             Literal::Word(word) => word.hash(state),
             Literal::List(items) => items.hash(state),
             Literal::Record(entries) => by_key(entries).hash(state),
@@ -128,6 +135,10 @@ impl Serialize for Literal {
             Literal::Int(value) => match i64::try_from(*value) {
                 Ok(small) => serializer.serialize_i64(small),
                 Err(_) => serializer.serialize_i128(*value),
+            },
+            Literal::Float(value) => match single(*value) {
+                Some(single) => serializer.serialize_f32(single),
+                None => serializer.serialize_f64(value.get()),
             },
             Literal::Word(word) => serializer.serialize_str(word),
             Literal::List(items) => {
@@ -153,6 +164,10 @@ impl fmt::Display for Literal {
         match self {
             Literal::Bool(value) => write!(formatter, "{value}"),
             Literal::Int(value) => write!(formatter, "{value}"),
+            Literal::Float(value) => match single(*value) {
+                Some(single) => write!(formatter, "{single}"),
+                None => write!(formatter, "{value}"),
+            },
             Literal::Word(word) => formatter.write_str(word),
             Literal::List(items) => {
                 let items: Vec<String> = items.iter().map(ToString::to_string).collect();
@@ -167,4 +182,14 @@ impl fmt::Display for Literal {
             }
         }
     }
+}
+
+/// The binary32 a decimal is exactly, so an `f32` element prints with the fewest digits that
+/// read back as the same binary32 (`0.1`, not the binary64 spelling of its value); `None` for
+/// a decimal that is no binary32.
+fn single(value: Decimal) -> Option<f32> {
+    let wide = value.get();
+    // Exact when it reads back: a binary32 widens to binary64 without rounding.
+    let narrow = wide as f32;
+    (f64::from(narrow) == wide).then_some(narrow)
 }

@@ -1,15 +1,24 @@
-//! The four commands: each takes a file's text, calls the kernel and gives the YAML to print.
+//! The commands: each takes a file's text, calls the kernel and gives what to print.
+
+use std::path::PathBuf;
 
 use gatter_core::{
     Catalog, CheckExpect, Command, CompositeDocument, Document, ExpectedRefusal, Number, Refusal,
-    RefusalWord, RunError, ScenarioFailure, check_document, kpi_document, read, run,
+    RefusalWord, RunError, ScenarioFailure, Untrained, check_document, kind_circuits,
+    kpi_document_with, lift, read, run_with,
 };
-use gatter_explore::explore;
-use gatter_variant::{SearchError, genetic, search};
+use gatter_explore::{ExploreError, explore, require_input_limit};
+use gatter_modelspec::ModelspecLifter;
+use gatter_variant::{Genetic, Search, SearchError};
 use serde::Serialize;
 
 use crate::args::Invocation;
+use crate::learn::learn_command;
 use crate::threads::Threads;
+use crate::weights::Files;
+
+/// The lifter of a command: modelspec, with the checkpoints of the document's directory.
+pub type Lifter = ModelspecLifter<Files>;
 
 /// How a command ended, with the text to print.
 #[derive(Debug, PartialEq, Eq)]
@@ -22,10 +31,13 @@ pub enum Outcome {
     ScenarioFailed(String),
     /// `gatter` could not finish; a message for people.
     Failed(String),
+    /// The command line does not fit the document (a `--weights` for no learned instance); a
+    /// message for people.
+    Usage(String),
 }
 
 /// Why a command gave no result.
-enum Stop {
+pub(crate) enum Stop {
     Refused(Refusal),
     Scenario(ScenarioFailure),
     Failed(String),
@@ -34,6 +46,27 @@ enum Stop {
 impl From<Refusal> for Stop {
     fn from(refusal: Refusal) -> Self {
         Stop::Refused(refusal)
+    }
+}
+
+/// A learned node that could not be evaluated (rule `evaluation`) is no refusal: the command
+/// stops with its message, as for an executor error.
+impl From<RunError> for Stop {
+    fn from(error: RunError) -> Self {
+        match error {
+            RunError::Refused(refusal) => Stop::Refused(refusal),
+            RunError::Failed(failure) => Stop::Scenario(failure),
+            RunError::Broken(error) => Stop::Failed(error.to_string()),
+        }
+    }
+}
+
+impl From<ExploreError> for Stop {
+    fn from(error: ExploreError) -> Self {
+        match error {
+            ExploreError::Refused(refusal) => Stop::Refused(refusal),
+            ExploreError::Broken(error) => Stop::Failed(error.to_string()),
+        }
     }
 }
 
@@ -58,16 +91,29 @@ struct Failed<'a> {
 
 /// Runs `invocation`'s command over `text`, the content of its file.
 pub fn execute(invocation: &Invocation, text: &str) -> Outcome {
+    if let Err(message) = weights_named(&invocation.weights, text) {
+        return Outcome::Usage(message);
+    }
     let command = invocation.command;
+    let lifter = ModelspecLifter::new(Files::new(&invocation.file, &invocation.weights));
     let result = match command {
         Command::Check => check_command(text),
-        Command::Run => run_command(text),
-        Command::Explore => explore_command(text),
-        Command::Search if invocation.genetic => {
-            genetic_command(text, Threads::new(invocation.threads), invocation.seed)
-        }
-        Command::Search => search_command(text, Threads::new(invocation.threads)),
-        Command::Kpi => kpi_command(text),
+        Command::Run => run_command(text, &lifter),
+        Command::Explore => explore_command(text, &lifter),
+        Command::Search if invocation.genetic => genetic_command(
+            text,
+            Threads::new(invocation.threads),
+            invocation.seed,
+            &lifter,
+        ),
+        Command::Search => search_command(text, Threads::new(invocation.threads), &lifter),
+        Command::Kpi => kpi_command(text, &lifter),
+        Command::Learn => match &invocation.learn {
+            Some(learn) => learn_command(text, &invocation.file, learn),
+            None => Err(Stop::Failed(
+                "`learn` needs --modelspec and --out".to_owned(),
+            )),
+        },
     };
     match result {
         Ok(yaml) => Outcome::Printed(yaml),
@@ -89,16 +135,52 @@ pub fn execute(invocation: &Invocation, text: &str) -> Outcome {
     }
 }
 
+/// Rule `lifting`, step 3: every `--weights` names a learned instance of the document, by its
+/// path below the composite (in a kind's document, the kind's name), once `check` admits
+/// the document; a document `check` refuses is left to the command, which refuses it.
+fn weights_named(weights: &[(String, PathBuf)], text: &str) -> Result<(), String> {
+    if weights.is_empty() {
+        return Ok(());
+    }
+    let circuits = match read(text) {
+        Ok(Document::Composite(document)) => match check_document(&document) {
+            Ok(circuit) => vec![circuit],
+            Err(_) => return Ok(()),
+        },
+        Ok(Document::Kind(kind)) => match kind_circuits(&kind, &Catalog::atoms()) {
+            Ok(circuits) => circuits,
+            Err(_) => return Ok(()),
+        },
+        Ok(Document::Meta(_)) => Vec::new(),
+        Err(_) => return Ok(()),
+    };
+    let learned = |instance: &str| {
+        circuits.iter().any(|circuit| {
+            circuit
+                .units()
+                .iter()
+                .any(|unit| unit.path.as_str() == instance && unit.learned().is_some())
+        })
+    };
+    match weights.iter().find(|(instance, _)| !learned(instance)) {
+        Some((instance, _)) => Err(format!(
+            "--weights names `{instance}`, which is no learned instance of the document \
+             (an instance path below the composite, `/` between levels)"
+        )),
+        None => Ok(()),
+    }
+}
+
 fn yaml<T: Serialize>(value: &T) -> Result<String, String> {
     serde_saphyr::to_string(value).map_err(|error| format!("cannot write the result: {error}"))
 }
 
-fn printed<T: Serialize>(value: &T) -> Result<String, Stop> {
+pub(crate) fn printed<T: Serialize>(value: &T) -> Result<String, Stop> {
     yaml(value).map_err(Stop::Failed)
 }
 
 /// The document of `text`, which must hold a composite.
-fn composite(text: &str) -> Result<CompositeDocument, Refusal> {
+pub(crate) fn composite(text: &str) -> Result<CompositeDocument, Refusal> {
     match read(text)? {
         Document::Composite(document) => Ok(*document),
         Document::Kind(_) | Document::Meta(_) => Err(Refusal::new(
@@ -119,7 +201,7 @@ fn check_command(text: &str) -> Result<String, Stop> {
 }
 
 /// `run`: the scenarios of a composite or a kind declaration, every one passing.
-fn run_command(text: &str) -> Result<String, Stop> {
+fn run_command(text: &str, lifter: &Lifter) -> Result<String, Stop> {
     let document = read(text)?;
     let scenarios = match &document {
         Document::Composite(document) => document
@@ -135,19 +217,18 @@ fn run_command(text: &str) -> Result<String, Stop> {
             .collect(),
         Document::Meta(_) => Vec::new(),
     };
-    match run(&document, &Catalog::atoms()) {
+    match run_with(&document, &Catalog::atoms(), lifter) {
         Ok(count) if count == scenarios.len() => printed(&Passed { scenarios }),
         Ok(count) => Err(Stop::Failed(format!(
             "the kernel ran {count} scenarios of the {} the document has",
             scenarios.len()
         ))),
-        Err(RunError::Refused(refusal)) => Err(Stop::Refused(refusal)),
-        Err(RunError::Failed(failure)) => Err(Stop::Scenario(failure)),
+        Err(error) => Err(error.into()),
     }
 }
 
 /// `explore`: the exhaustive exploration with the bound of the document's `explore`.
-fn explore_command(text: &str) -> Result<String, Stop> {
+fn explore_command(text: &str, lifter: &Lifter) -> Result<String, Stop> {
     let document = composite(text)?;
     let section = document.explore.as_ref().ok_or_else(|| {
         Refusal::new(
@@ -157,39 +238,49 @@ fn explore_command(text: &str) -> Result<String, Stop> {
         )
     })?;
     let circuit = check_document(&document)?;
+    require_input_limit(&circuit)?;
+    let circuit = lift(circuit, lifter, Untrained::Refuse)?;
     let exploration = explore(&circuit, section.bound)?;
     printed(&exploration.expect())
 }
 
 /// `search`: the table of the document's `search`, its variants on `threads`, with its front
 /// when the composite declares KPIs.
-fn search_command(text: &str, threads: Threads) -> Result<String, Stop> {
+fn search_command(text: &str, threads: Threads, lifter: &Lifter) -> Result<String, Stop> {
     let document = composite(text)?;
-    searched(search(&document, &threads))
+    let search = Search::new(&document)?;
+    searched(search.run_with(&threads, lifter))
 }
 
 /// `search --genetic`: the seed, the variants evaluated, the stillborn ones and the front of
 /// the genetic search, each batch on `threads`; `seed` replaces the file's.
-fn genetic_command(text: &str, threads: Threads, seed: Option<u64>) -> Result<String, Stop> {
+fn genetic_command(
+    text: &str,
+    threads: Threads,
+    seed: Option<u64>,
+    lifter: &Lifter,
+) -> Result<String, Stop> {
     let document = composite(text)?;
-    searched(genetic(&document, seed, &threads))
+    let genetic = Genetic::new(&document, seed)?;
+    searched(genetic.run_with(&threads, lifter))
 }
 
 fn searched<T: Serialize>(result: Result<T, SearchError>) -> Result<String, Stop> {
     match result {
         Ok(result) => printed(&result).map(plain_numbers),
         Err(SearchError::Refused(refusal)) => Err(Stop::Refused(refusal)),
-        Err(error @ SearchError::Executor { .. }) => Err(Stop::Failed(error.to_string())),
+        Err(error @ (SearchError::Executor { .. } | SearchError::Broken(_))) => {
+            Err(Stop::Failed(error.to_string()))
+        }
     }
 }
 
 /// `kpi`: each KPI's derived and measured value and the findings; a finding exits 0.
-fn kpi_command(text: &str) -> Result<String, Stop> {
+fn kpi_command(text: &str, lifter: &Lifter) -> Result<String, Stop> {
     let document = composite(text)?;
-    match kpi_document(&document) {
+    match kpi_document_with(&document, lifter) {
         Ok(result) => printed(&result).map(plain_numbers),
-        Err(RunError::Refused(refusal)) => Err(Stop::Refused(refusal)),
-        Err(RunError::Failed(failure)) => Err(Stop::Scenario(failure)),
+        Err(error) => Err(error.into()),
     }
 }
 

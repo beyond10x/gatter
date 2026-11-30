@@ -7,6 +7,10 @@ edition = "2024"
 rust-version = "1.100"
 publish = false
 
+[workspace.dependencies]
+modelspec-core = { git = "https://github.com/beyond10x/modelspec", rev = "f2b6b208c2b488262a4f9ffeae36cfcad92a6e40" }
+modelspec-runtime = { git = "https://github.com/beyond10x/modelspec", rev = "f2b6b208c2b488262a4f9ffeae36cfcad92a6e40", default-features = false }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 

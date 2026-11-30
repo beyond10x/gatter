@@ -37,7 +37,8 @@ fn every_state_and_input_of_confirm_steps_as_its_header_says() {
             for r in [false, true] {
                 for k in [false, true] {
                     let state = State::new(vec![Value::from(h), variant(s)]);
-                    let (outputs, next) = step(&circuit, &state, &[Value::from(r), Value::from(k)]);
+                    let (outputs, next) = step(&circuit, &state, &[Value::from(r), Value::from(k)])
+                        .expect("no learned node faults");
                     let (mode, fire, next_h, next_s) = by_hand(h, s, r, k);
                     assert_eq!(
                         outputs,
@@ -60,8 +61,8 @@ fn step_reads_only_its_arguments() {
     let circuit = check(&spec_composite("examples/confirm.yaml").composite).expect("admitted");
     let state = State::new(vec![Value::True, variant("armed")]);
     let inputs = [Value::False, Value::True];
-    let first = step(&circuit, &state, &inputs);
-    let second = step(&circuit, &state, &inputs);
+    let first = step(&circuit, &state, &inputs).expect("no learned node faults");
+    let second = step(&circuit, &state, &inputs).expect("no learned node faults");
     assert_eq!(first, second);
     assert_eq!(
         first,
@@ -77,14 +78,15 @@ fn step_reads_only_its_arguments() {
 fn a_missing_input_is_absent() {
     let circuit = check(&spec_composite("examples/confirm.yaml").composite).expect("admitted");
     let state = circuit.initial_state();
-    let (outputs, next) = step(&circuit, &state, &[Value::True]);
+    let (outputs, next) = step(&circuit, &state, &[Value::True]).expect("no learned node faults");
     assert_eq!(outputs, [variant("armed"), Value::False]);
     assert_eq!(next, State::new(vec![Value::True, variant("armed")]));
     let (outputs, _) = step(
         &circuit,
         &State::new(vec![Value::True, variant("armed")]),
         &[],
-    );
+    )
+    .expect("no learned node faults");
     assert_eq!(
         outputs,
         [variant("armed"), Value::False],

@@ -23,7 +23,7 @@ impl Type {
                     .map(|count| product.saturating_mul(count))
             }),
             Type::Option(held) => held.cardinality().map(|count| count.saturating_add(1)),
-            Type::List(..) | Type::Text | Type::Bytes => None,
+            Type::List(..) | Type::Text | Type::Bytes | Type::Tensor(_) => None,
         }
     }
 
@@ -73,7 +73,7 @@ impl Type {
             Type::Option(held) => std::iter::once(Value::None)
                 .chain(held.enumerate())
                 .collect(),
-            Type::List(..) | Type::Text | Type::Bytes => Vec::new(),
+            Type::List(..) | Type::Text | Type::Bytes | Type::Tensor(_) => Vec::new(),
         }
     }
 }

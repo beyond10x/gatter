@@ -30,6 +30,11 @@ pub fn judge_kill(report: &StepReport) -> Result<String, String> {
         Ended::Exited(status) if !status.success() => status,
         Ended::Exited(_) => return Err("the step passed".to_string()),
         Ended::DeadlineExceeded => return Err("the step ended on its deadline".to_string()),
+        Ended::FetchFailed(status) => {
+            return Err(format!(
+                "the packages of the lockfile were not fetched ({status})"
+            ));
+        }
         Ended::BuildFailed(status) => {
             return Err(format!("the test binaries did not build ({status})"));
         }

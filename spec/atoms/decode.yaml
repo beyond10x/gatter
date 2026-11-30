@@ -1,0 +1,62 @@
+format: gatter/1
+kind:
+  name: decode
+  summary: "Turns a tensor into an enum value: the variant at the index of the greatest element of a row, or at an index; strict in absent."
+  parameters:
+    - {name: from, sort: type, one_of: [tensor]}
+    - {name: to, sort: type, one_of: [enum]}
+  inputs:
+    - {name: a, type: {param: from}}
+  outputs:
+    - {name: z, type: {param: to}}
+  contract:
+    latency: 0
+    assume: []
+    guarantee: []
+  absent: strict
+  scenarios:
+    - name: argmax
+      summary: "`from` is `f32[1, n]` for n variants: the variant at the index of the greatest element, the variants taken in declared order; negative elements count as numbers."
+      params:
+        from: {tensor: [f32, [1, 3]]}
+        to: {enum: [low, mid, high]}
+      ticks:
+        - {in: {a: [[0.25, 0.75, 0.5]]}, out: {z: mid}}
+        - {in: {a: [[2.0, -1.0, 0.5]]}, out: {z: low}}
+        - {in: {a: [[-3.0, -2.0, -1.0]]}, out: {z: high}}
+    - name: first-maximum-wins
+      summary: "Equal greatest elements: the lowest index wins, as modelspec's `row_argmax` does."
+      params:
+        from: {tensor: [f32, [1, 3]]}
+        to: {enum: [low, mid, high]}
+      ticks:
+        - {in: {a: [[0.5, 0.5, 0.25]]}, out: {z: low}}
+        - {in: {a: [[0.25, 0.5, 0.5]]}, out: {z: mid}}
+        - {in: {a: [[0.5, 0.5, 0.5]]}, out: {z: low}}
+    - name: index
+      summary: "`from` is `i32[1]`: the variant at that index, from 0; an index outside 0 to n - 1 gives `absent`, since no variant is at it."
+      params:
+        from: {tensor: [i32, [1]]}
+        to: {enum: [low, mid, high]}
+      ticks:
+        - {in: {a: [0]}, out: {z: low}}
+        - {in: {a: [2]}, out: {z: high}}
+        - {in: {a: [3]}, out: {z: absent}}
+        - {in: {a: [-1]}, out: {z: absent}}
+    - name: absent-is-strict
+      summary: An absent input makes the output absent, for both forms.
+      params:
+        from: {tensor: [f32, [1, 3]]}
+        to: {enum: [low, mid, high]}
+      ticks:
+        - {in: {a: absent}, out: {z: absent}}
+        - {in: {a: [[0.0, 0.0, 1.0]]}, out: {z: high}}
+        - {in: {a: absent}, out: {z: absent}}
+    - name: index-absent-is-strict
+      summary: The index form is strict in absent as well.
+      params:
+        from: {tensor: [i32, [1]]}
+        to: {enum: [low, mid, high]}
+      ticks:
+        - {in: {a: absent}, out: {z: absent}}
+        - {in: {a: [1]}, out: {z: mid}}

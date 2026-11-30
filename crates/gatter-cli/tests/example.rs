@@ -34,7 +34,7 @@ fn run_passes_every_scenario_of_the_file_in_order() {
 #[test]
 fn run_passes_the_scenarios_of_every_atom() {
     let atoms = spec_files("atoms");
-    assert_eq!(atoms.len(), 22, "{atoms:?}");
+    assert_eq!(atoms.len(), 25, "{atoms:?}");
     for atom in &atoms {
         let expected: Vec<String> = match read(&spec_text(atom)) {
             Ok(Document::Kind(kind)) => kind

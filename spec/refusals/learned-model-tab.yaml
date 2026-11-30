@@ -1,0 +1,36 @@
+# The `model` of `brain` indents its `return` with a tab. The lowered text holds no tab and no
+# carriage return, and Gatter does not rewrite the author's model, so the reader refuses the
+# document at that one key (rule `lowering`): `MalformedDocument`, before `check` runs. The model
+# is written as a quoted scalar so that the tab is spelled `\t` and this file holds none.
+format: gatter/1
+composite:
+  name: net
+  summary: A learned node whose model holds a tab.
+  inputs:
+    - {name: x, type: {tensor: [f32, [1, 3]]}}
+  outputs:
+    - {name: y, type: {tensor: [f32, [1, 3]]}}
+  instances:
+    - name: brain
+      kind: learned
+      params:
+        inputs:
+          - {name: x, type: {tensor: [f32, [1, 3]]}}
+        outputs:
+          - {name: y, type: {tensor: [f32, [1, 3]]}}
+        model: "param w: Tensor<f32, [3, 3]> = xavier_uniform();\n\nfn forward(x: Tensor<f32, [1, 3]>) -> Tensor<f32, [1, 3]> {\n\treturn matmul(x, w);\n}\n"
+        weights: none
+        train:
+          features: [x]
+          target: x
+          loss: mse
+          optimizer: {sgd: {lr: 0.5}}
+          steps: 200
+          seed: 7
+  connections:
+    - {from: x, to: brain.x}
+    - {from: brain.y, to: y}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.instances[0].params.model

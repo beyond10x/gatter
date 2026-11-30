@@ -345,7 +345,9 @@ composite:
     - {from: account, to: t.account}
     - {from: t.outcome, to: outcome}
 ";
-        let refusal = explore(&circuit(text), 1).expect_err("refused");
+        let Err(gatter_explore::ExploreError::Refused(refusal)) = explore(&circuit(text), 1) else {
+            panic!("not refused");
+        };
         assert_eq!(
             (refusal.word, refusal.at.as_str()),
             (RefusalWord::ExplorationTooLarge, "fleet")
