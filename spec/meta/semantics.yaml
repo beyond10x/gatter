@@ -60,7 +60,8 @@ meta:
     - name: rule-1
       text: >-
         A connection is admitted by rule 1 when the type of its `from` is a subtype of the type
-        of its `to`, as `spec/meta/types.yaml` states per constructor; else `TypeMismatch` at
+        of its `to`, as `spec/meta/types.yaml` states per constructor: inclusion of value sets,
+        so `bool` into `tri` is admitted and `tri` into `bool` is not; else `TypeMismatch` at
         the `to`.
 
     - name: rule-2

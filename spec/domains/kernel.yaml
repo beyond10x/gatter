@@ -394,13 +394,18 @@ entities:
         type: gatter.kernel.Name
       - name: summary
         type: String
-    # UNMAPPED: a composite "is a component: it has ports and a contract" (design § 3.6) and a
-    # named composite is a component kind (§ 3.7), so a composite has exactly one kind, which owns
-    # its exposed ports, its contract and its scenarios here. Whether that kind is owned by the
-    # composite (removed with it) or stands alone and is referenced by it (`references`, one) is
-    # not settled: the atoms' kinds have no composite, and § 3.7 publishes a composite as a kind.
-    # No relation and no `kind_id` field is drafted until the owner decides. Open question.
+      - name: kind_id
+        type: gatter.kernel.KindId
     relations:
+      # A composite is a component (design § 3.6) and declares exactly one kind, which holds its
+      # exposed ports, contract and scenarios. The owner decided `owns`; ESS refuses an `owns`
+      # carried by an optional field (ESS-ENTITY-002) and an atom's kind has no composite, so it
+      # is written from the composite's side; removing the composite removes its kind.
+      - name: kind
+        kind: references
+        target: gatter.kernel.ComponentKind
+        cardinality: one
+        via: kind_id
       - name: instances
         kind: owns
         target: gatter.kernel.Instance
@@ -525,6 +530,8 @@ entities:
       name: point_id
       type: gatter.kernel.PointId
     fields:
+      - name: search_id
+        type: gatter.kernel.SearchId
       - name: name
         type: gatter.kernel.Name
       - name: point
@@ -536,26 +543,24 @@ entities:
         type: List<String>
         summary: Kind names for a kind point, endpoints for a source point; the base value first.
       - name: instance_id
-        type: Optional<gatter.kernel.InstanceId>
-        summary: The instance a kind point varies.
-      - name: connection_id
-        type: Optional<gatter.kernel.ConnectionId>
-        summary: The connection whose source a source point varies.
-    # UNMAPPED: who owns a mutation point. Design § 7.2 calls it "a named place" of the circuit
-    # (owned by the composite, shared by every search over it); § 7.3 and the slice put the points
-    # a search ranges over with that search (`search.points` in `gatter/1`, owned by the search).
-    # Neither the owner nor `owns` against `references` is settled. Open question.
+        type: gatter.kernel.InstanceId
+        summary: The instance `at` names; for a source point, the instance whose input it is.
+      - name: port_id
+        type: Optional<gatter.kernel.PortId>
+        summary: The input `at` names for a source point; absent for a kind point.
     relations:
+      # Both point forms vary one instance, named by `at` (owner decision, 2026-11-30).
       - name: instance
         kind: references
         target: gatter.kernel.Instance
         cardinality: one
         via: instance_id
-      - name: connection
+      # A source point varies what drives one input of that instance, named by `at`.
+      - name: port
         kind: references
-        target: gatter.kernel.Connection
+        target: gatter.kernel.Port
         cardinality: one
-        via: connection_id
+        via: port_id
     lifecycle:
       initial: Declared
       states: [Declared]
@@ -568,16 +573,13 @@ entities:
       name: variant_id
       type: gatter.kernel.VariantId
     fields:
+      - name: search_id
+        type: gatter.kernel.SearchId
       - name: base_id
         type: gatter.kernel.CompositeId
       - name: delta
         type: List<gatter.kernel.Edit>
-    # UNMAPPED: the edits of a delta name mutation points by name (`Edit.point`). Whether an edit
-    # is its own entity referencing a `MutationPoint` (cardinality many from a variant) or stays a
-    # value inside the variant is not settled by design § 7.2 or § 7.4. Open question.
-    # UNMAPPED: whether a variant is owned by the search that made it or stands alone and outlives
-    # it. Design § 7.4 carries a variant's delta across generations of a genetic search (stands
-    # alone); § 7.3 writes every visited variant into that search's table (owned). Open question.
+        summary: Values, not entities; each edit names one mutation point of the same search by name (owner decision, 2026-11-30).
     relations:
       - name: base
         kind: references
@@ -601,23 +603,37 @@ entities:
       - name: mode
         type: gatter.kernel.SearchMode
       - name: require
-        type: List<gatter.kernel.Name>
-        summary: The properties of the composite every variant must hold to pass.
+        type: List<gatter.kernel.PropertyId>
+        summary: The properties of the base composite every variant must hold to pass; a `gatter/1` document names them.
       - name: product
         type: Integer
         summary: The number of variants, the product of the points' value counts; the base circuit is one of them.
     invariants:
       - product >= 1
-    # UNMAPPED: `require` names properties of the base composite. Whether that is a relation from
-    # a search to `Property` (references, many) is not settled: the design has no "required
-    # property" and names gates as hard constraints only for KPIs (§ 7.3, § 7.4). Open question.
-    # UNMAPPED: the search's mutation points; see the owner question at `MutationPoint`.
     relations:
       - name: base
         kind: references
         target: gatter.kernel.Composite
         cardinality: one
         via: base_id
+      # A search's verdicts read properties of its base composite (owner decision, 2026-11-30).
+      - name: require
+        kind: references
+        target: gatter.kernel.Property
+        cardinality: many
+        via: require
+      # The points are declared in the `search` block and vary only within it (owner decision).
+      - name: points
+        kind: owns
+        target: gatter.kernel.MutationPoint
+        cardinality: many
+        via: search_id
+      # v0.1 makes variants only in a search (owner decision, 2026-11-30).
+      - name: variants
+        kind: owns
+        target: gatter.kernel.Variant
+        cardinality: many
+        via: search_id
       - name: rows
         kind: owns
         target: gatter.kernel.SearchResultRow
@@ -679,10 +695,25 @@ entities:
         type: gatter.kernel.RefusalWord
       - name: at
         type: gatter.kernel.InstancePath
-    # UNMAPPED: what a refusal is about. A `check` refusal of a stillborn row is about a variant,
-    # one of a refusal document about its composite, and a reader refusal (`UnsupportedFormat`)
-    # about a document that has no composite yet. Whether a refusal references a `Composite`, a
-    # `Variant`, either, or neither is not settled by the design. Open question.
+      - name: composite_id
+        type: Optional<gatter.kernel.CompositeId>
+        summary: The composite the command was given; absent only for a reader refusal, given before a composite is read.
+      - name: variant_id
+        type: Optional<gatter.kernel.VariantId>
+        summary: The variant of a stillborn row; absent otherwise.
+    relations:
+      # Many refusals may name one composite: the one the command was given (owner decision).
+      - name: composite
+        kind: references
+        target: gatter.kernel.Composite
+        cardinality: one
+        via: composite_id
+      # A stillborn row's refusal is about its variant, zero or one (owner decision, 2026-11-30).
+      - name: variant
+        kind: references
+        target: gatter.kernel.Variant
+        cardinality: one
+        via: variant_id
     lifecycle:
       initial: Declared
       states: [Declared]

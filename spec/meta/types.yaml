@@ -13,13 +13,13 @@ meta:
       form: "bool"
       finite: true
       values: "false, true"
-      subtype: "Only of bool. bool is not a subtype of tri: a conversion is an atom of a later story."
+      subtype: "Of bool and of tri: rule 1 is inclusion of value sets, and {false, true} is inside {false, unknown, true}. A bool value is the tri value of the same name; no atom converts it."
     - name: tri
       summary: "Kleene logic (design § 3.2): false, unknown, true."
       form: "tri"
       finite: true
       values: "false, unknown, true"
-      subtype: Only of tri.
+      subtype: "Only of tri; tri is not a subtype of bool, since unknown is no bool value."
     - name: enum
       summary: "A finite set of names; `{enum: [idle, armed, fired]}`."
       form: "{enum: [<name>, ...]}, at least one name, no name twice"
