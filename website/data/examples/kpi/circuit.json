@@ -1,0 +1,249 @@
+{
+  "format": "gatter-docs-circuit/1",
+  "source": "spec/examples/kpi.yaml",
+  "composite": "screen",
+  "summary": "A request screened on the quick path (a, b) or the deep path (c, e), as the lane says.",
+  "layers": 4,
+  "inputs": [
+    {
+      "name": "a",
+      "type": "bool"
+    },
+    {
+      "name": "b",
+      "type": "bool"
+    },
+    {
+      "name": "c",
+      "type": "bool"
+    },
+    {
+      "name": "e",
+      "type": "bool"
+    },
+    {
+      "name": "lane",
+      "type": "{enum: [quick, deep]}"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "ok",
+      "type": "bool"
+    }
+  ],
+  "instances": [
+    {
+      "name": "q",
+      "kind": "and",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "bool"
+        },
+        {
+          "name": "b",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "d",
+      "kind": "strict",
+      "role": "composite",
+      "layer": 1,
+      "row": 1,
+      "inputs": [
+        {
+          "name": "p",
+          "type": "bool"
+        },
+        {
+          "name": "r",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "pick",
+      "kind": "mux",
+      "role": "atom",
+      "latency": 0,
+      "layer": 2,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "sel",
+          "type": "{enum: [quick, deep]}"
+        },
+        {
+          "name": "quick",
+          "type": "bool"
+        },
+        {
+          "name": "deep",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": "a",
+      "to": "q.a"
+    },
+    {
+      "from": "b",
+      "to": "q.b"
+    },
+    {
+      "from": "c",
+      "to": "d.p"
+    },
+    {
+      "from": "e",
+      "to": "d.r"
+    },
+    {
+      "from": "lane",
+      "to": "pick.sel"
+    },
+    {
+      "from": "q.z",
+      "to": "pick.quick"
+    },
+    {
+      "from": "d.z",
+      "to": "pick.deep"
+    },
+    {
+      "from": "pick.z",
+      "to": "ok"
+    }
+  ],
+  "stateful": [],
+  "scenarios": [
+    {
+      "name": "quick-lane",
+      "summary": "The quick lane gives the gate on a and b; the deep inputs do not count.",
+      "ticks": [
+        {
+          "values": {
+            "a": "true",
+            "b": "true",
+            "c": "true",
+            "d.p": "true",
+            "d.r": "false",
+            "d.z": "false",
+            "e": "false",
+            "lane": "quick",
+            "ok": "true",
+            "pick.deep": "false",
+            "pick.quick": "true",
+            "pick.sel": "quick",
+            "pick.z": "true",
+            "q.a": "true",
+            "q.b": "true",
+            "q.z": "true"
+          },
+          "state": {},
+          "next": {}
+        },
+        {
+          "values": {
+            "a": "false",
+            "b": "false",
+            "c": "false",
+            "d.p": "false",
+            "d.r": "false",
+            "d.z": "false",
+            "e": "false",
+            "lane": "quick",
+            "ok": "false",
+            "pick.deep": "false",
+            "pick.quick": "false",
+            "pick.sel": "quick",
+            "pick.z": "false",
+            "q.a": "false",
+            "q.b": "false",
+            "q.z": "false"
+          },
+          "state": {},
+          "next": {}
+        }
+      ]
+    },
+    {
+      "name": "deep-lane",
+      "summary": "The deep lane gives the check on c and e; a and b do not count.",
+      "ticks": [
+        {
+          "values": {
+            "a": "false",
+            "b": "false",
+            "c": "true",
+            "d.p": "true",
+            "d.r": "true",
+            "d.z": "true",
+            "e": "true",
+            "lane": "deep",
+            "ok": "true",
+            "pick.deep": "true",
+            "pick.quick": "false",
+            "pick.sel": "deep",
+            "pick.z": "true",
+            "q.a": "false",
+            "q.b": "false",
+            "q.z": "false"
+          },
+          "state": {},
+          "next": {}
+        },
+        {
+          "values": {
+            "a": "true",
+            "b": "true",
+            "c": "false",
+            "d.p": "false",
+            "d.r": "false",
+            "d.z": "false",
+            "e": "false",
+            "lane": "deep",
+            "ok": "false",
+            "pick.deep": "false",
+            "pick.quick": "true",
+            "pick.sel": "deep",
+            "pick.z": "false",
+            "q.a": "true",
+            "q.b": "true",
+            "q.z": "true"
+          },
+          "state": {},
+          "next": {}
+        }
+      ]
+    }
+  ]
+}

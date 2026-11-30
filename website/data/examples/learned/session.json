@@ -1,0 +1,33 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter / learned",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter check spec/examples/learned.yaml",
+      "output": "obligations: []",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter run spec/examples/learned.yaml",
+      "output": "scenarios:\n- follows-the-level",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter explore spec/examples/learned.yaml",
+      "output": "complete: true\nreachable: 1\nstates:\n- {}\nproperties:\n- name: action-follows-level\n  verdict: holds\n- name: quiet\n  verdict: fails\n  trace:\n  - level: high\n    truth: wait",
+      "exitCode": 0
+    }
+  ]
+}

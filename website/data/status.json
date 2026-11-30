@@ -1,0 +1,118 @@
+{
+  "format": "b10x-status/1",
+  "source": "the merged code and spec/ of this commit, and docs/design/gatter-v0.1.md",
+  "items": [
+    {
+      "area": "Kernel",
+      "label": "The gatter/1 reader and check",
+      "status": "shipped",
+      "detail": "Typed ports, compatibility rule 1, fan-in through merge, the combinational-loop check and composites nested to any depth, up to 65,536 atom instances.",
+      "href": "/docs/concepts#composites-and-nesting"
+    },
+    {
+      "area": "Kernel",
+      "label": "23 atoms and 2 opaque kinds",
+      "status": "shipped",
+      "detail": "Gates, mux, compare, map, records, merge, register, counter, timer, fsm, the behaviour-tree atoms, encode, decode and learned; harness_node and llm_node as oracles.",
+      "href": "/docs/concepts#atoms"
+    },
+    {
+      "area": "Kernel",
+      "label": "Behaviour trees compile to fsm",
+      "status": "shipped",
+      "detail": "sequence, fallback, parallel k of n, decorator, condition and action give success, failure or running each tick.",
+      "href": "/docs/examples/behaviour-tree"
+    },
+    {
+      "area": "Commands",
+      "label": "gatter check and gatter run",
+      "status": "shipped",
+      "detail": "check prints the obligations of an admitted composite; run plays every scenario tick by tick and names the first difference.",
+      "href": "/docs/commands#gatter-check"
+    },
+    {
+      "area": "Exploration",
+      "label": "Exhaustive exploration",
+      "status": "shipped",
+      "detail": "gatter explore walks every reachable state breadth-first, checks each invariant on every tick and prints the shortest failing trace.",
+      "href": "/docs/commands#gatter-explore"
+    },
+    {
+      "area": "Search",
+      "label": "Exhaustive search over sparse variants",
+      "status": "shipped",
+      "detail": "gatter search evaluates every combination of kind and source mutation points; a variant check refuses is recorded stillborn with its refusal.",
+      "href": "/docs/commands#gatter-search"
+    },
+    {
+      "area": "Search",
+      "label": "KPIs, derived and measured",
+      "status": "shipped",
+      "detail": "gatter kpi derives each KPI from a declared structure and measures it over the scenarios, side by side, and reports a gap beyond the tolerance.",
+      "href": "/docs/commands#gatter-kpi"
+    },
+    {
+      "area": "Search",
+      "label": "Genetic search",
+      "status": "shipped",
+      "detail": "gatter search --genetic searches the variants with a seeded genetic algorithm; its front is the same for every thread count.",
+      "href": "/docs/commands#gatter-search---genetic"
+    },
+    {
+      "area": "Learned nodes",
+      "label": "Learned nodes through modelspec",
+      "status": "shipped",
+      "detail": "A learned node is lowered to .mspec, trained by modelspec train through gatter learn, lifted from its .msckpt and evaluated on modelspec's CPU interpreter.",
+      "href": "/docs/concepts#learned-nodes"
+    },
+    {
+      "area": "Distribution",
+      "label": "Release archives",
+      "status": "decided",
+      "detail": "A release workflow builds an archive per target with SHA256SUMS; no release is published yet.",
+      "href": "/docs/getting-started"
+    },
+    {
+      "area": "Kernel",
+      "label": "Contract rule 2 decided by enumeration",
+      "status": "decided",
+      "detail": "Decided for finite domains up to 65,536 assignments; v0.1 admits every assumed input with an obligation instead.",
+      "href": "/docs/concepts#contracts-and-compatibility"
+    },
+    {
+      "area": "Exploration",
+      "label": "Seeded random walks",
+      "status": "planned",
+      "detail": "Random exploration of large or unbounded circuits, deterministic for any thread count.",
+      "href": "/docs/concepts#oracles"
+    },
+    {
+      "area": "Exploration",
+      "label": "Reachability and bounded-response properties",
+      "status": "planned",
+      "detail": "Properties are invariants over each tick today; reachability targets and \"within n ticks\" are not built.",
+      "href": "/docs/concepts#ticks-and-latency"
+    },
+    {
+      "area": "Search",
+      "label": "The fit search mode",
+      "status": "planned",
+      "detail": "Hill climbing with restarts over a fitness of KPIs; exhaustive and genetic are the modes built.",
+      "href": "/docs/commands#gatter-search"
+    },
+    {
+      "area": "Kernel",
+      "label": "Oracle distributions and costs",
+      "status": "planned",
+      "detail": "An oracle declares its outcomes; a distribution and a cost per outcome are not in v0.1.",
+      "href": "/docs/concepts#oracles"
+    },
+    {
+      "area": "Kernel",
+      "label": "The schema type",
+      "status": "planned",
+      "detail": "schema<id> for payloads checked by JSON Schema is not in v0.1.",
+      "href": "/docs/concepts#types"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "format": "gatter-docs-search/1",
+  "source": "spec/examples/kind-point-entry.yaml",
+  "composite": "pick",
+  "mode": "exhaustive",
+  "require": [],
+  "points": [
+    {
+      "name": "gate_kind",
+      "point": "kind",
+      "at": "gate",
+      "values": [
+        "keep",
+        "either"
+      ]
+    }
+  ],
+  "kpis": [],
+  "product": 2,
+  "rows": [
+    {
+      "delta": [],
+      "verdict": "passes"
+    },
+    {
+      "delta": [
+        {
+          "point": "gate_kind",
+          "value": "either"
+        }
+      ],
+      "verdict": "fails-scenarios",
+      "scenario": {
+        "name": "and-row",
+        "tick": 0,
+        "port": "z",
+        "expected": false,
+        "actual": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter kpi",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter kpi spec/examples/kpi.yaml",
+      "output": "kpis:\n- name: cost\n  unit: units\n  derived: 5\n- name: depth\n  unit: levels\n  derived: 2.25\n- name: rate\n  unit: probability\n  derived: 0.7998046875\n  measured: 0.5\n- name: alerts\n  unit: ticks\n  measured: 1\nfindings:\n- kpi: rate\n  finding: gap\n  derived: 0.7998046875\n  measured: 0.5\n  gap: 0.2998046875\n  tolerance: 0.125",
+      "exitCode": 0
+    }
+  ]
+}

@@ -1,0 +1,674 @@
+{
+  "format": "gatter-docs-circuit/1",
+  "source": "spec/examples/nested.yaml",
+  "composite": "meter",
+  "summary": "Shows how many times x rose as a level, cleared by an ack once full.",
+  "layers": 6,
+  "inputs": [
+    {
+      "name": "x",
+      "type": "bool"
+    },
+    {
+      "name": "ack",
+      "type": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "level",
+      "type": "{enum: [empty, some, full]}"
+    }
+  ],
+  "instances": [
+    {
+      "name": "t",
+      "kind": "tally",
+      "role": "composite",
+      "layer": 1,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "x",
+          "type": "bool"
+        },
+        {
+          "name": "clear",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "count",
+          "type": "{int: [0, 3]}"
+        }
+      ]
+    },
+    {
+      "name": "lvl",
+      "kind": "map",
+      "role": "atom",
+      "latency": 0,
+      "layer": 2,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "{int: [0, 3]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "{enum: [empty, some, full]}"
+        }
+      ]
+    },
+    {
+      "name": "is_full",
+      "kind": "map",
+      "role": "atom",
+      "latency": 0,
+      "layer": 3,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "{enum: [empty, some, full]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "done",
+      "kind": "and",
+      "role": "atom",
+      "latency": 0,
+      "layer": 4,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "bool"
+        },
+        {
+          "name": "b",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "z",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": "x",
+      "to": "t.x"
+    },
+    {
+      "from": "done.z",
+      "to": "t.clear"
+    },
+    {
+      "from": "t.count",
+      "to": "lvl.a"
+    },
+    {
+      "from": "lvl.z",
+      "to": "level"
+    },
+    {
+      "from": "lvl.z",
+      "to": "is_full.a"
+    },
+    {
+      "from": "is_full.z",
+      "to": "done.a"
+    },
+    {
+      "from": "ack",
+      "to": "done.b"
+    }
+  ],
+  "stateful": [
+    {
+      "path": "t/e/last",
+      "kind": "register",
+      "type": "bool"
+    },
+    {
+      "path": "t/c",
+      "kind": "counter",
+      "type": "{int: [0, 3]}"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "counts-rising-edges",
+      "summary": "Without ack, each rise of x counts once, a held x does not, and the count wraps from 3 to 0.",
+      "ticks": [
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "empty",
+            "is_full.z": "false",
+            "level": "empty",
+            "lvl.a": "0",
+            "lvl.z": "empty",
+            "t.clear": "false",
+            "t.count": "0",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "0",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "1",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "some",
+            "is_full.z": "false",
+            "level": "some",
+            "lvl.a": "1",
+            "lvl.z": "some",
+            "t.clear": "false",
+            "t.count": "1",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "1",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "1",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "some",
+            "is_full.z": "false",
+            "level": "some",
+            "lvl.a": "1",
+            "lvl.z": "some",
+            "t.clear": "false",
+            "t.count": "1",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "1",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "1",
+            "t/e/last": "false"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "some",
+            "is_full.z": "false",
+            "level": "some",
+            "lvl.a": "1",
+            "lvl.z": "some",
+            "t.clear": "false",
+            "t.count": "1",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "1",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "2",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "true",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "full",
+            "is_full.z": "true",
+            "level": "full",
+            "lvl.a": "2",
+            "lvl.z": "full",
+            "t.clear": "false",
+            "t.count": "2",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "2",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "2",
+            "t/e/last": "false"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "true",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "full",
+            "is_full.z": "true",
+            "level": "full",
+            "lvl.a": "2",
+            "lvl.z": "full",
+            "t.clear": "false",
+            "t.count": "2",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "2",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "3",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "true",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "full",
+            "is_full.z": "true",
+            "level": "full",
+            "lvl.a": "3",
+            "lvl.z": "full",
+            "t.clear": "false",
+            "t.count": "3",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "3",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "3",
+            "t/e/last": "false"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "true",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "full",
+            "is_full.z": "true",
+            "level": "full",
+            "lvl.a": "3",
+            "lvl.z": "full",
+            "t.clear": "false",
+            "t.count": "3",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "3",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "0",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "empty",
+            "is_full.z": "false",
+            "level": "empty",
+            "lvl.a": "0",
+            "lvl.z": "empty",
+            "t.clear": "false",
+            "t.count": "0",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "0",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "0",
+            "t/e/last": "false"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ack-clears-only-when-full",
+      "summary": "An ack before the level is full does nothing; an ack when it is full clears the count.",
+      "ticks": [
+        {
+          "values": {
+            "ack": "true",
+            "done.a": "false",
+            "done.b": "true",
+            "done.z": "false",
+            "is_full.a": "empty",
+            "is_full.z": "false",
+            "level": "empty",
+            "lvl.a": "0",
+            "lvl.z": "empty",
+            "t.clear": "false",
+            "t.count": "0",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "0",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "1",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "true",
+            "done.a": "false",
+            "done.b": "true",
+            "done.z": "false",
+            "is_full.a": "some",
+            "is_full.z": "false",
+            "level": "some",
+            "lvl.a": "1",
+            "lvl.z": "some",
+            "t.clear": "false",
+            "t.count": "1",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "1",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "1",
+            "t/e/last": "false"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "some",
+            "is_full.z": "false",
+            "level": "some",
+            "lvl.a": "1",
+            "lvl.z": "some",
+            "t.clear": "false",
+            "t.count": "1",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "1",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "2",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "true",
+            "done.a": "true",
+            "done.b": "true",
+            "done.z": "true",
+            "is_full.a": "full",
+            "is_full.z": "true",
+            "level": "full",
+            "lvl.a": "2",
+            "lvl.z": "full",
+            "t.clear": "true",
+            "t.count": "2",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "2",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "0",
+            "t/e/last": "false"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "empty",
+            "is_full.z": "false",
+            "level": "empty",
+            "lvl.a": "0",
+            "lvl.z": "empty",
+            "t.clear": "false",
+            "t.count": "0",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "0",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "0",
+            "t/e/last": "false"
+          }
+        }
+      ]
+    },
+    {
+      "name": "clear-beats-a-rise",
+      "summary": "At count 2 a rise with an ack clears to 0 instead of counting to 3: the counter's reset wins.",
+      "ticks": [
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "empty",
+            "is_full.z": "false",
+            "level": "empty",
+            "lvl.a": "0",
+            "lvl.z": "empty",
+            "t.clear": "false",
+            "t.count": "0",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "0",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "1",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "some",
+            "is_full.z": "false",
+            "level": "some",
+            "lvl.a": "1",
+            "lvl.z": "some",
+            "t.clear": "false",
+            "t.count": "1",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "1",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "1",
+            "t/e/last": "false"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "some",
+            "is_full.z": "false",
+            "level": "some",
+            "lvl.a": "1",
+            "lvl.z": "some",
+            "t.clear": "false",
+            "t.count": "1",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "1",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "2",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "true",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "full",
+            "is_full.z": "true",
+            "level": "full",
+            "lvl.a": "2",
+            "lvl.z": "full",
+            "t.clear": "false",
+            "t.count": "2",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "2",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "2",
+            "t/e/last": "false"
+          }
+        },
+        {
+          "values": {
+            "ack": "true",
+            "done.a": "true",
+            "done.b": "true",
+            "done.z": "true",
+            "is_full.a": "full",
+            "is_full.z": "true",
+            "level": "full",
+            "lvl.a": "2",
+            "lvl.z": "full",
+            "t.clear": "true",
+            "t.count": "2",
+            "t.x": "true",
+            "x": "true"
+          },
+          "state": {
+            "t/c": "2",
+            "t/e/last": "false"
+          },
+          "next": {
+            "t/c": "0",
+            "t/e/last": "true"
+          }
+        },
+        {
+          "values": {
+            "ack": "false",
+            "done.a": "false",
+            "done.b": "false",
+            "done.z": "false",
+            "is_full.a": "empty",
+            "is_full.z": "false",
+            "level": "empty",
+            "lvl.a": "0",
+            "lvl.z": "empty",
+            "t.clear": "false",
+            "t.count": "0",
+            "t.x": "false",
+            "x": "false"
+          },
+          "state": {
+            "t/c": "0",
+            "t/e/last": "true"
+          },
+          "next": {
+            "t/c": "0",
+            "t/e/last": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter / llm-route",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter check spec/examples/llm-route.yaml",
+      "output": "obligations: []",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter run spec/examples/llm-route.yaml",
+      "output": "scenarios:\n- subscription-passes-through\n- harness-on-an-api-key-translates\n- direct-calls-translate-to-the-model-node\n- direct-subscription-has-no-route\n- the-unselected-node-does-not-count",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter explore spec/examples/llm-route.yaml",
+      "output": "complete: true\ncombinations: 120\nreachable: 3\nstates:\n- last: absent\n- last: true\n- last: false\nproperties:\n- name: no_subscription_on_llm_node\n  verdict: holds\n- name: subscription_only_passes_through\n  verdict: holds\n- name: route_and_node_agree\n  verdict: holds\n- name: routed_request_is_served\n  verdict: fails\n  trace:\n  - client: harness\n    account: api_key\n    harness.oracle: budget\n    llm.oracle: answer",
+      "exitCode": 0
+    }
+  ]
+}

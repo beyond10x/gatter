@@ -1,0 +1,1494 @@
+{
+  "format": "gatter-docs-circuit/1",
+  "source": "spec/examples/behaviour-tree.yaml",
+  "composite": "entry",
+  "summary": "Enter a room: the sensors are safe, the door is open or can be opened with up to two tries, and the walk through ends within two ticks.",
+  "layers": 6,
+  "inputs": [
+    {
+      "name": "cam_a",
+      "type": "bool"
+    },
+    {
+      "name": "cam_b",
+      "type": "bool"
+    },
+    {
+      "name": "scanned",
+      "type": "bool"
+    },
+    {
+      "name": "blind",
+      "type": "bool"
+    },
+    {
+      "name": "open",
+      "type": "bool"
+    },
+    {
+      "name": "unlocked",
+      "type": "bool"
+    },
+    {
+      "name": "stuck",
+      "type": "bool"
+    },
+    {
+      "name": "arrived",
+      "type": "bool"
+    },
+    {
+      "name": "blocked",
+      "type": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "status",
+      "type": "{enum: [success, failure, running]}"
+    },
+    {
+      "name": "alarm",
+      "type": "{enum: [success, failure, running]}"
+    }
+  ],
+  "instances": [
+    {
+      "name": "cond_a",
+      "kind": "condition",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "holds",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "cond_b",
+      "kind": "condition",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 1,
+      "inputs": [
+        {
+          "name": "holds",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "scan",
+      "kind": "action",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 2,
+      "inputs": [
+        {
+          "name": "done",
+          "type": "bool"
+        },
+        {
+          "name": "failed",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "safe",
+      "kind": "parallel",
+      "role": "atom",
+      "latency": 0,
+      "layer": 2,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "a",
+          "type": "{enum: [success, failure, running]}"
+        },
+        {
+          "name": "b",
+          "type": "{enum: [success, failure, running]}"
+        },
+        {
+          "name": "c",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "is_open",
+      "kind": "condition",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 3,
+      "inputs": [
+        {
+          "name": "holds",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "unlock",
+      "kind": "action",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 4,
+      "inputs": [
+        {
+          "name": "done",
+          "type": "bool"
+        },
+        {
+          "name": "failed",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "tries",
+      "kind": "decorator",
+      "role": "atom",
+      "latency": 0,
+      "layer": 2,
+      "row": 1,
+      "inputs": [
+        {
+          "name": "child",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "door",
+      "kind": "fallback",
+      "role": "atom",
+      "latency": 0,
+      "layer": 3,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "ajar",
+          "type": "{enum: [success, failure, running]}"
+        },
+        {
+          "name": "repair",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "step",
+      "kind": "action",
+      "role": "atom",
+      "latency": 0,
+      "layer": 1,
+      "row": 5,
+      "inputs": [
+        {
+          "name": "done",
+          "type": "bool"
+        },
+        {
+          "name": "failed",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "walk",
+      "kind": "decorator",
+      "role": "atom",
+      "latency": 0,
+      "layer": 2,
+      "row": 2,
+      "inputs": [
+        {
+          "name": "child",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "root",
+      "kind": "sequence",
+      "role": "atom",
+      "latency": 0,
+      "layer": 4,
+      "row": 0,
+      "inputs": [
+        {
+          "name": "check",
+          "type": "{enum: [success, failure, running]}"
+        },
+        {
+          "name": "pass",
+          "type": "{enum: [success, failure, running]}"
+        },
+        {
+          "name": "go",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    },
+    {
+      "name": "flip",
+      "kind": "decorator",
+      "role": "atom",
+      "latency": 0,
+      "layer": 3,
+      "row": 1,
+      "inputs": [
+        {
+          "name": "child",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "{enum: [success, failure, running]}"
+        }
+      ]
+    }
+  ],
+  "wires": [
+    {
+      "from": "cam_a",
+      "to": "cond_a.holds"
+    },
+    {
+      "from": "cam_b",
+      "to": "cond_b.holds"
+    },
+    {
+      "from": "scanned",
+      "to": "scan.done"
+    },
+    {
+      "from": "blind",
+      "to": "scan.failed"
+    },
+    {
+      "from": "cond_a.status",
+      "to": "safe.a"
+    },
+    {
+      "from": "cond_b.status",
+      "to": "safe.b"
+    },
+    {
+      "from": "scan.status",
+      "to": "safe.c"
+    },
+    {
+      "from": "open",
+      "to": "is_open.holds"
+    },
+    {
+      "from": "unlocked",
+      "to": "unlock.done"
+    },
+    {
+      "from": "stuck",
+      "to": "unlock.failed"
+    },
+    {
+      "from": "unlock.status",
+      "to": "tries.child"
+    },
+    {
+      "from": "is_open.status",
+      "to": "door.ajar"
+    },
+    {
+      "from": "tries.status",
+      "to": "door.repair"
+    },
+    {
+      "from": "arrived",
+      "to": "step.done"
+    },
+    {
+      "from": "blocked",
+      "to": "step.failed"
+    },
+    {
+      "from": "step.status",
+      "to": "walk.child"
+    },
+    {
+      "from": "safe.status",
+      "to": "root.check"
+    },
+    {
+      "from": "door.status",
+      "to": "root.pass"
+    },
+    {
+      "from": "walk.status",
+      "to": "root.go"
+    },
+    {
+      "from": "root.status",
+      "to": "status"
+    },
+    {
+      "from": "safe.status",
+      "to": "flip.child"
+    },
+    {
+      "from": "flip.status",
+      "to": "alarm"
+    }
+  ],
+  "stateful": [
+    {
+      "path": "tries",
+      "kind": "decorator",
+      "type": "{int: [0, 1024]}"
+    },
+    {
+      "path": "walk",
+      "kind": "decorator",
+      "type": "{int: [0, 1024]}"
+    },
+    {
+      "path": "flip",
+      "kind": "decorator",
+      "type": "{int: [0, 1024]}"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "walks-in-through-an-open-door",
+      "summary": "Safe sensors and an open door: the walk is `running` on its first tick, `success` when `arrived`; the alarm is the inverted safe check.",
+      "ticks": [
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "success",
+            "root.go": "running",
+            "root.pass": "success",
+            "root.status": "running",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "running",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "running",
+            "walk.status": "running"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "true",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "success",
+            "root.go": "success",
+            "root.pass": "success",
+            "root.status": "success",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "success",
+            "step.done": "true",
+            "step.failed": "false",
+            "step.status": "success",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "success",
+            "walk.status": "success"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "quorum-of-sensors",
+      "summary": "The check is 2 of 3: one success and one failure with `scan` running is `running`; with `scan` a success, two successes (k) succeed; two failures fail, and then the alarm is `success`; three successes (k + 1) succeed; a `running` check hides the walk's own timeout.",
+      "ticks": [
+        {
+          "values": {
+            "alarm": "running",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "false",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "false",
+            "cond_b.status": "failure",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "running",
+            "flip.status": "running",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "running",
+            "root.go": "running",
+            "root.pass": "success",
+            "root.status": "running",
+            "safe.a": "success",
+            "safe.b": "failure",
+            "safe.c": "running",
+            "safe.status": "running",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "running",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "running",
+            "walk.status": "running"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "true",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "false",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "false",
+            "cond_b.status": "failure",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "success",
+            "root.go": "success",
+            "root.pass": "success",
+            "root.status": "success",
+            "safe.a": "success",
+            "safe.b": "failure",
+            "safe.c": "success",
+            "safe.status": "success",
+            "scan.done": "true",
+            "scan.failed": "false",
+            "scan.status": "success",
+            "scanned": "true",
+            "status": "success",
+            "step.done": "true",
+            "step.failed": "false",
+            "step.status": "success",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "success",
+            "walk.status": "success"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          }
+        },
+        {
+          "values": {
+            "alarm": "success",
+            "arrived": "false",
+            "blind": "true",
+            "blocked": "false",
+            "cam_a": "false",
+            "cam_b": "false",
+            "cond_a.holds": "false",
+            "cond_a.status": "failure",
+            "cond_b.holds": "false",
+            "cond_b.status": "failure",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "failure",
+            "flip.status": "success",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "failure",
+            "root.go": "running",
+            "root.pass": "success",
+            "root.status": "failure",
+            "safe.a": "failure",
+            "safe.b": "failure",
+            "safe.c": "failure",
+            "safe.status": "failure",
+            "scan.done": "false",
+            "scan.failed": "true",
+            "scan.status": "failure",
+            "scanned": "false",
+            "status": "failure",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "running",
+            "walk.status": "running"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          }
+        },
+        {
+          "values": {
+            "alarm": "success",
+            "arrived": "false",
+            "blind": "true",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "false",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "false",
+            "cond_b.status": "failure",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "failure",
+            "flip.status": "success",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "failure",
+            "root.go": "running",
+            "root.pass": "success",
+            "root.status": "failure",
+            "safe.a": "success",
+            "safe.b": "failure",
+            "safe.c": "failure",
+            "safe.status": "failure",
+            "scan.done": "false",
+            "scan.failed": "true",
+            "scan.status": "failure",
+            "scanned": "false",
+            "status": "failure",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "running",
+            "walk.status": "running"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "2"
+          }
+        },
+        {
+          "values": {
+            "alarm": "running",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "false",
+            "cam_b": "true",
+            "cond_a.holds": "false",
+            "cond_a.status": "failure",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "running",
+            "flip.status": "running",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "running",
+            "root.go": "failure",
+            "root.pass": "success",
+            "root.status": "running",
+            "safe.a": "failure",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "running",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "running",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "running",
+            "walk.status": "failure"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "2"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "true",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "success",
+            "root.go": "success",
+            "root.pass": "success",
+            "root.status": "success",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "success",
+            "safe.status": "success",
+            "scan.done": "true",
+            "scan.failed": "false",
+            "scan.status": "success",
+            "scanned": "true",
+            "status": "success",
+            "step.done": "true",
+            "step.failed": "false",
+            "step.status": "success",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "success",
+            "walk.status": "success"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "door-repairs-with-retry",
+      "summary": "A closed door: `unlock` running keeps the door `running`; the first `stuck` is a retry, the second exhausts the retry and fails the door, and the walk's timeout fires on the same tick; then `unlocked` opens it.",
+      "ticks": [
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "failure",
+            "door.repair": "running",
+            "door.status": "running",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "false",
+            "is_open.status": "failure",
+            "open": "false",
+            "root.check": "success",
+            "root.go": "running",
+            "root.pass": "running",
+            "root.status": "running",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "running",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "running",
+            "walk.status": "running"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "failure",
+            "door.repair": "running",
+            "door.status": "running",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "false",
+            "is_open.status": "failure",
+            "open": "false",
+            "root.check": "success",
+            "root.go": "running",
+            "root.pass": "running",
+            "root.status": "running",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "running",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "true",
+            "tries.child": "failure",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "true",
+            "unlock.status": "failure",
+            "unlocked": "false",
+            "walk.child": "running",
+            "walk.status": "running"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "1",
+            "walk": "2"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "failure",
+            "door.repair": "failure",
+            "door.status": "failure",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "false",
+            "is_open.status": "failure",
+            "open": "false",
+            "root.check": "success",
+            "root.go": "failure",
+            "root.pass": "failure",
+            "root.status": "failure",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "failure",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "true",
+            "tries.child": "failure",
+            "tries.status": "failure",
+            "unlock.done": "false",
+            "unlock.failed": "true",
+            "unlock.status": "failure",
+            "unlocked": "false",
+            "walk.child": "running",
+            "walk.status": "failure"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "1",
+            "walk": "2"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "failure",
+            "door.repair": "success",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "false",
+            "is_open.status": "failure",
+            "open": "false",
+            "root.check": "success",
+            "root.go": "running",
+            "root.pass": "success",
+            "root.status": "running",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "running",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "false",
+            "tries.child": "success",
+            "tries.status": "success",
+            "unlock.done": "true",
+            "unlock.failed": "false",
+            "unlock.status": "success",
+            "unlocked": "true",
+            "walk.child": "running",
+            "walk.status": "running"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "true",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "failure",
+            "door.repair": "success",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "false",
+            "is_open.status": "failure",
+            "open": "false",
+            "root.check": "success",
+            "root.go": "success",
+            "root.pass": "success",
+            "root.status": "success",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "success",
+            "step.done": "true",
+            "step.failed": "false",
+            "step.status": "success",
+            "stuck": "false",
+            "tries.child": "success",
+            "tries.status": "success",
+            "unlock.done": "true",
+            "unlock.failed": "false",
+            "unlock.status": "success",
+            "unlocked": "true",
+            "walk.child": "success",
+            "walk.status": "success"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "1"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "retry-then-success",
+      "summary": "One failed try is `running` for the door, and a success on the next tick opens it: the retry's count returns to 0.",
+      "ticks": [
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "failure",
+            "door.repair": "running",
+            "door.status": "running",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "false",
+            "is_open.status": "failure",
+            "open": "false",
+            "root.check": "success",
+            "root.go": "running",
+            "root.pass": "running",
+            "root.status": "running",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "running",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "true",
+            "tries.child": "failure",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "true",
+            "unlock.status": "failure",
+            "unlocked": "false",
+            "walk.child": "running",
+            "walk.status": "running"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "1",
+            "walk": "1"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "failure",
+            "door.repair": "success",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "false",
+            "is_open.status": "failure",
+            "open": "false",
+            "root.check": "success",
+            "root.go": "running",
+            "root.pass": "success",
+            "root.status": "running",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "running",
+            "step.done": "false",
+            "step.failed": "false",
+            "step.status": "running",
+            "stuck": "false",
+            "tries.child": "success",
+            "tries.status": "success",
+            "unlock.done": "true",
+            "unlock.failed": "false",
+            "unlock.status": "success",
+            "unlocked": "true",
+            "walk.child": "running",
+            "walk.status": "running"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "1",
+            "walk": "1"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "2"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "true",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "failure",
+            "door.repair": "success",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "false",
+            "is_open.status": "failure",
+            "open": "false",
+            "root.check": "success",
+            "root.go": "success",
+            "root.pass": "success",
+            "root.status": "success",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "success",
+            "step.done": "true",
+            "step.failed": "false",
+            "step.status": "success",
+            "stuck": "false",
+            "tries.child": "success",
+            "tries.status": "success",
+            "unlock.done": "true",
+            "unlock.failed": "false",
+            "unlock.status": "success",
+            "unlocked": "true",
+            "walk.child": "success",
+            "walk.status": "success"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "2"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "blocked-walk-fails",
+      "summary": "A `blocked` step is `failure`, which the timeout passes through and which fails the root; the next tick starts again.",
+      "ticks": [
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "false",
+            "blind": "false",
+            "blocked": "true",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "success",
+            "root.go": "failure",
+            "root.pass": "success",
+            "root.status": "failure",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "failure",
+            "step.done": "false",
+            "step.failed": "true",
+            "step.status": "failure",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "failure",
+            "walk.status": "failure"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          }
+        },
+        {
+          "values": {
+            "alarm": "failure",
+            "arrived": "true",
+            "blind": "false",
+            "blocked": "false",
+            "cam_a": "true",
+            "cam_b": "true",
+            "cond_a.holds": "true",
+            "cond_a.status": "success",
+            "cond_b.holds": "true",
+            "cond_b.status": "success",
+            "door.ajar": "success",
+            "door.repair": "running",
+            "door.status": "success",
+            "flip.child": "success",
+            "flip.status": "failure",
+            "is_open.holds": "true",
+            "is_open.status": "success",
+            "open": "true",
+            "root.check": "success",
+            "root.go": "success",
+            "root.pass": "success",
+            "root.status": "success",
+            "safe.a": "success",
+            "safe.b": "success",
+            "safe.c": "running",
+            "safe.status": "success",
+            "scan.done": "false",
+            "scan.failed": "false",
+            "scan.status": "running",
+            "scanned": "false",
+            "status": "success",
+            "step.done": "true",
+            "step.failed": "false",
+            "step.status": "success",
+            "stuck": "false",
+            "tries.child": "running",
+            "tries.status": "running",
+            "unlock.done": "false",
+            "unlock.failed": "false",
+            "unlock.status": "running",
+            "unlocked": "false",
+            "walk.child": "success",
+            "walk.status": "success"
+          },
+          "state": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          },
+          "next": {
+            "flip": "0",
+            "tries": "0",
+            "walk": "0"
+          }
+        }
+      ]
+    }
+  ]
+}

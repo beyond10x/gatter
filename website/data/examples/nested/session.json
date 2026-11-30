@@ -1,0 +1,33 @@
+{
+  "format": "b10x-terminal/1",
+  "title": "gatter / nested",
+  "recordedWith": "the gatter binary of this commit, recorded by gatter-docs from the repository root",
+  "tones": {
+    "complete: true": "true",
+    "failed:": "false",
+    "finding: gap": "unknown",
+    "refused:": "false",
+    "verdict: fails": "false",
+    "verdict: holds": "true",
+    "verdict: out-of-bounds": "false",
+    "verdict: passes": "true",
+    "verdict: stillborn": "false"
+  },
+  "entries": [
+    {
+      "command": "gatter check spec/examples/nested.yaml",
+      "output": "obligations: []",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter run spec/examples/nested.yaml",
+      "output": "scenarios:\n- counts-rising-edges\n- ack-clears-only-when-full\n- clear-beats-a-rise",
+      "exitCode": 0
+    },
+    {
+      "command": "gatter explore spec/examples/nested.yaml",
+      "output": "complete: true\nreachable: 8\nstates:\n- t/e/last: false\n  t/c: 0\n- t/e/last: true\n  t/c: 1\n- t/e/last: false\n  t/c: 1\n- t/e/last: true\n  t/c: 2\n- t/e/last: false\n  t/c: 2\n- t/e/last: true\n  t/c: 0\n- t/e/last: true\n  t/c: 3\n- t/e/last: false\n  t/c: 3\nproperties:\n- name: rise_only_with_x\n  verdict: holds\n- name: empty_means_zero\n  verdict: holds\n- name: never_full\n  verdict: fails\n  trace:\n  - x: true\n    ack: false\n  - x: false\n    ack: false\n  - x: true\n    ack: false\n  - x: false\n    ack: false",
+      "exitCode": 0
+    }
+  ]
+}

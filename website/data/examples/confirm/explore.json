@@ -1,0 +1,242 @@
+{
+  "format": "gatter-docs-explore/1",
+  "source": "spec/examples/confirm.yaml",
+  "composite": "confirm",
+  "bound": 8,
+  "complete": true,
+  "inputs": [
+    "req",
+    "ack"
+  ],
+  "stateful": [
+    "held",
+    "ctl"
+  ],
+  "combinations": 4,
+  "states": [
+    {
+      "id": 0,
+      "level": 0,
+      "values": [
+        "false",
+        "idle"
+      ]
+    },
+    {
+      "id": 1,
+      "level": 1,
+      "values": [
+        "true",
+        "armed"
+      ]
+    },
+    {
+      "id": 2,
+      "level": 2,
+      "values": [
+        "false",
+        "fired"
+      ]
+    },
+    {
+      "id": 3,
+      "level": 2,
+      "values": [
+        "true",
+        "fired"
+      ]
+    },
+    {
+      "id": 4,
+      "level": 3,
+      "values": [
+        "true",
+        "idle"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": 0,
+      "to": 0,
+      "inputs": [
+        [
+          "false",
+          "false"
+        ],
+        [
+          "false",
+          "true"
+        ]
+      ]
+    },
+    {
+      "from": 0,
+      "to": 1,
+      "inputs": [
+        [
+          "true",
+          "false"
+        ],
+        [
+          "true",
+          "true"
+        ]
+      ]
+    },
+    {
+      "from": 1,
+      "to": 0,
+      "inputs": [
+        [
+          "false",
+          "false"
+        ]
+      ]
+    },
+    {
+      "from": 1,
+      "to": 2,
+      "inputs": [
+        [
+          "false",
+          "true"
+        ]
+      ]
+    },
+    {
+      "from": 1,
+      "to": 1,
+      "inputs": [
+        [
+          "true",
+          "false"
+        ]
+      ]
+    },
+    {
+      "from": 1,
+      "to": 3,
+      "inputs": [
+        [
+          "true",
+          "true"
+        ]
+      ]
+    },
+    {
+      "from": 2,
+      "to": 0,
+      "inputs": [
+        [
+          "false",
+          "false"
+        ],
+        [
+          "false",
+          "true"
+        ]
+      ]
+    },
+    {
+      "from": 2,
+      "to": 4,
+      "inputs": [
+        [
+          "true",
+          "false"
+        ],
+        [
+          "true",
+          "true"
+        ]
+      ]
+    },
+    {
+      "from": 3,
+      "to": 0,
+      "inputs": [
+        [
+          "false",
+          "false"
+        ],
+        [
+          "false",
+          "true"
+        ]
+      ]
+    },
+    {
+      "from": 3,
+      "to": 4,
+      "inputs": [
+        [
+          "true",
+          "false"
+        ],
+        [
+          "true",
+          "true"
+        ]
+      ]
+    },
+    {
+      "from": 4,
+      "to": 0,
+      "inputs": [
+        [
+          "false",
+          "false"
+        ],
+        [
+          "false",
+          "true"
+        ]
+      ]
+    },
+    {
+      "from": 4,
+      "to": 1,
+      "inputs": [
+        [
+          "true",
+          "false"
+        ],
+        [
+          "true",
+          "true"
+        ]
+      ]
+    }
+  ],
+  "properties": [
+    {
+      "name": "fire_needs_ack",
+      "summary": "The circuit fires only in a tick with an ack.",
+      "verdict": "holds"
+    },
+    {
+      "name": "fire_needs_req",
+      "summary": "The circuit fires only in a tick with a request; false, it fires when the request has dropped.",
+      "verdict": "fails",
+      "trace": [
+        {
+          "from": 0,
+          "to": 1,
+          "inputs": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "from": 1,
+          "to": 2,
+          "inputs": [
+            "false",
+            "true"
+          ]
+        }
+      ]
+    }
+  ]
+}
