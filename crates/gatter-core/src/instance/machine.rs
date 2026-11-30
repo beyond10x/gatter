@@ -2,6 +2,7 @@
 //! its state at tick 0.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use crate::catalog::Behaviour;
 use crate::document::Port;
@@ -35,10 +36,12 @@ pub(crate) enum Machine {
     Timer {
         n: i64,
     },
-    Fsm(Fsm),
+    /// An `fsm`, its table shared by every instance `check` resolves with the same parameters.
+    Fsm(Rc<Fsm>),
     /// A behaviour-tree atom compiled to an fsm (rule `behaviour-tree`), its states numbered:
     /// the state `i`, an `int`, is the fsm's `s<i>`; an atom without state is always in `s0`.
-    Compiled(Fsm),
+    /// The table is shared like an `fsm`'s.
+    Compiled(Rc<Fsm>),
 }
 
 /// A `compare`: its operator, and for an enum the variants in declared order.
@@ -123,7 +126,7 @@ pub(super) fn build(
             Some(Type::Int { lo: 0, hi }) if *hi >= 1 => Machine::Timer { n: *hi },
             _ => return Err("a timer's type is {int: [0, n]} with n at least 1".to_owned()),
         },
-        Behaviour::Fsm => Machine::Fsm(Fsm {
+        Behaviour::Fsm => Machine::Fsm(Rc::new(Fsm {
             states: params::find(held, |value| match value {
                 Held::States(states) => Some(states.clone()),
                 _ => None,
@@ -134,21 +137,21 @@ pub(super) fn build(
                 _ => None,
             })
             .unwrap_or_default(),
-        }),
-        Behaviour::Sequence => Machine::Compiled(tree::sequence(inputs.len())?),
-        Behaviour::Fallback => Machine::Compiled(tree::fallback(inputs.len())?),
-        Behaviour::Parallel => Machine::Compiled(tree::parallel(
+        })),
+        Behaviour::Sequence => Machine::Compiled(Rc::new(tree::sequence(inputs.len())?)),
+        Behaviour::Fallback => Machine::Compiled(Rc::new(tree::fallback(inputs.len())?)),
+        Behaviour::Parallel => Machine::Compiled(Rc::new(tree::parallel(
             inputs.len(),
             count(held, "k").ok_or_else(|| "a parallel states its `k`".to_owned())?,
-        )?),
+        )?)),
         Behaviour::Decorator => match held.get("mode") {
             Some(Held::Word(mode)) => {
-                Machine::Compiled(tree::decorator(mode.as_str(), count(held, "n"))?)
+                Machine::Compiled(Rc::new(tree::decorator(mode.as_str(), count(held, "n"))?))
             }
             _ => return Err("a decorator states its `mode`".to_owned()),
         },
-        Behaviour::Condition => Machine::Compiled(tree::condition()?),
-        Behaviour::Action => Machine::Compiled(tree::action()?),
+        Behaviour::Condition => Machine::Compiled(Rc::new(tree::condition()?)),
+        Behaviour::Action => Machine::Compiled(Rc::new(tree::action()?)),
     };
     let initial = match &machine {
         Machine::Counter { lo, .. } => Value::Int(*lo),

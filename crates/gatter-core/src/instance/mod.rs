@@ -48,7 +48,7 @@ impl Unit {
     /// compiles to; `None` for every other atom.
     pub fn fsm(&self) -> Option<&Fsm> {
         match &self.machine {
-            Machine::Fsm(fsm) | Machine::Compiled(fsm) => Some(fsm),
+            Machine::Fsm(fsm) | Machine::Compiled(fsm) => Some(fsm.as_ref()),
             _ => None,
         }
     }
