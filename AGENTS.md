@@ -22,6 +22,11 @@ A composite declares KPIs, derived from a declared structure and measured over i
 side by side (`gatter kpi`), and `gatter search --genetic` searches its variants by a seeded
 genetic algorithm whose front does not depend on the thread count
 (`story:kpi-composition-genetic-search`, `spec/examples/kpi.yaml`).
+A learned node is specified and not yet built (`story:learned-node-modelspec`): the type `tensor`,
+the atoms `encode`, `decode` and `learned`, lowering to `.mspec`, recording, lifting a `.msckpt`
+and `gatter learn` (`spec/meta/semantics.yaml`, `spec/examples/learned.yaml`); `task slow` gains
+the training run, which builds the modelspec CLI at the tag 0.28.0 under `target/modelspec` and
+trains on its CPU backend.
 Next: widening the other layers. Public repository.
 
 ## Map

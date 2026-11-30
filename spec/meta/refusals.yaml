@@ -6,55 +6,58 @@ meta:
     vocabulary the design cites, `SchemaMismatch`). `SchemaMismatch` itself is kept for
     `schema<id>` ports when they come; a mismatch of every other type is `TypeMismatch`. A
     command gives one refusal: the first in the order of rule `check-order`
-    (`spec/meta/semantics.yaml`).
+    (`spec/meta/semantics.yaml`). `learn` reads and checks a document first and so gives every
+    word of `check`; the words after `InvalidKpi` are those of learned nodes (rules `learned`,
+    `lifting`, `learn`), found when a node's weights are lifted or its data is recorded, not by
+    `check`, which never compiles a model.
   refusals:
     - word: UnsupportedFormat
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "design § 9.1, Q1"
       at: "`format`"
       summary: The first key is not `format` or its value is not `gatter/1`.
     - word: MalformedDocument
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "spec/meta/documents.yaml"
       at: "The document key at fault; for an entry of `composites`, `composites[i]`, or `composites[i].scenarios`, `composites[i].properties`, `composites[i].kpis` and `composites[i].structure` for those keys."
       summary: "A key the shapes do not list, a missing required key, a value of the wrong shape, a name twice where it must be unique, a value a port's or state's type does not have, a mutation point whose first value is not the base circuit's or that lists a value twice, a `structure` without the top composite's `kpis` key or a `kpis` key with a composite that has no `structure`, or an entry of `composites` with a `scenarios` or `properties` key (even an empty one), with the name of an atom, of an earlier entry or of the top composite, or that the top composite does not reach (rule `entries`, which fixes the order of these checks), an opaque kind declared against rule `opaque`, or a scenario tick whose `oracle` is missing, names an instance that is no opaque instance, or gives a value that is neither an outcome name of its kind nor `absent` (rule `oracle`: an answer is never defaulted), or an `explore` result whose `combinations` is present without an opaque instance or missing with one, or a KPI fault the shapes and the document alone decide (a KPI named twice, `better` missing, a rule and a unit that do not go together, bounds in the wrong order, a figure or bound outside `kpi_value_limit`, a `tolerance` missing or given where it does not belong, a `kpis` key on an entry), or a genetic parameter out of range, or a `measure` predicate that names nothing, or `gatter kpi` and `search --genetic` over a document that declares no KPI, or a value of a kind point that the KPI phase refuses (rules `kpi`, `kpi-compose`, `kpi-measure`, `genetic`, `search`)."
     - word: UnknownKind
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "design § 3.5"
       at: "The instance's full path, `<composite>/<instance>` at the top"
       summary: An instance names a kind that is not declared, or an entry of `composites` that is not declared before the composite that holds the instance (rule `nest`).
     - word: InvalidParameter
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "the kind's `parameters`"
       at: "The instance's full path, `<composite>/<instance>` at the top"
-      summary: "A parameter is missing, unknown or not of its sort: a type its `one_of` does not admit, a value not of its type, an fsm state not in `states`, a transition whose `out` does not name every output, a word not in its `words`, a `names` list empty or with a name twice, a `map` table that is not one row per value of a finite `from`, a `timer` type that is not `int<0..n>` with n at least 1, a parameter that makes two ports of one name (`mux`, `pack`, `unpack`, `merge`, and the behaviour-tree atoms with a child named `status`), a `count` outside its `min` and `max` (a `retry` or `timeout` of 0, a `parallel` with k of 0), a `names` list with more than its `max` names, a parameter given where its `only_for` forbids it (`n` of an `invert`) or missing where it requires it (a `retry` without `n`), a `parallel` whose k is above its number of children (rule `parallel`), or any parameter on an instance of a composite."
+      summary: "A parameter is missing, unknown or not of its sort: a type its `one_of` does not admit, a value not of its type, an fsm state not in `states`, a transition whose `out` does not name every output, a word not in its `words`, a `names` list empty or with a name twice, a `map` table that is not one row per value of a finite `from`, a `timer` type that is not `int<0..n>` with n at least 1, a parameter that makes two ports of one name (`mux`, `pack`, `unpack`, `merge`, and the behaviour-tree atoms with a child named `status`), a `count` outside its `min` and `max` (a `retry` or `timeout` of 0, a `parallel` with k of 0), a `names` list with more than its `max` names, a parameter given where its `only_for` forbids it (`n` of an `invert`) or missing where it requires it (a `retry` without `n`), a `parallel` whose k is above its number of children (rule `parallel`), a parameter of a `learned` node that breaks rule `learned` (a port that is no tensor, an output that is not one, a `training` that names no input port or names one twice, a target of another type than the output, a `weights` that is no digest, an empty `model`), an `encode` or `decode` whose `to` or `from` is not the tensor its rule gives (rule `encode`, rule `decode`), or any parameter on an instance of a composite."
     - word: UnknownInstance
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "design § 3.6"
       at: "`<path>/<instance>`, the name as written, `<path>` the full path of the composite whose connection, mutation point or structure names it"
       summary: An endpoint, a mutation point or a name in a `structure` names an instance the composite does not have.
     - word: UnknownPort
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "design § 3.4"
       at: "`<path>/<instance>.<port>` or `<path>.<port>`, as written, `<path>` the full path of the composite whose connection names it"
       summary: "An endpoint names a port that is not there: a `from` that is no exposed input and no instance output, a `to` that is no exposed output and no instance input."
     - word: UnmergedFanIn
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "design § 3.4 rule 3"
       at: The input, by its full path.
       summary: Two or more connections drive one instance input or one exposed output; fan-in needs a `merge` atom.
     - word: UndrivenInput
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "design § 3.4, § 3.6"
       at: The input, by its full path.
       summary: No connection drives an instance input or an exposed output.
     - word: TypeMismatch
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "design § 3.4 rule 1"
       at: "The connection's `to`, by its full path."
       summary: "The type of the connection's `from` is not a subtype of the type of its `to`. This is also the refusal of a subscription credential wired into an `llm_node`: the type of its input `account` has no `subscription` variant, so a source that has one is no subtype (rule `account`)."
     - word: CombinationalLoop
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "design § 3.1 rule T1"
       at: "The input of rule `loop` in `spec/meta/semantics.yaml`."
       summary: A cycle of connections passes through no kind of latency 1 or more.
@@ -62,7 +65,7 @@ meta:
       commands: [explore, search]
       rule: "design § 7.1"
       at: "The first port of a type that is not finite, in the order of rule `explore`."
-      summary: Exhaustive exploration needs every port and state of a finite type.
+      summary: "Exhaustive exploration needs every port and state of a finite type. A tensor port is of no finite type (design § 9.1, Q4), so a circuit with a `learned` node, an `encode` or a `decode` is refused at its first tensor port (rule `learned`)."
     - word: ExplorationTooLarge
       commands: [explore, search]
       rule: "design § 7.1"
@@ -74,7 +77,7 @@ meta:
       at: "`<composite>`"
       summary: "The product of the points' value counts is over `search_limit`. The kernel multiplies in point order and stops once the running product passes the limit, so the detail states \"more than 4,096\" and the point at which it passed, not the exact product."
     - word: CircuitTooLarge
-      commands: [check, run, explore, search, kpi]
+      commands: [check, run, explore, search, kpi, learn]
       rule: "spec/meta/semantics.yaml, rule `flatten`"
       at: "`<composite>`: the name of the entry, or of the top composite, at which the count first passed the limit; for a search, the top composite."
       summary: "The flattened circuit has more than `flatten_limit` atom instances. `check` counts per entry bottom-up without flattening and gives the word before every other word of rule `check-order`; an exhaustive search gives it, before any variant is evaluated, for the first variant whose kind choices would pass the limit, and a genetic search for the first variant of a batch it is about to evaluate whose kind choices would pass it. The detail states \"more than 65,536\", not the count, and for a search names the variant's delta."
@@ -83,3 +86,23 @@ meta:
       rule: "spec/meta/semantics.yaml, rules `kpi`, `kpi-compose`, `kpi-measure`"
       at: "The instance's full path, `<composite>/<instance>`, at the instance the fault is at; `<composite>` for the top composite as a whole."
       summary: "The KPIs of a document that `check` admits cannot be derived or measured: an instance named twice in one `structure`, an instance of an atom or opaque kind that has no figure for a KPI, a value of a composition past `kpi_value_limit` (an intermediate one or a `mux` numerator included, at the composite whose structure is walked), or a `share` over scenarios with no tick. Found by `kpi`, and by `search` for the base circuit; the first fault in the order of rule `kpi`. The detail names the KPI and what is missing."
+    - word: UntrainedNode
+      commands: [run, kpi]
+      rule: "spec/meta/semantics.yaml, rule `lifting`"
+      at: "The instance's full path, `<composite>/<instance>`, of the first `learned` instance in the order of rule `nest` whose `weights` is `none`."
+      summary: "A command that runs scenarios meets a learned node with no weights. `check` admits such a document (a node is declared before it is trained); `run` and `kpi` refuse it before any scenario runs, since the node has no function to evaluate, and nothing is defaulted (rule `evaluation`)."
+    - word: ModelRefused
+      commands: [run, kpi, learn]
+      rule: "spec/meta/semantics.yaml, rule `lifting`"
+      at: "The instance's full path, `<composite>/<instance>`, of the first `learned` instance in the order of rule `nest` whose model fails."
+      summary: "Lifting cannot take the node's model. modelspec's compiler refuses the lowered text (rule `lowering`), or the signature of the model's `forward` is not the node's ports: not one argument per feature in the order of `features` with that port's type, or a result that is not the output port's type. The detail names the modelspec diagnostic code (`E-...`) or says `signature` and the port at fault."
+    - word: CheckpointMismatch
+      commands: [run, kpi, learn]
+      rule: "design § 5.4; spec/meta/semantics.yaml, rule `lifting`"
+      at: "The instance's full path, `<composite>/<instance>`, of the first `learned` instance in the order of rule `nest` whose checkpoint is refused."
+      summary: "The checkpoint is not one the node can take: the file named by `weights` is missing, its BLAKE3 digest is not `weights`, modelspec's reader refuses it (E-CKPT-001, -002, -004), or its manifest does not match the lowered model (E-CKPT-003). The detail says `file`, `digest`, the code of the reader, or for a manifest the first difference in this order: `parameter` (a parameter path the checkpoint lacks or adds, in path order), `dtype`, `shape` (of the first parameter that differs, in path order), then `schema_hash`; it names the parameter and both values."
+    - word: NoTrainingData
+      commands: [learn]
+      rule: "spec/meta/semantics.yaml, rules `recording`, `learn`"
+      at: "The instance's full path, `<composite>/<instance>`, of the first `learned` instance in the order of rule `nest` with no sample."
+      summary: "The scenarios of the document give a learned node no sample: no tick at which every input port of the node is present (rule `recording`). `learn` trains nothing for it and does not start `modelspec`."

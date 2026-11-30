@@ -49,7 +49,7 @@ meta:
       fields: []
 
     - name: type
-      summary: "A type (`spec/meta/types.yaml`): `bool`, `tri`, `{int: [<lo>, <hi>]}`, `{enum: [<name>, ...]}`, `{bits: <n>}`, `{record: [<record-field>, ...]}`, `{option: <type>}`, `{list: [<type>, <max>]}`, `text`, `bytes`, or in a kind declaration `{param: <name>}`, the type a parameter of sort `type` holds, or the enum of the names a parameter of sort `states` holds. A `{param: <name>}` appears only at the top of a type, never inside a constructor."
+      summary: "A type (`spec/meta/types.yaml`): `bool`, `tri`, `{int: [<lo>, <hi>]}`, `{enum: [<name>, ...]}`, `{bits: <n>}`, `{record: [<record-field>, ...]}`, `{option: <type>}`, `{list: [<type>, <max>]}`, `text`, `bytes`, `{tensor: [<dtype>, [<dim>, ...]]}` (dtype `f32` or `i32`, one to four dimensions of 1 to 4096), or in a kind declaration `{param: <name>}`, the type a parameter of sort `type` holds, or the enum of the names a parameter of sort `states` holds. A `{param: <name>}` appears only at the top of a type, never inside a constructor."
       fields: []
 
     - name: record-field
@@ -59,7 +59,7 @@ meta:
         - {name: type, of: type, required: true, summary: "Its type; a field of an `option` type is not required (rule 1, `spec/meta/types.yaml`)."}
 
     - name: value
-      summary: "A value, read against the type of the port or state it is for: `true` and `false` (YAML booleans) for `bool` and `tri`, `unknown` for `tri`, a YAML integer inside the range for `int`, a variant's name for an enum, a quoted string of exactly n characters `0` and `1` for `bits<n>` (`\"0110\"`), a mapping that names every field once with a value of its type for a `record` (`{active: true, level: 2}`), `none` or a value of the held type for an `option`, a YAML sequence of at most max values of the element type for a `list` (`[]`, `[true, false]`), and `absent` for every type (rule T2). `absent` is never inside another value: a field, a held value or an element is present. A `text` or `bytes` value other than `absent` has no spelling in v0.1."
+      summary: "A value, read against the type of the port or state it is for: `true` and `false` (YAML booleans) for `bool` and `tri`, `unknown` for `tri`, a YAML integer inside the range for `int`, a variant's name for an enum, a quoted string of exactly n characters `0` and `1` for `bits<n>` (`\"0110\"`), a mapping that names every field once with a value of its type for a `record` (`{active: true, level: 2}`), `none` or a value of the held type for an `option`, a YAML sequence of at most max values of the element type for a `list` (`[]`, `[true, false]`), a YAML sequence nested once per dimension of plain numbers for a `tensor` (`[[0.75, 0.25, -0.5]]` for `{tensor: [f32, [1, 3]]}`; an `f32` element is a YAML integer or decimal that is finite as the nearest `f32`, an `i32` element a YAML integer of 32 bits; a sequence of the wrong length at any level is `MalformedDocument`), and `absent` for every type (rule T2). `absent` is never inside another value: a field, a held value or an element is present. A `text` or `bytes` value other than `absent` has no spelling in v0.1."
       fields: []
 
     - name: predicate
@@ -142,6 +142,26 @@ meta:
       fields:
         - {name: in, of: value, required: true, summary: "A present value of the type of the kind's one input."}
         - {name: out, of: value, required: true, summary: "A value of the type of the kind's one output; `absent` is admitted."}
+
+    - name: training
+      summary: "The value of the parameter `training` of a `learned` node (rule `learned`): which ports are features, which is the target, and the loss, optimizer, steps and seed of the `train` block that rule `lowering` writes. A fault is `InvalidParameter` at the instance."
+      fields:
+        - {name: features, of: list<name>, required: true, summary: "At least one name of an input port of the node, no name twice, in the order of the arguments of the model's `forward`."}
+        - {name: target, of: name, required: true, summary: "The name of the one input port that is no feature: the recorded answer the node is trained towards, a tensor of the type of the node's output port, `f32`. Evaluation does not read it (rule `evaluation`)."}
+        - {name: loss, of: word<loss>, required: true, summary: "The loss."}
+        - {name: optimizer, of: optimizer, required: true, summary: "The optimizer."}
+        - {name: steps, of: integer, required: true, summary: "From 1 to 1000000: the optimizer steps; each reads one sample of the recording, the samples in order and in a cycle (rule `recording`)."}
+        - {name: seed, of: integer, required: true, summary: "From 0 to 18446744073709551615: the seed of the run, which draws the initial parameters."}
+
+    - name: optimizer
+      summary: "A mapping with exactly one key, the optimizer; any other mapping is `InvalidParameter` at the instance."
+      fields:
+        - {name: sgd, of: sgd, required: false, summary: "Stochastic gradient descent, `sgd(lr = <lr>)` in the `train` block."}
+
+    - name: sgd
+      summary: "The settings of `sgd`."
+      fields:
+        - {name: lr, of: number, required: true, summary: "The learning rate, from 0.000001 to 1000 (decided here: the range keeps the lowered text in plain decimal notation, rule `lowering`)."}
 
     - name: contract
       summary: Assume/guarantee over ports (design § 3.3).
@@ -507,6 +527,9 @@ meta:
         - {word: names, summary: "A list of at least `min` (default 1) and at most `max` names, no name twice."}
         - {word: table, summary: "A list of `table-row` with one row for each present value of the type of the kind's one input, in any order; that type is finite."}
         - {word: count, summary: "A YAML integer from the parameter's `min` to its `max`, both included."}
+        - {word: source, summary: "Text: the members of one modelspec `model` (its `param` declarations and `fn` items) as `.mspec` writes them between the braces, not empty (rule `lowering`)."}
+        - {word: digest, summary: "`none`, or `blake3:` and 64 lower-case hexadecimal digits: the BLAKE3 digest of the whole bytes of a `.msckpt` file (rule `lifting`)."}
+        - {word: training, summary: "A mapping of the shape `training`: how a learned node is trained (rule `learned`)."}
     - set: absent
       summary: What a kind does with `absent` (rule T2; rule `absent` in `spec/meta/semantics.yaml`).
       words:
@@ -520,6 +543,11 @@ meta:
         - {word: explore, summary: "Explores a composite exhaustively."}
         - {word: search, summary: "Searches the variants of a composite, exhaustively or genetically."}
         - {word: kpi, summary: "Derives and measures the KPIs of a composite."}
+        - {word: learn, summary: "Lowers each learned node of a composite, records its data from the scenarios, has `modelspec train` train it and lifts the checkpoint (rule `learn`)."}
+    - set: loss
+      summary: "The losses of a learned node's `training` (rule `lowering`)."
+      words:
+        - {word: mse, summary: "`mse(model.forward(<features>), <target>)`: the mean squared error of the model's output against the target; the output and the target are `f32` tensors of one shape."}
     - set: property-verdict
       summary: The verdict of a property in an exploration.
       words:

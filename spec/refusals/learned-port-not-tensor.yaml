@@ -1,0 +1,44 @@
+# A learned node whose feature port `go` is a `bool`: the ports of a learned node are tensors
+# (rule `learned`, fault 1). A bool is turned into a tensor by a gate and an `encode` outside the
+# node; `encode` takes an enum, so a bool goes through a `map` into an enum first. `check`
+# refuses the instance before it reads anything else of the document.
+format: gatter/1
+composite:
+  name: net
+  summary: A learned node with a bool feature port.
+  inputs:
+    - {name: go, type: bool}
+    - {name: y_true, type: {tensor: [f32, [1, 3]]}}
+  outputs:
+    - {name: y, type: {tensor: [f32, [1, 3]]}}
+  instances:
+    - name: brain
+      kind: learned
+      params:
+        inputs:
+          - {name: x, type: bool}
+          - {name: y_true, type: {tensor: [f32, [1, 3]]}}
+        outputs:
+          - {name: y, type: {tensor: [f32, [1, 3]]}}
+        model: |
+          param w: Tensor<f32, [3, 3]> = xavier_uniform();
+
+          fn forward(x: Tensor<f32, [1, 3]>) -> Tensor<f32, [1, 3]> {
+              return matmul(x, w);
+          }
+        weights: none
+        training:
+          features: [x]
+          target: y_true
+          loss: mse
+          optimizer: {sgd: {lr: 0.5}}
+          steps: 200
+          seed: 7
+  connections:
+    - {from: go, to: brain.x}
+    - {from: y_true, to: brain.y_true}
+    - {from: brain.y, to: y}
+refuse:
+  command: check
+  word: InvalidParameter
+  at: net/brain
