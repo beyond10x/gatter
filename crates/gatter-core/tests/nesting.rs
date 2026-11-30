@@ -253,3 +253,130 @@ composite:
         (RefusalWord::CombinationalLoop, "ring/h.x".to_owned())
     );
 }
+
+/// A ring whose feedback passes `outer`, which holds `inner` as `i`, which holds `inside` as
+/// `r` between its `x` and `y`: the element that decides the loop lies two levels down.
+fn deep_ring(inside: &str, input: &str, output: &str) -> String {
+    format!(
+        "format: gatter/1
+composites:
+  - name: inner
+    summary: S.
+    inputs: [{{name: x, type: bool}}]
+    outputs: [{{name: y, type: bool}}]
+    instances: [{inside}]
+    connections: [{{from: x, to: r.{input}}}, {{from: r.{output}, to: y}}]
+  - name: outer
+    summary: S.
+    inputs: [{{name: x, type: bool}}]
+    outputs: [{{name: y, type: bool}}]
+    instances: [{{name: i, kind: inner}}]
+    connections: [{{from: x, to: i.x}}, {{from: i.y, to: y}}]
+composite:
+  name: ring
+  summary: S.
+  inputs: [{{name: go, type: bool}}]
+  outputs: [{{name: z, type: bool}}]
+  instances: [{{name: o, kind: outer}}, {{name: g, kind: and, params: {{t: bool}}}}]
+  connections: [{{from: go, to: g.a}}, {{from: o.y, to: g.b}}, {{from: g.z, to: o.x}}, {{from: g.z, to: z}}]
+"
+    )
+}
+
+/// Rule `loop`: a register two levels down breaks the cycle, and its state is keyed by its
+/// full path below the top.
+#[test]
+fn a_register_two_levels_down_breaks_a_loop() {
+    let text = deep_ring(
+        "{name: r, kind: register, params: {t: bool, init: true}}",
+        "d",
+        "q",
+    );
+    let circuit = check_document(&parsed(&text)).expect("a register two levels down");
+    let stateful: Vec<&str> = circuit.stateful().map(|unit| unit.path.as_str()).collect();
+    assert_eq!(stateful, ["o/i/r"]);
+    let (outputs, next) = step(&circuit, &circuit.initial_state(), &[Value::True]);
+    assert_eq!(
+        (outputs, next.values().to_vec()),
+        (vec![Value::True], vec![Value::True]),
+        "z = go and the state of o/i/r, which takes z"
+    );
+}
+
+/// Rule `loop`: an fsm has latency 0, so a Mealy machine two levels down closes the cycle
+/// within the tick; the loop is named at the nested instance on it, at its first input.
+#[test]
+fn a_mealy_fsm_two_levels_down_does_not_break_a_loop() {
+    let fsm = "{name: r, kind: fsm, params: {inputs: [{name: go, type: bool}], \
+               outputs: [{name: open, type: bool}], states: [s], initial: s, \
+               transitions: [{from: s, when: {eq: [go, true]}, to: s, out: {open: true}}, \
+               {from: s, to: s, out: {open: false}}]}}";
+    assert_eq!(
+        check_refusal(&deep_ring(fsm, "go", "open")),
+        (RefusalWord::CombinationalLoop, "ring/o.x".to_owned())
+    );
+}
+
+/// A loop wholly inside an entry two levels down is named by the full path of the first
+/// instance on it, at its first input on it.
+#[test]
+fn a_loop_two_levels_down_is_named_at_its_full_path() {
+    let looped = document(|text| {
+        text.replace(
+            "    instances: [{name: n, kind: not, params: {t: bool}}]\n    connections: [{from: x, to: n.a}, {from: n.z, to: y}]\n",
+            "    instances: [{name: n, kind: and, params: {t: bool}}, {name: m, kind: not, params: {t: bool}}]\n    connections: [{from: x, to: n.a}, {from: m.z, to: n.b}, {from: n.z, to: m.a}, {from: n.z, to: y}]\n",
+        )
+    });
+    assert_ne!(looped, document(|text| text));
+    assert_eq!(
+        check_refusal(&looped),
+        (RefusalWord::CombinationalLoop, "top/o/i/n.b".to_owned())
+    );
+}
+
+/// A cycle inside an entry through an entry nested in it is a loop of the outer entry, named
+/// below the top's instance of it.
+#[test]
+fn a_loop_through_a_nested_entry_is_named_in_the_entry_that_closes_it() {
+    let looped = document(|text| {
+        text.replace(
+            "    instances: [{name: i, kind: inner}]\n    connections: [{from: x, to: i.x}, {from: i.y, to: y}]\n",
+            "    instances: [{name: i, kind: inner}, {name: g, kind: and, params: {t: bool}}]\n    connections: [{from: x, to: g.a}, {from: i.y, to: g.b}, {from: g.z, to: i.x}, {from: g.z, to: y}]\n",
+        )
+    });
+    assert_ne!(looped, document(|text| text));
+    assert_eq!(
+        check_refusal(&looped),
+        (RefusalWord::CombinationalLoop, "top/o/i.x".to_owned())
+    );
+}
+
+/// Rule `scenario`: the outputs first, then `next` in the order of rule `nest`, a state named
+/// `<path>.state` with its full path below the top.
+#[test]
+fn a_nested_state_that_differs_is_named_by_its_path() {
+    let text = crate::support::spec_text("examples/nested.yaml").replacen(
+        "next: {t/e/last: true, t/c: 1}",
+        "next: {t/e/last: false, t/c: 2}",
+        1,
+    );
+    let circuit = check_document(&parsed(&text)).expect("admitted");
+    let scenario = circuit.scenarios().first().expect("a scenario");
+    let failure = gatter_core::run_scenario(&circuit, scenario).expect_err("tick 0 differs");
+    assert_eq!(
+        (
+            failure.name.as_str(),
+            failure.tick,
+            failure.port.as_str(),
+            failure.expected,
+            failure.actual
+        ),
+        (
+            "counts-rising-edges",
+            0,
+            "t/e/last.state",
+            Value::False,
+            Value::True
+        )
+    );
+}

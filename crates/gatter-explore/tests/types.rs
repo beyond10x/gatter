@@ -148,3 +148,50 @@ fn a_nested_port_that_is_not_finite_is_named_by_its_full_path() {
         connections: [{from: x, to: i.x}, {from: i.y, to: y}]\n";
     assert_eq!(non_finite_at(text), "outer/i/m.z");
 }
+
+/// Rule `explore` with rule `nest`: a composite instantiated twice has one state per
+/// instance, each keyed by its path; a property on a port inside the second instance fails
+/// with the shortest trace that reaches it.
+#[test]
+fn a_composite_instantiated_twice_has_a_state_per_instance() {
+    let text = "format: gatter/1\ncomposites:\n  - name: hold\n    summary: S.\n    \
+        inputs: [{name: x, type: bool}]\n    outputs: [{name: y, type: bool}]\n    \
+        instances: [{name: r, kind: register, params: {t: bool, init: false}}]\n    \
+        connections: [{from: x, to: r.d}, {from: r.q, to: y}]\n\
+        composite:\n  name: two\n  summary: S.\n  \
+        inputs: [{name: x, type: bool}]\n  outputs: [{name: y, type: bool}]\n  \
+        instances: [{name: a, kind: hold}, {name: b, kind: hold}]\n  \
+        connections: [{from: x, to: a.x}, {from: a.y, to: b.x}, {from: b.y, to: y}]\n  \
+        properties: [{name: p, summary: S., invariant: {eq: [b.y, false]}}]\n";
+    let exploration = explore(&circuit(text), 4).unwrap_or_else(|refusal| panic!("{refusal}"));
+    let expect = exploration.expect();
+    let states: Vec<(String, String)> = expect
+        .states
+        .iter()
+        .map(|state| {
+            let read = |path: &str| state.get(path).map(ToString::to_string).unwrap_or_default();
+            (read("a/r"), read("b/r"))
+        })
+        .collect();
+    let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    assert_eq!(
+        states,
+        [
+            pair("false", "false"),
+            pair("true", "false"),
+            pair("false", "true"),
+            pair("true", "true")
+        ]
+    );
+    assert_eq!((expect.complete, expect.reachable), (true, 4));
+    let trace = expect
+        .properties
+        .first()
+        .and_then(|result| result.trace.clone())
+        .expect("p fails");
+    let xs: Vec<String> = trace
+        .iter()
+        .map(|tick| tick.get("x").map(ToString::to_string).unwrap_or_default())
+        .collect();
+    assert_eq!(xs, ["true", "false", "false"], "x reaches b/r in two ticks");
+}
