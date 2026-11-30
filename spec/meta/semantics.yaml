@@ -393,7 +393,7 @@ meta:
         operands, so a feature is one sample of one row per tick; the design's "i32 indices and
         f32 features" are these two forms). Its latency is 0 and it is `strict` in `absent`
         (rule `absent`). A port of `encode` is a tensor port, so a circuit that holds one is not
-        finite (rule `learned`).
+        finite; it is enumerated nowhere (rule `explore`).
 
     - name: decode
       text: >-
@@ -403,18 +403,16 @@ meta:
         forms, else `InvalidParameter`: `{tensor: [f32, [1, n]]}` with n the number of variants
         of `to`, or `{tensor: [i32, [1]]}`. The variants are numbered from 0 in declared order.
         For the `f32` form the output is the variant at the index of the greatest element of the
-        row, the lowest index when several are equal, a NaN counting as less than every number
-        and a row that holds only NaN giving the index 0 (decided here: the kernel has no
-        run-time refusal, so every row has a variant; the rule is stated here and is not read
-        from modelspec's `row_argmax`, so an implementation follows this rule and not that
-        operator; a NaN has no spelling in a document, so no scenario states it. UNMAPPED:
-        `row_argmax` of 0.28.0 picks the first maximum, which was checked on equal elements, and
-        its treatment of NaN was not read). For the `i32` form the output is the variant at
-        that index, and `absent` when the index is below 0 or at least n, since no variant is at
-        it. Its latency is 0 and it is `strict` in `absent` (rule `absent`): an absent input
-        gives an absent output, and an index outside the variants is one more way to an absent
-        output. The `f32` form is how a learned node's output becomes a value a gate reads
-        (rule `evaluation`).
+        row, the lowest index when several are equal (modelspec's `row_argmax` also takes the
+        first maximum, checked on equal elements; this rule is stated here and an implementation
+        follows it), and `absent` when the row holds a NaN (decided here: no port holds a NaN,
+        since a learned node's output is `absent` when its tensor has one, rule `evaluation`, so
+        a row never meets this and it is only the definition). For the `i32` form the output is
+        the variant at that index, and `absent` when the index is below 0 or at least n, since no
+        variant is at it. Its latency is 0 and it is `strict` in `absent` (rule `absent`): an
+        absent input gives an absent output, and an index outside the variants is one more way to
+        an absent output. The `f32` form is how a learned node's output becomes a value a gate
+        reads (rule `evaluation`).
 
     - name: learned
       text: >-
@@ -423,41 +421,57 @@ meta:
         `port`), `model` (sort `source`, the members of the model as `.mspec` text, held inline
         in the document: decided here, since the kernel does no I/O and a document holds
         everything it uses, as rule `nest` says, so the model is carried by the spec and no path
-        to a file is read), `weights` (sort `digest`, `none` or the BLAKE3 digest of a `.msckpt`
-        file, rule `lifting`) and `training` (sort `training`, shape `training`: its `features`,
-        `target`, `loss`, `optimizer`, `steps` and `seed`). Its ports are `inputs` and
-        `outputs`, in that order. Its latency is 0, so rule `loop` reads every output as
-        depending on every input, the target port included, which evaluation does not read; it
-        has no state. Its `absent` is `value`: an absent feature makes the output `absent` and
-        an absent target changes nothing (rule `absent`, rule `evaluation`). The target is an
-        input port of the node (decided here: the design records "the node's input ports and its
-        target per tick", and a port of the node needs no endpoint in a parameter, since a
-        parameter cannot name a place of the composite that holds the instance; the circuit
-        wires the teacher signal to it like any input, and rule 3 holds for it). The reader holds
-        the parameters to these, in this order, each fault `InvalidParameter` at the instance,
-        the first fault being the refusal (decided here: the order): (1) an entry of `inputs` or
-        `outputs` whose type is not a `tensor`, or whose name has a character other than a
-        lower-case letter, a digit or `_` (the name becomes a modelspec identifier, rule
-        `lowering`); a port of an enum or record type is turned into a tensor by an `encode`
-        outside the node and back by a `decode`; (2) `outputs` not exactly one port, or `inputs`
-        fewer than two ports (a feature and the target); (3) a `training` that does not fit its
-        shape: a key missing or not listed, a `loss` not in the set `loss`, an `optimizer` that is
-        not a mapping with the one key `sgd`, a `steps`, `seed` or `lr` outside its range; (4) a
-        name in `features` that is no input port or is named twice, a `target` that is no input
-        port or is a feature, an input port that is neither a feature nor the target; (5) an
-        output port or a target of a dtype other than `f32`, or of different shapes (the loss
-        `mse` reads both); (6) a `weights` that is neither `none` nor `blake3:` and 64 lower-case
-        hexadecimal digits; (7) a `model` that is empty or only white space. `check` never reads
-        the model: modelspec's compiler is not called until lifting, so a model it refuses is
-        `ModelRefused` at `run`, `kpi` and `learn`, never at `check` (decided here: `check` is a
-        function of the document alone, and a document is checked without a model compiler). A
-        port of a learned node is a tensor port and no tensor is finite (design § 9.1, Q4), so
-        `explore` and `search` refuse a circuit that holds one as `NonFiniteType` at its first
-        tensor port in the order of rule `explore`: in v0.1 a learned node is held by scenarios,
-        not by exploration or search. The node counts 1 in rule `flatten`. A `map` takes no tensor
-        as its `from`, which is not finite. Training is per node (design § 5.3, Q5): no gradient
-        crosses an atom of the circuit, since the discrete atoms have none, and nothing trains a
-        circuit end to end.
+        to a file is read; a model by digest is left out of v0.1, design § 5.7), `weights` (sort
+        `digest`, `none` or the BLAKE3 digest of a `.msckpt` file, rule `lifting`) and `train`
+        (sort `training`, shape `training`: its `features`, `target`, `loss`, `optimizer`,
+        `steps` and `seed`). Its ports are `inputs` and `outputs`, in that order, and are tensors
+        only (decided here: an enum or a record is turned into a tensor by an `encode` outside
+        the node and back by a `decode`). Its latency is 0, so rule `loop` reads the one output
+        as depending on every input; the target signal is no input of the node and adds no edge.
+        It has no state. Its `absent` is `value` (rule `absent`, rule `evaluation`).
+        The target is not a port of the node (decided here: it is a signal of the circuit that
+        holds the node, and the node needs no wire for it). `train.target` is a signal path
+        relative to the composite that holds the instance: the name of an exposed input of that
+        composite, or `<instance path>.<port>` (rule `nest`) for an output of an instance below
+        it, never a port of the instance itself. A `target` that is no such path (no exposed
+        input of that name, no such instance or output, a port of the node, or a path with a `.`
+        in a scenario of the kind) is `MalformedDocument` at the document key
+        `composite.instances[i].params.train.target` (`composites[j].instances[i]...` in an
+        entry, `kind.scenarios[i].params.train.target` in a scenario of the kind); decided here:
+        it is a fault of that one key, refused by the reader before `check` runs and not given as
+        `UnknownInstance` or `UnknownPort`. A target whose type is not the type of the node's
+        output port is `TypeMismatch` at `<composite>/<instance>.train.target`, found by `check`
+        after the connections of the composite, in instance order (rule `check-order`; decided
+        here: the types must be equal, not a subtype, and no `encode` is inferred, so the
+        document wires an `encode` of the teacher signal itself and names that output, as
+        `spec/examples/learned.yaml` does with `enc_truth.z`). In a scenario of the kind
+        `learned`, which has no composite around its one instance, a `target` that is a bare name
+        is one more exposed input of that scenario, of the output port's type, stated under `in`
+        at every tick like the node's inputs. The reader holds the other parameters to these, in
+        this order, each fault `InvalidParameter` at the instance, the first fault being the
+        refusal (decided here: the order): (1) an entry of `inputs` or `outputs` whose type is
+        not a `tensor`, or whose name has a character other than a lower-case letter, a digit or
+        `_` (the name becomes a modelspec identifier, rule `lowering`), or is `y_true`, the name
+        of the target in the lowered text; (2) `outputs` not exactly one port, or `inputs` empty;
+        (3) a `train` that does not fit its shape: a key missing or not listed, a `loss` not in
+        the set `loss`, an `optimizer` that is not a mapping with the one key `sgd`, a `steps`,
+        `seed` or `lr` outside its range; (4) a name in `features` that is no input port or is
+        named twice, an input port that is not a feature; (5) an output port that is not `f32`
+        (the loss `mse` reads it and the target, which has its type); (6) a `weights` that is
+        neither `none` nor `blake3:` and 64 lower-case hexadecimal digits; (7) a `model` that is
+        empty or only white space. `check` never reads the model: modelspec's compiler is not
+        called until lifting, so a model it refuses is `ModelRefused` at `run`, `kpi`, `explore`,
+        `search` and `learn`, never at `check` (decided here: `check` is a function of the
+        document alone, and a document is checked without a model compiler). Exploration and
+        search admit a circuit that holds a learned node (design § 5.5 A): rule `explore` binds
+        the finiteness of a tensor to the exposed inputs and to state only, so a tensor wire
+        inside the circuit is not enumerated, and the node, a pure function of its feature
+        tensors, is evaluated at every explored tick after lifting (rules `lifting`,
+        `evaluation`). A tensor on an exposed input, or a register of a tensor type, is refused
+        as `NonFiniteType`, as for every type that is not finite. The node counts 1 in rule
+        `flatten`. A `map` takes no tensor as its `from`, which is not finite. Training is per
+        node (design § 5.3, Q5): no gradient crosses an atom of the circuit, since the discrete
+        atoms have none, and nothing trains a circuit end to end.
 
     - name: lowering
       text: |-
@@ -473,8 +487,8 @@ meta:
             train Learn {
                 model = Node;
                 input <feature>: <type>;          (one line per name of `features`, in that order)
-                target <target>: <type>;
-                loss = mse(model.forward(<feature>, <feature>, ...), <target>);
+                target y_true: <type>;
+                loss = mse(model.forward(<feature>, <feature>, ...), y_true);
                 optimizer = sgd(lr = <lr>);
                 steps = <steps>;
                 seed = <seed>;
@@ -484,27 +498,27 @@ meta:
         The lines of `model` are its text split at line feeds, a final line feed not making one
         more line. `<type>` is the type of the node's port as modelspec writes it:
         `Tensor<f32, [1, 3]>`, the dtype, a comma and a space, the dimensions in brackets
-        separated by a comma and a space. `<lr>` is the learning rate in plain decimal notation,
-        never with an exponent, with the fewest digits that read back as the same binary64 and at
-        least one digit after the point (`0.5`, `2.0`, `0.000001`; checked at 0.28.0: those and
-        `1000.0` are read, and `lr = 2` is refused with E-SYNTAX-002 "expected a float literal").
-        `<steps>` and `<seed>` are
-        plain decimal integers. The names `Node`, `Learn` and `forward` are fixed (decided here:
-        Gatter writes the `model` item so that it never parses the members, and the checkpoint
-        paths of its parameters are then `Node.<param>`; the loss reads `model.forward`, so the
-        function is fixed too, as modelspec requires of the loss). `device = cpu;` is always
-        written: modelspec requires a device setting and takes the backend from `--backend`, not
-        from it (read at 0.28.0), so one text serves both backends. The features are declared in
-        the order of `features`, not of the ports, and that order is the order of the arguments
-        of `forward`. The text is a function of the instance's parameters and of nothing else;
-        the digest of a checkpoint does not enter it. The lowering of the instance `brain` of
-        `spec/examples/learned.yaml` is `spec/examples/learned.brain.mspec`, byte for byte, and
-        its test compares the two; the name of such a file is the document's name without
-        `.yaml`, a dot, the instance's path below the composite with `/` written as `.`, and
-        `.mspec`. UNMAPPED: the names modelspec reserves as keywords or builtins were not read, so
-        which port names it refuses (a port called `model`, say) is known only by its compiler's
-        refusal at lifting (`ModelRefused`); rule `learned` limits a port name to lower-case
-        letters, digits and `_`, which is all this rule can state.
+        separated by a comma and a space; the type of `y_true` is the type of the output port,
+        which the target signal has (rule `learned`). `<lr>` is the learning rate in plain
+        decimal notation, never with an exponent, with the fewest digits that read back as the
+        same binary64 and at least one digit after the point (`0.5`, `2.0`, `0.000001`; checked
+        at 0.28.0: those and `1000.0` are read, and `lr = 2` is refused with E-SYNTAX-002
+        "expected a float literal"). `<steps>` and `<seed>` are plain decimal integers. The names
+        `Node`, `Learn`, `forward` and `y_true` are fixed (decided here: Gatter writes the
+        `model` item so that it never parses the members, and the checkpoint paths of its
+        parameters are then `Node.<param>`; the loss reads `model.forward`, so the function is
+        fixed too, as modelspec requires of the loss). `device = cpu;` is always written:
+        modelspec requires a device setting and takes the backend from `--backend`, not from it
+        (read at 0.28.0), so one text serves both backends. The features are declared in the
+        order of `features`, not of the ports, and that order is the order of the arguments of
+        `forward`. The text is a function of the instance's parameters and of nothing else; the
+        digest of a checkpoint does not enter it. A name that modelspec refuses (a port called
+        like one of its keywords, say) is `ModelRefused` at `learn`, `run`, `kpi`, `explore` or
+        `search`, found when modelspec compiles the text (rule `lifting`). The lowering of the
+        instance `brain` of `spec/examples/learned.yaml` is `spec/examples/learned.brain.mspec`,
+        byte for byte, and its test compares the two; the name of such a file is the document's
+        name without `.yaml`, a dot, the instance's path below the composite with `/` written as
+        `.`, and `.mspec`.
 
     - name: recording
       text: >-
@@ -518,85 +532,82 @@ meta:
         of `learned` whose `weights` is `none` gives `absent` on its output and every other
         instance of `learned` is evaluated with its checkpoint (rule `evaluation`), so the
         recording of one node is a function of the document and of the checkpoints it pins, not
-        of the order in which nodes are trained (decided here). At every tick at which every
-        input port of the instance, features and target, is present, one sample is taken; a tick
-        at which one of them is `absent` is skipped. For each input port p one file holds the samples in the
-        order taken, the samples of one scenario after those of the scenario before: `p.f32`
-        for an `f32` port and `p.i32` for an `i32` port, a sample being the elements of the
-        port's value in row-major order, each an IEEE 754 binary32 or a two's complement 32 bit
-        integer in little-endian bytes, no header and no padding, so a file has the sample count
-        times the element count of the port as many elements, the files of one instance have
-        one sample count, and an `f32` element is never NaN or infinite (modelspec refuses such
-        a file, E-DATA-007). This is the dense form of `modelspec train --data`, at 0.28.0 a
-        file of whole blocks, step k reading block k of every file. An instance with no sample
-        is `NoTrainingData`. UNMAPPED: what a run does with more steps than samples is not
-        stated in the modelspec documentation or source read; a run of 0.28.0 accepted 300 steps
-        over 6 samples and trained, and this rule relies on that, reading the blocks again from
-        the first in order, but it is observed behaviour and no contract.
+        of the order in which nodes are trained (decided here). The target is the value of the
+        signal `train.target` names at the tick. At every tick at which every input port of the
+        instance and the target signal are present, one sample is taken; a tick at which one of
+        them is `absent` is skipped. Gatter writes every sample once, in tick order, the samples
+        of one scenario after those of the scenario before; how `modelspec train` iterates over
+        them, a count of steps different from the count of samples included, is modelspec's
+        concern and no part of this rule. For each input port p one file `p.f32` (an `f32` port)
+        or `p.i32` (an `i32` port) holds the samples in that order, and the file `y_true.f32`
+        holds the targets: a sample is the elements of the value in row-major order, each an
+        IEEE 754 binary32 or a two's complement 32 bit integer in little-endian bytes, no header
+        and no padding, so a file has the sample count times the element count of the port as
+        many elements and the files of one instance have one sample count. This is the dense
+        form of `modelspec train --data` (`<name>.f32` or `<name>.i32` for each `input` and
+        `target` of the `train` block, read at 0.28.0). An `f32` element is never NaN (rule
+        `evaluation`); an infinite one is refused by modelspec (E-DATA-007) and `learn` stops
+        with that diagnostic. An instance with no sample is `NoTrainingData`.
 
     - name: lifting
       text: >-
         Lifting (design § 5.4) takes the lowered text of a `learned` instance (rule `lowering`),
         its `weights` and the bytes of the checkpoint, which the host reads and passes in (the
-        kernel does no I/O), and gives an evaluator for the node or one refusal. Instances are
-        taken in the order of rule `nest`, the first refusal ends the command, and for one
-        instance the steps run in this order. (1) `weights` is `none`: `UntrainedNode` for
-        `run` and `kpi`, which run scenarios and have no function to evaluate (a node is declared
-        before it is trained, so `check` admits it, and nothing is defaulted); `learn` trains
-        the node instead. (2) modelspec's compiler, the crate `modelspec-core` of the version
-        `Cargo.lock` pins (the tag 0.28.0), compiles the lowered text: a refusal is
+        kernel does no I/O), and gives an evaluator for the node or one refusal. `run`, `kpi`,
+        `explore` and `search` lift every learned node of the document before the first scenario
+        or tick, `explore` and `search` after their own checks of the document (rule `explore`),
+        also when the document has no scenario. Instances are taken in the order of rule `nest`,
+        the first refusal ends the command, and for one instance the steps run in this order.
+        (1) `weights` is `none`: `UntrainedNode` for the commands that evaluate (a node is
+        declared before it is trained, so `check` admits it, and nothing is defaulted); `learn`
+        trains the node instead. (2) modelspec's compiler, the crate `modelspec-core` of the
+        version `Cargo.lock` pins (the tag 0.28.0), compiles the lowered text: a refusal is
         `ModelRefused` naming its code; then the signature of the model's `forward` that the
         compiler derives must be one argument per feature, in the order of `features`, each of
         the type `Tensor<dtype, shape>` of that port, and a result of the type of the output
         port, else `ModelRefused` with the detail `signature` and the port at fault; this is the
         node's contract derived from the model and held equal to the ports the document
-        declares (design § 5.4: "derive the learned node's contract"). (3) The checkpoint is the
-        file named by `weights`: 64 hexadecimal digits and `.msckpt`, in the directory of the
-        document; `gatter run` and `gatter kpi` take another file for one instance with
-        `--weights <instance>=<file>`, whose digest then replaces `weights` in that run. A file
-        that is missing is `CheckpointMismatch` with the detail `file`; one whose BLAKE3 digest
-        over all its bytes is not `weights`, with the detail `digest`; one that modelspec's
-        reader refuses (E-CKPT-001, E-CKPT-002, E-CKPT-004), with that code; and one whose
-        manifest does not match the compiled model, with the first difference in this order:
-        a parameter path the checkpoint lacks or adds (compared in path order), the `dtype` or
-        the `shape` of the first parameter, in path order, that differs, then the `schema_hash`;
-        the detail names the parameter and both values. This is modelspec's own refusal
-        (E-CKPT-003, `Checkpoint::parameters_for`, read at 0.28.0, which compares in this order)
-        and Gatter takes its result, so that a checkpoint is refused by the same rule in both
-        tools. A document whose `run` finds no refusal has lifted every learned node before the
-        first scenario runs, also when it has no scenario. Lifting a trained node back into gates
-        (tabulating it into a `map`, design § 5.4) is a later story and is not in this rule.
+        declares (design § 5.4: "derive the learned node's contract"). A model whose forward
+        uses `dropout` is `ModelRefused` with the detail `dropout` (decided here: v0.1 has no
+        seed for an evaluation, so every node is deterministic). (3) The checkpoint is the file
+        named by `weights`: 64 hexadecimal digits and `.msckpt`, in the directory of the
+        document; `gatter run`, `kpi`, `explore` and `search` take another file for one instance
+        with `--weights <instance>=<file>`, whose digest then replaces `weights` in that run. A
+        file that is missing is `CheckpointMismatch` with the detail `file`; one whose BLAKE3
+        digest over all its bytes is not `weights`, with the detail `digest`; one that
+        modelspec's reader refuses (E-CKPT-001, E-CKPT-002, E-CKPT-004), with that code; and one
+        whose manifest does not match the compiled model, with the first difference in this
+        order: a parameter path the checkpoint lacks or adds (compared in path order), the
+        `dtype` or the `shape` of the first parameter, in path order, that differs, then the
+        `schema_hash`; the detail names the parameter and both values. This is modelspec's own
+        refusal (E-CKPT-003, `Checkpoint::parameters_for`, read at 0.28.0, which compares in
+        this order) and Gatter takes its result, so that a checkpoint is refused by the same
+        rule in both tools. Lifting a trained node back into gates (tabulating it into a `map`,
+        design § 5.4) is a later story and is not in this rule.
 
     - name: evaluation
       text: >-
-        Design § 5.5, option A, for scenarios (exploration does not apply: rule `learned`). At a
-        tick a lifted `learned` instance (rule `lifting`) has the output `absent` when any
-        feature is `absent`, whatever the target. Otherwise its output is the result of modelspec's
-        CPU reference interpreter, the crate `modelspec-runtime` of the pinned version without its
-        `vulkan` feature, `evaluate` on the compiled model's function `forward`, the feature
+        Design § 5.5, option A, for scenarios, exploration and search. At a tick a lifted
+        `learned` instance (rule `lifting`) has the output `absent` when any feature is
+        `absent`, whatever the target signal. Otherwise its output is the result of modelspec's
+        CPU reference interpreter, the crate `modelspec-runtime` of the pinned version without
+        its `vulkan` feature, `evaluate` on the compiled model's function `forward`, the feature
         values as its arguments in the order of `features` and the parameters read from the
         checkpoint's bytes: the tensor it returns is the value of the output port, with no
-        rounding and no conversion. The target port is not read, so a tick at which the target
-        alone is absent gives the output (rule `learned`). The function is pure: its result is a
-        function of the feature values and of the checkpoint's bytes, with no seed and no state,
-        so a scenario over a node is repeatable on one build of the interpreter. Two tensors are
-        compared by their elements as numbers and exactly, `-0` equal to `0`: there is no
-        tolerance in v0.1 (decided here: a tolerance would need a place in the document and a
-        raw output of a trained node differs between training runs, so a scenario over a node
-        that a training run made states a decoded value, an enum, as `spec/examples/learned.yaml`
-        does, and a scenario over a committed checkpoint states a raw tensor only when its
-        arithmetic is exact, as `spec/atoms/learned.yaml` does with weights that are multiples of
-        0.125). How an `f32` output becomes a value a gate reads is `decode` (rule `decode`):
-        the argmax over the row, the first maximum, which makes a near-identity or a near-correct
-        map give the same variant. The value of a tensor port is the tensor as computed; a NaN or
-        an infinity the interpreter returns is a value of the port that no document can spell
-        (a scenario cannot state it), that `decode` handles (rule `decode`) and that is no
-        refusal, as the kernel has no run-time refusal. UNMAPPED: whether two builds or two
-        machines give bit-identical results for one model and checkpoint was not examined (the
-        interpreter is sequential Rust, so one build is repeatable, and the committed scenarios
-        state values that are exact in `f32` or decoded values, which hold on every machine);
-        and what `evaluate` does with a model that has a stochastic operator (`dropout`) was not
-        read, so such a model is outside what v0.1 states.
+        rounding and no conversion, except that an output tensor with a NaN in it is `absent`
+        (decided here: so no port holds a NaN, and every tensor value a document can state or
+        compare is a number; an infinity stays a value). The target signal is not read. The
+        function is pure and has no seed, since a model that uses `dropout` is refused at
+        lifting, so the evaluation is deterministic: its result is a function of the feature
+        values and of the checkpoint's bytes. Two tensors are compared by their elements as
+        numbers and exactly, `-0` equal to `0`: there is no tolerance in v0.1. The examples
+        state decoded outputs, enums, as `spec/examples/learned.yaml` does, so no example relies
+        on the bit-identity of floating point results between machines; the scenarios of the
+        kind `learned` state a raw tensor only where every product and every sum is exact in
+        `f32` whatever the order of the additions (weights that are multiples of 0.125, as
+        `spec/atoms/learned.yaml` has). How an `f32` output becomes a value a gate reads is
+        `decode` (rule `decode`): the argmax over the row, the first maximum, which makes a
+        near-identity or a near-correct map give the same variant.
 
     - name: learn
       text: >-
@@ -742,7 +753,8 @@ meta:
         `check` gives the first refusal in this order of words: `CircuitTooLarge`, `UnknownKind`,
         `InvalidParameter`, `UnknownInstance`, `UnknownPort`, `UnmergedFanIn`, `UndrivenInput`,
         `TypeMismatch`, `CombinationalLoop`. Within one word: instances in declaration order,
-        then connections in declaration order; for `UnmergedFanIn` and `UndrivenInput`,
+        then connections in declaration order (and, for `TypeMismatch`, then the `train.target`
+        of each `learned` instance in declaration order, rule `learned`); for `UnmergedFanIn` and `UndrivenInput`,
         instances in declaration order with their inputs in port order, then the exposed outputs
         in order. With nesting, a composite at path P is checked as follows (decided here):
         first `UnknownKind` over its instances; then every instance of a composite, in
@@ -768,7 +780,8 @@ meta:
         scenario of a document that holds a `learned` instance, `run` and `kpi` lift every one
         (rule `lifting`), and a tensor value is compared as rule `evaluation` says. A kind
         scenario of `learned` lifts its one instance from the checkpoint file beside the kind's
-        document.
+        document, and its `in` also states the target when `train.target` is a bare name (rule
+        `learned`).
 
     - name: explore
       text: >-
@@ -776,7 +789,17 @@ meta:
         depth (else `NonFiniteType` at the first port of another type, in this order: exposed
         inputs, exposed outputs, then each instance in the order of rule `nest` with its inputs,
         its outputs and, for an atom with state, its state, which is named `<path>.state`, the
-        path the instance's full instance path). A state maps every atom instance with state, in
+        path the instance's full instance path), with one exception, the type `tensor`: the
+        finiteness of a tensor binds exposed inputs and state only (decided here: design § 5.5 A
+        takes the kernel-side evaluation of a learned node for exhaustive exploration, and the
+        exploration enumerates exposed inputs and states, never the values of wires inside the
+        circuit). A tensor on an exposed input, or in the state of an atom with state (a `register`
+        of a tensor type), is refused as `NonFiniteType` like any type that is not finite; a
+        tensor on an exposed output, on an instance's input or output, or inside a record,
+        option or list that is not an exposed input or a state, is not enumerated and is not
+        checked, so a circuit with a learned node is explored when every exposed input and every
+        state is finite, and the learned node is evaluated at every tick (rule `evaluation`;
+        its lifting comes after the finiteness check, rule `lifting`). A state maps every atom instance with state, in
         the order of rule `nest`, to its value; an opaque instance has none. The input
         combinations of a tick are every exposed input over the present values of its type in
         the order of `spec/meta/types.yaml`, then one answer for every instance of an opaque
@@ -811,7 +834,11 @@ meta:
 
     - name: search
       text: >-
-        An `exhaustive` search first checks the base composite and its points, in point order:
+        A search admits a circuit with a learned node on the terms of rule `explore`: every
+        exploration of a variant evaluates the node (rule `evaluation`), the base circuit's
+        learned nodes are lifted before the first variant (rule `lifting`), and a tensor on an
+        exposed input or in the state of a variant is `NonFiniteType`. An `exhaustive` search
+        first checks the base composite and its points, in point order:
         an unknown instance or port is `UnknownInstance` or `UnknownPort`; a first value that is
         not the base circuit's is `MalformedDocument`; a point that names the same place as an
         earlier one (two `kind` points at one instance, or two `source` points at one input) is

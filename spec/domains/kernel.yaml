@@ -59,7 +59,7 @@ types:
     kind: newtype
     of: String
     naming:
-      summary: "Where a refusal is, from the outermost composite (design § 3.6): the composite's name, then `/<instance>` once per level of nesting, each the name of an instance in the composite above it, then `.<port>` when it names a port: `meter`, `meter.x`, `meter/t`, `meter/t/e/was_low.a` (rule `nest`, `spec/meta/semantics.yaml`). A reader refusal names the document key at fault instead (`format`)."
+      summary: "Where a refusal is, from the outermost composite (design § 3.6): the composite's name, then `/<instance>` once per level of nesting, each the name of an instance in the composite above it, then `.<port>` when it names a port: `meter`, `meter.x`, `meter/t`, `meter/t/e/was_low.a` (rule `nest`, `spec/meta/semantics.yaml`). A reader refusal names the document key at fault instead (`format`). One more form names a parameter, `meter/brain.train.target`, the target of a `learned` instance (rule `learned`)."
 
   - name: gatter.kernel.PropertyId
     kind: newtype
@@ -271,20 +271,20 @@ types:
   - name: gatter.kernel.Loss
     kind: enum
     naming:
-      summary: The losses of a learned node's `training` (`spec/meta/documents.yaml`, set `loss`); `mse` only in v0.1.
+      summary: The losses of a learned node's `train` (`spec/meta/documents.yaml`, set `loss`); `mse` only in v0.1.
     variants: [mse]
 
   - name: gatter.kernel.Training
     kind: struct
     naming:
-      summary: "The value of the `training` parameter of a `learned` node (rule `learned`, `spec/meta/semantics.yaml`): the `train` block that rule `lowering` writes. The optimizer is `sgd` with its `lr`, the one optimizer of v0.1."
+      summary: "The value of the `train` parameter of a `learned` node (rule `learned`, `spec/meta/semantics.yaml`): the `train` block that rule `lowering` writes. The optimizer is `sgd` with its `lr`, the one optimizer of v0.1."
     fields:
       - name: features
         type: List<gatter.kernel.Name>
-        summary: The input ports of the node that are features, in the order of the arguments of the model's `forward`.
+        summary: Every input port of the node, in the order of the arguments of the model's `forward`.
       - name: target
-        type: gatter.kernel.Name
-        summary: The input port that is the recorded target.
+        type: String
+        summary: "The signal the node is trained towards: the name of an exposed input of the composite that holds it, or `<instance path>.<port>` of an instance below it; of the type of the node's output port."
       - name: loss
         type: gatter.kernel.Loss
       - name: lr

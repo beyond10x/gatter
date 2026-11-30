@@ -8,22 +8,25 @@
 #        [-0.25,  0.5,   0.25],
 #        [-0.5,   0.25,  0.75]],
 # and put in a checkpoint by `modelspec train --steps 0 --init`, so that the expected values do
-# not depend on how a training run rounds. Each is a multiple of 0.125, so every sum below is
-# exact in `f32` whatever the order of the additions. `task slow` trains the same model and holds
-# the trained checkpoint to the scenario of `spec/examples/learned.yaml`.
+# not depend on how a training run rounds. Each is a multiple of 0.125, so every product and sum
+# below is exact in `f32` whatever the order of the additions (rule `evaluation`). `task slow`
+# trains the same model and holds the trained checkpoint to the scenario of
+# `spec/examples/learned.yaml`.
 #
-# The node has no state, and the target port `y_true` is read by `learn` only (rule `recording`):
-# evaluation ignores it (rule `evaluation`).
+# The node has no state. `train.target` is the bare name `truth`: in a scenario of the kind it is
+# one more exposed input of the scenario, of the output's type, stated under `in` (rule
+# `learned`). It is the signal `gatter learn` records as the target (rule `recording`) and
+# evaluation does not read it.
 format: gatter/1
 kind:
   name: learned
-  summary: "A modelspec model with trained weights: feature tensors in, one tensor out, evaluated by modelspec's CPU reference; an absent feature makes the output absent, the target port is not read."
+  summary: "A modelspec model with trained weights: feature tensors in, one tensor out, evaluated by modelspec's CPU reference; an absent feature makes the output absent, the target signal is not read."
   parameters:
     - {name: inputs, sort: ports}
     - {name: outputs, sort: ports}
     - {name: model, sort: source}
     - {name: weights, sort: digest}
-    - {name: training, sort: training}
+    - {name: train, sort: training}
   inputs: {param: inputs}
   outputs: {param: outputs}
   contract:
@@ -37,7 +40,6 @@ kind:
       params:
         inputs:
           - {name: x, type: {tensor: [f32, [1, 3]]}}
-          - {name: y_true, type: {tensor: [f32, [1, 3]]}}
         outputs:
           - {name: y, type: {tensor: [f32, [1, 3]]}}
         model: |
@@ -47,24 +49,23 @@ kind:
               return matmul(x, w);
           }
         weights: blake3:176ea0d1f9b63dc29679749059fa39037eb683992e8943feddedae30e6b159f6
-        training:
+        train:
           features: [x]
-          target: y_true
+          target: truth
           loss: mse
           optimizer: {sgd: {lr: 0.5}}
           steps: 200
           seed: 7
       ticks:
-        - {in: {x: [[1.0, 0.0, 0.0]], y_true: [[1.0, 0.0, 0.0]]}, out: {y: [[0.75, 0.25, -0.5]]}}
-        - {in: {x: [[0.0, 1.0, 0.0]], y_true: [[0.0, 1.0, 0.0]]}, out: {y: [[-0.25, 0.5, 0.25]]}}
-        - {in: {x: [[0.0, 0.0, 1.0]], y_true: [[0.0, 0.0, 1.0]]}, out: {y: [[-0.5, 0.25, 0.75]]}}
-        - {in: {x: [[0.5, 0.5, 0.0]], y_true: [[0.0, 0.0, 0.0]]}, out: {y: [[0.25, 0.375, -0.125]]}}
+        - {in: {x: [[1.0, 0.0, 0.0]], truth: [[1.0, 0.0, 0.0]]}, out: {y: [[0.75, 0.25, -0.5]]}}
+        - {in: {x: [[0.0, 1.0, 0.0]], truth: [[0.0, 1.0, 0.0]]}, out: {y: [[-0.25, 0.5, 0.25]]}}
+        - {in: {x: [[0.0, 0.0, 1.0]], truth: [[0.0, 0.0, 1.0]]}, out: {y: [[-0.5, 0.25, 0.75]]}}
+        - {in: {x: [[0.5, 0.5, 0.0]], truth: [[0.0, 0.0, 0.0]]}, out: {y: [[0.25, 0.375, -0.125]]}}
     - name: the-target-is-not-read
-      summary: "The same feature gives the same output whatever the target port carries, and a target that is `absent` changes nothing."
+      summary: "The same feature gives the same output whatever the target signal carries, and a target that is `absent` changes nothing."
       params:
         inputs:
           - {name: x, type: {tensor: [f32, [1, 3]]}}
-          - {name: y_true, type: {tensor: [f32, [1, 3]]}}
         outputs:
           - {name: y, type: {tensor: [f32, [1, 3]]}}
         model: |
@@ -74,23 +75,22 @@ kind:
               return matmul(x, w);
           }
         weights: blake3:176ea0d1f9b63dc29679749059fa39037eb683992e8943feddedae30e6b159f6
-        training:
+        train:
           features: [x]
-          target: y_true
+          target: truth
           loss: mse
           optimizer: {sgd: {lr: 0.5}}
           steps: 200
           seed: 7
       ticks:
-        - {in: {x: [[0.0, 1.0, 0.0]], y_true: [[1.0, 0.0, 0.0]]}, out: {y: [[-0.25, 0.5, 0.25]]}}
-        - {in: {x: [[0.0, 1.0, 0.0]], y_true: [[0.0, 0.0, 1.0]]}, out: {y: [[-0.25, 0.5, 0.25]]}}
-        - {in: {x: [[0.0, 1.0, 0.0]], y_true: absent}, out: {y: [[-0.25, 0.5, 0.25]]}}
+        - {in: {x: [[0.0, 1.0, 0.0]], truth: [[1.0, 0.0, 0.0]]}, out: {y: [[-0.25, 0.5, 0.25]]}}
+        - {in: {x: [[0.0, 1.0, 0.0]], truth: [[0.0, 0.0, 1.0]]}, out: {y: [[-0.25, 0.5, 0.25]]}}
+        - {in: {x: [[0.0, 1.0, 0.0]], truth: absent}, out: {y: [[-0.25, 0.5, 0.25]]}}
     - name: absent-feature
       summary: "An `absent` feature makes the output `absent`, whatever the target; the next tick evaluates as usual. The node keeps no state."
       params:
         inputs:
           - {name: x, type: {tensor: [f32, [1, 3]]}}
-          - {name: y_true, type: {tensor: [f32, [1, 3]]}}
         outputs:
           - {name: y, type: {tensor: [f32, [1, 3]]}}
         model: |
@@ -100,14 +100,14 @@ kind:
               return matmul(x, w);
           }
         weights: blake3:176ea0d1f9b63dc29679749059fa39037eb683992e8943feddedae30e6b159f6
-        training:
+        train:
           features: [x]
-          target: y_true
+          target: truth
           loss: mse
           optimizer: {sgd: {lr: 0.5}}
           steps: 200
           seed: 7
       ticks:
-        - {in: {x: absent, y_true: [[1.0, 0.0, 0.0]]}, out: {y: absent}}
-        - {in: {x: absent, y_true: absent}, out: {y: absent}}
-        - {in: {x: [[0.0, 0.0, 1.0]], y_true: absent}, out: {y: [[-0.5, 0.25, 0.75]]}}
+        - {in: {x: absent, truth: [[1.0, 0.0, 0.0]]}, out: {y: absent}}
+        - {in: {x: absent, truth: absent}, out: {y: absent}}
+        - {in: {x: [[0.0, 0.0, 1.0]], truth: absent}, out: {y: [[-0.5, 0.25, 0.75]]}}

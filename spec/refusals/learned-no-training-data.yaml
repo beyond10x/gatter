@@ -1,13 +1,13 @@
-# The only scenario has an absent feature at every tick, so no tick has every input port of `brain`
-# present and the recording has no sample (rule `recording`). `gatter learn` gives
-# `NoTrainingData` for the node before it starts `modelspec`; `check` admits the document.
+# The only scenario has an absent feature at every tick, so no tick has the feature present and
+# the recording has no sample (rule `recording`). `gatter learn` gives `NoTrainingData` for the
+# node before it starts `modelspec`; `check` admits the document.
 format: gatter/1
 composite:
   name: net
   summary: A learned node and scenarios that give it no sample.
   inputs:
     - {name: x, type: {tensor: [f32, [1, 3]]}}
-    - {name: y_true, type: {tensor: [f32, [1, 3]]}}
+    - {name: truth, type: {tensor: [f32, [1, 3]]}}
   outputs:
     - {name: y, type: {tensor: [f32, [1, 3]]}}
   instances:
@@ -16,7 +16,6 @@ composite:
       params:
         inputs:
           - {name: x, type: {tensor: [f32, [1, 3]]}}
-          - {name: y_true, type: {tensor: [f32, [1, 3]]}}
         outputs:
           - {name: y, type: {tensor: [f32, [1, 3]]}}
         model: |
@@ -26,22 +25,21 @@ composite:
               return matmul(x, w);
           }
         weights: none
-        training:
+        train:
           features: [x]
-          target: y_true
+          target: truth
           loss: mse
           optimizer: {sgd: {lr: 0.5}}
           steps: 200
           seed: 7
   connections:
     - {from: x, to: brain.x}
-    - {from: y_true, to: brain.y_true}
     - {from: brain.y, to: y}
   scenarios:
     - name: no-feature
       ticks:
-        - {in: {x: absent, y_true: [[1.0, 0.0, 0.0]]}, out: {y: absent}}
-        - {in: {x: absent, y_true: [[0.0, 1.0, 0.0]]}, out: {y: absent}}
+        - {in: {x: absent, truth: [[1.0, 0.0, 0.0]]}, out: {y: absent}}
+        - {in: {x: absent, truth: [[0.0, 1.0, 0.0]]}, out: {y: absent}}
 refuse:
   command: learn
   word: NoTrainingData

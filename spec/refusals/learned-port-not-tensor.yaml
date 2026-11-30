@@ -1,14 +1,15 @@
-# A learned node whose feature port `go` is a `bool`: the ports of a learned node are tensors
+# A learned node whose feature port `x` is a `bool`: the ports of a learned node are tensors
 # (rule `learned`, fault 1). A bool is turned into a tensor by a gate and an `encode` outside the
 # node; `encode` takes an enum, so a bool goes through a `map` into an enum first. `check`
-# refuses the instance before it reads anything else of the document.
+# refuses the instance; its `train.target`, the exposed input `truth`, is a signal path and passes
+# the reader.
 format: gatter/1
 composite:
   name: net
   summary: A learned node with a bool feature port.
   inputs:
     - {name: go, type: bool}
-    - {name: y_true, type: {tensor: [f32, [1, 3]]}}
+    - {name: truth, type: {tensor: [f32, [1, 3]]}}
   outputs:
     - {name: y, type: {tensor: [f32, [1, 3]]}}
   instances:
@@ -17,7 +18,6 @@ composite:
       params:
         inputs:
           - {name: x, type: bool}
-          - {name: y_true, type: {tensor: [f32, [1, 3]]}}
         outputs:
           - {name: y, type: {tensor: [f32, [1, 3]]}}
         model: |
@@ -27,16 +27,15 @@ composite:
               return matmul(x, w);
           }
         weights: none
-        training:
+        train:
           features: [x]
-          target: y_true
+          target: truth
           loss: mse
           optimizer: {sgd: {lr: 0.5}}
           steps: 200
           seed: 7
   connections:
     - {from: go, to: brain.x}
-    - {from: y_true, to: brain.y_true}
     - {from: brain.y, to: y}
 refuse:
   command: check

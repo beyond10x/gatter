@@ -71,7 +71,7 @@ meta:
       fields: []
 
     - name: path
-      summary: "An instance path (design § 3.6, rule `nest`): the top composite's name, then `/<instance>` per level of nesting, each an instance of the composite above it, then `.<port>` when it names a port: `<composite>`, `<composite>.<port>`, `<composite>/<instance>`, `<composite>/<instance>.<port>`, `<composite>/<instance>/<instance>.<port>`, and so on. A reader refusal names the document key at fault instead (`format`, `composite.instances[2].kind`, `composites[1]`, `composites[1].scenarios`)."
+      summary: "An instance path (design § 3.6, rule `nest`): the top composite's name, then `/<instance>` per level of nesting, each an instance of the composite above it, then `.<port>` when it names a port: `<composite>`, `<composite>.<port>`, `<composite>/<instance>`, `<composite>/<instance>.<port>`, `<composite>/<instance>/<instance>.<port>`, and so on. A reader refusal names the document key at fault instead (`format`, `composite.instances[2].kind`, `composites[1]`, `composites[1].scenarios`). One more form names a parameter: `<composite>/<instance>.train.target`, the target of a `learned` instance (rule `learned`)."
       fields: []
 
     - name: kind
@@ -144,10 +144,10 @@ meta:
         - {name: out, of: value, required: true, summary: "A value of the type of the kind's one output; `absent` is admitted."}
 
     - name: training
-      summary: "The value of the parameter `training` of a `learned` node (rule `learned`): which ports are features, which is the target, and the loss, optimizer, steps and seed of the `train` block that rule `lowering` writes. A fault is `InvalidParameter` at the instance."
+      summary: "The value of the parameter `train` of a `learned` node (rule `learned`): which input ports are features, which signal is the target, and the loss, optimizer, steps and seed of the `train` block that rule `lowering` writes. A fault is `InvalidParameter` at the instance, except in `target`."
       fields:
-        - {name: features, of: list<name>, required: true, summary: "At least one name of an input port of the node, no name twice, in the order of the arguments of the model's `forward`."}
-        - {name: target, of: name, required: true, summary: "The name of the one input port that is no feature: the recorded answer the node is trained towards, a tensor of the type of the node's output port, `f32`. Evaluation does not read it (rule `evaluation`)."}
+        - {name: features, of: list<name>, required: true, summary: "At least one name of an input port of the node, no name twice, every input port of the node named, in the order of the arguments of the model's `forward`."}
+        - {name: target, of: text, required: true, summary: "A signal path, relative to the composite that holds the instance: the name of an exposed input of that composite, or `<instance path>.<port>` for an output of an instance below it (rule `nest`); never a port of the node itself. The recorded answer the node is trained towards (rule `recording`); its type is the type of the node's output port, an `f32` tensor. Evaluation does not read it (rule `evaluation`). A value that is no such path is `MalformedDocument` at `composite.instances[i].params.train.target`, and one of another type is `TypeMismatch` at `<composite>/<instance>.train.target` (rule `learned`)."}
         - {name: loss, of: word<loss>, required: true, summary: "The loss."}
         - {name: optimizer, of: optimizer, required: true, summary: "The optimizer."}
         - {name: steps, of: integer, required: true, summary: "From 1 to 1000000: the optimizer steps; each reads one sample of the recording, the samples in order and in a cycle (rule `recording`)."}
@@ -529,7 +529,7 @@ meta:
         - {word: count, summary: "A YAML integer from the parameter's `min` to its `max`, both included."}
         - {word: source, summary: "Text: the members of one modelspec `model` (its `param` declarations and `fn` items) as `.mspec` writes them between the braces, not empty (rule `lowering`)."}
         - {word: digest, summary: "`none`, or `blake3:` and 64 lower-case hexadecimal digits: the BLAKE3 digest of the whole bytes of a `.msckpt` file (rule `lifting`)."}
-        - {word: training, summary: "A mapping of the shape `training`: how a learned node is trained (rule `learned`)."}
+        - {word: training, summary: "A mapping of the shape `training`: how a learned node is trained, the parameter `train` of `learned` (rule `learned`)."}
     - set: absent
       summary: What a kind does with `absent` (rule T2; rule `absent` in `spec/meta/semantics.yaml`).
       words:
