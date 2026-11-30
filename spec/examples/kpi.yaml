@@ -200,6 +200,8 @@ search:
     seed: 7
     population: 12
     generations: 4
+    crossover: 80
+    mutation: 30
     expect:
       seed: 7
       evaluated: 12
