@@ -1,5 +1,6 @@
 //! Reading a `gatter/1` document (design § 9.1, Q1; rule `read` of `spec/meta/semantics.yaml`).
 
+mod assignment;
 mod composite;
 mod kind;
 mod meta;
@@ -9,6 +10,7 @@ mod validate;
 use serde::Deserialize;
 use serde_saphyr::{MergeKeyPolicy, Options};
 
+pub use assignment::Assignment;
 pub use composite::{Composite, CompositeScenario, CompositeTick, Connection, Instance, Property};
 pub use kind::{
     AbsentPolicy, ComponentKind, Contract, KindScenario, KindSignature, KindTick, ParamRef,
@@ -16,7 +18,7 @@ pub use kind::{
 };
 pub use meta::{Constant, Field, Meta, RefusalEntry, Rule, Shape, TypeConstructor, Word, WordSet};
 pub use sections::{
-    Assignment, CheckExpect, CheckSection, Edit, ExpectedPropertyFailure, ExpectedRefusal,
+    CheckExpect, CheckSection, Edit, ExpectedPropertyFailure, ExpectedRefusal,
     ExpectedScenarioFailure, ExploreExpect, ExploreSection, MutationPoint, Obligation, PointKind,
     PropertyResult, PropertyVerdict, SearchExpect, SearchMode, SearchResultRow, SearchSection,
     Verdict,

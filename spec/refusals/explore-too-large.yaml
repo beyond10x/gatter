@@ -1,0 +1,36 @@
+# Thirteen bool inputs give 2^13 = 8192 input combinations per tick, over the kernel constant
+# explore_input_limit = 4096 (spec/meta/constants.yaml). Multiplied in input order, the running
+# product is 4096 after i11 and passes the limit at i12, the input the detail names. `check`
+# admits the circuit (an exposed input may drive nothing); exploration is refused before any
+# tick is taken.
+format: gatter/1
+composite:
+  name: many
+  summary: Thirteen bool inputs, one of them negated.
+  inputs:
+    - {name: i00, type: bool}
+    - {name: i01, type: bool}
+    - {name: i02, type: bool}
+    - {name: i03, type: bool}
+    - {name: i04, type: bool}
+    - {name: i05, type: bool}
+    - {name: i06, type: bool}
+    - {name: i07, type: bool}
+    - {name: i08, type: bool}
+    - {name: i09, type: bool}
+    - {name: i10, type: bool}
+    - {name: i11, type: bool}
+    - {name: i12, type: bool}
+  outputs:
+    - {name: y, type: bool}
+  instances:
+    - {name: n, kind: not, params: {t: bool}}
+  connections:
+    - {from: i00, to: n.a}
+    - {from: n.z, to: y}
+explore:
+  bound: 2
+refuse:
+  command: explore
+  word: ExplorationTooLarge
+  at: many

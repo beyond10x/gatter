@@ -119,24 +119,40 @@ meta:
         tick are every exposed input over the present values of its type in the order of
         `spec/meta/types.yaml`, ordered lexicographically with the first declared input the most
         significant (for two bool inputs: false false, false true, true false, true true).
-        Level 0 is the initial state. From each state of level k, in the order the states were
+        Before any tick, the number of combinations is multiplied out in input order; once the
+        running product passes `explore_input_limit` the exploration is refused as
+        `ExplorationTooLarge` at `<composite>`, naming the input at which it passed. Level 0 is
+        the initial state. From each state of level k, in the order the states were
         first reached, and with each input combination in order, one tick is taken; every
         property is evaluated on that tick: its exposed and instance ports at the tick and each
         instance's state at the start of the tick. A next state not reached before joins level
-        k + 1, and its trace is its parent's trace plus this tick's inputs. Ticks are taken from
+        k + 1, and its trace is its parent's trace plus this tick's inputs; a next state that
+        would be state number `explore_state_limit` + 1 is not stored and the exploration is
+        refused as `ExplorationTooLarge` at `<composite>`, naming the level. Ticks are taken from
         levels 0 to bound - 1. `reachable` counts every state reached, the initial one included;
-        `complete` is true when no state is first reached at level `bound`. A property `fails`
-        at its first failing tick in this order, with that tick's trace, which is a shortest
-        one; otherwise it `holds` (within the bound when `complete` is false).
+        `complete` is true when no state is first reached at level `bound`. `states` is compared
+        as a set: its order does not count. A property `fails` at its first failing tick in this
+        order, with that tick's trace, which is a shortest one; otherwise it `holds` (within the
+        bound when `complete` is false).
 
     - name: search
       text: >-
-        An `exhaustive` search first checks the base composite and its points: an unknown
-        instance or port is `UnknownInstance` or `UnknownPort`, a first value that is not the
-        base circuit's is `MalformedDocument`. It then states the product of the points' value
-        counts and refuses it as `SearchTooLarge` when it is over `search_limit`, before any
-        variant is evaluated. The variants are every combination of values, ordered
-        lexicographically over the points in declared order with the first point the most
+        An `exhaustive` search first checks the base composite and its points, in point order:
+        an unknown instance or port is `UnknownInstance` or `UnknownPort`; a first value that is
+        not the base circuit's is `MalformedDocument`; a point that names the same place as an
+        earlier one (two `kind` points at one instance, or two `source` points at one input) is
+        `MalformedDocument` at `search.points[j]`, j the later point; a value of a `kind` point
+        that is not a kind with the same ports as the base instance's kind (design § 7.2, a
+        compatible contract; an unknown kind included) is `MalformedDocument` at
+        `search.points[i].values[j]`. A kind point therefore never makes a row stillborn. It then
+        multiplies the points' value counts in point order and refuses as `SearchTooLarge` once
+        the running product passes `search_limit`, naming in the detail "more than 4,096" and
+        the point at which it passed, before any variant is evaluated; within the limit the
+        product is stated first. When `require` is not empty, the input combinations of the
+        base are held to `explore_input_limit` before any variant is evaluated, and a variant's
+        exploration that passes `explore_state_limit` refuses the whole search as
+        `ExplorationTooLarge`, naming that variant's delta. The variants are every combination
+        of values, ordered lexicographically over the points in declared order with the first point the most
         significant and each point's values in their order; the first variant is the base
         circuit. A variant is the base composite with each point set to its value: a `kind`
         point gives the instance that kind and keeps its parameters; a `source` point gives the

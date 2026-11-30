@@ -22,7 +22,7 @@ mod types;
 
 pub use catalog::{Behaviour, Catalog, Kind};
 pub use check::{BoundProperty, Circuit, Probe, check, check_with};
-pub use constants::{IMPLICATION_LIMIT, SEARCH_LIMIT};
+pub use constants::{EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, IMPLICATION_LIMIT, SEARCH_LIMIT};
 pub use document::{
     AbsentPolicy, Assignment, CheckExpect, CheckSection, ComponentKind, Composite,
     CompositeDocument, CompositeScenario, CompositeTick, Connection, Constant, Contract, Document,

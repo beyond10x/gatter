@@ -3,11 +3,12 @@
 use std::fmt;
 
 use gatter_core::{
-    Assignment, Circuit, Command, Composite, CompositeDocument, Edit, ExpectedPropertyFailure,
-    ExpectedRefusal, ExpectedScenarioFailure, Name, Refusal, RefusalWord, SEARCH_LIMIT,
-    SearchExpect, SearchMode, SearchResultRow, Value, Verdict, check, run_scenarios,
+    Assignment, Catalog, Circuit, Command, Composite, CompositeDocument, Edit,
+    ExpectedPropertyFailure, ExpectedRefusal, ExpectedScenarioFailure, Name, Refusal, RefusalWord,
+    SEARCH_LIMIT, SearchExpect, SearchMode, SearchResultRow, Value, Verdict, check, check_with,
+    run_scenarios,
 };
-use gatter_explore::{explore, require_finite};
+use gatter_explore::{explore, require_input_limit};
 
 use crate::executor::{Executor, Variant, VariantResult};
 use crate::point::{self, Point, Target, malformed};
@@ -64,11 +65,13 @@ pub fn search(
 
 impl Search {
     /// Admits the search of `document`, in this order: the document has a `search`; `check`
-    /// admits the base composite; the points fit it; every property `require`
-    /// names is the composite's, and `explore` gives the bound when `require` names one; the
-    /// product of the points' value counts is at most [`SEARCH_LIMIT`] (else `SearchTooLarge`
-    /// at the composite); the base circuit is finite when `require` names a property (else
-    /// `NonFiniteType`). Nothing here applies or evaluates a variant.
+    /// admits the base composite; the points fit it, each in point order (rule `search`);
+    /// every property `require` names is the composite's, and `explore` gives the bound when
+    /// `require` names one; the product of the points' value counts, multiplied in point order,
+    /// does not pass [`SEARCH_LIMIT`] (else `SearchTooLarge` at the composite, naming the point
+    /// at which it passed); when `require` names a property, the base circuit is finite (else
+    /// `NonFiniteType`) and its input combinations are within `explore_input_limit` (else
+    /// `ExplorationTooLarge`). Nothing here applies or evaluates a variant.
     pub fn new(document: &CompositeDocument) -> Result<Self, Refusal> {
         let section = document
             .search
@@ -76,8 +79,9 @@ impl Search {
             .ok_or_else(|| malformed("search", "the document states no search"))?;
         let SearchMode::Exhaustive = section.mode;
         let base = &document.composite;
-        let circuit = check(base)?;
-        let points = point::resolve(base, &circuit, &section.points)?;
+        let catalog = Catalog::atoms();
+        let circuit = check_with(&catalog, base)?;
+        let points = point::resolve(&catalog, base, &circuit, &section.points)?;
         for (index, name) in section.require.iter().enumerate() {
             if !base
                 .properties
@@ -100,20 +104,23 @@ impl Search {
                 ));
             }
         };
-        let product = points.iter().fold(1_u64, |product, point| {
-            product.saturating_mul(u64::try_from(point.values.len()).unwrap_or(u64::MAX))
-        });
-        if product > SEARCH_LIMIT {
-            return Err(Refusal::new(
-                RefusalWord::SearchTooLarge,
-                base.name.as_str(),
-                format!(
-                    "the product of the points' value counts is {product}, over the limit {SEARCH_LIMIT}"
-                ),
-            ));
+        let mut product: u64 = 1;
+        for point in &points {
+            product = product.saturating_mul(u64::try_from(point.values.len()).unwrap_or(u64::MAX));
+            if product > SEARCH_LIMIT {
+                return Err(Refusal::new(
+                    RefusalWord::SearchTooLarge,
+                    base.name.as_str(),
+                    format!(
+                        "the search has more than {} variants (search_limit), passed at point `{}`",
+                        grouped(SEARCH_LIMIT),
+                        point.name
+                    ),
+                ));
+            }
         }
         if !section.require.is_empty() {
-            require_finite(&circuit)?;
+            require_input_limit(&circuit)?;
         }
         Ok(Self {
             base: base.clone(),
@@ -162,22 +169,47 @@ impl Search {
 
     /// The base composite with each edit of `variant`'s delta applied: a `kind` edit gives the
     /// instance that kind and keeps its parameters; a `source` edit gives the connection into
-    /// its input that `from`. Refuses an edit that names no point of the search, or a kind that
-    /// is not a name, as `MalformedDocument` at `delta`.
+    /// its input that `from`. A delta is one the search enumerates: each edit names a point of
+    /// the search, after the point of the edit before it (so no point twice), with a value its
+    /// point lists other than the base value; any other delta is refused as
+    /// `MalformedDocument` at `delta[i]`, i its first edit at fault.
     pub fn apply(&self, variant: &Variant) -> Result<Composite, Refusal> {
         let mut composite = self.base.clone();
-        for edit in &variant.delta {
-            let point = self
+        let mut after: Option<usize> = None;
+        for (index, edit) in variant.delta.iter().enumerate() {
+            let at = format!("delta[{index}]");
+            let (position, point) = self
                 .points
                 .iter()
-                .find(|point| point.name == edit.point)
+                .enumerate()
+                .find(|(_, point)| point.name == edit.point)
                 .ok_or_else(|| {
-                    malformed("delta", format!("the search has no point `{}`", edit.point))
+                    malformed(&at, format!("the search has no point `{}`", edit.point))
                 })?;
+            if after.is_some_and(|after| position <= after) {
+                return Err(malformed(
+                    at,
+                    format!(
+                        "`{}` comes twice or out of point order; a delta lists each point once, \
+                         in point order",
+                        edit.point
+                    ),
+                ));
+            }
+            after = Some(position);
+            if point.values.first() == Some(&edit.value) || !point.values.contains(&edit.value) {
+                return Err(malformed(
+                    at,
+                    format!(
+                        "`{}` is no value of `{}` other than its base value",
+                        edit.value, edit.point
+                    ),
+                ));
+            }
             match point.target {
                 Target::Kind(instance) => {
-                    let kind = Name::new(edit.value.as_str())
-                        .map_err(|detail| malformed("delta", detail))?;
+                    let kind =
+                        Name::new(edit.value.as_str()).map_err(|detail| malformed(&at, detail))?;
                     if let Some(instance) = composite.instances.get_mut(instance) {
                         instance.kind = kind;
                     }
@@ -241,7 +273,7 @@ impl Search {
                 ..row
             });
         }
-        if let Some(property) = self.failing_requirement(&circuit)? {
+        if let Some(property) = self.failing_requirement(&circuit, &row.delta)? {
             return Ok(SearchResultRow {
                 verdict: Verdict::FailsProperty,
                 property: Some(property),
@@ -254,11 +286,23 @@ impl Search {
     fn failing_requirement(
         &self,
         circuit: &Circuit,
+        delta: &[Edit],
     ) -> Result<Option<ExpectedPropertyFailure>, Refusal> {
         if self.require.is_empty() {
             return Ok(None);
         }
-        let exploration = explore(circuit, self.bound)?;
+        let exploration = explore(circuit, self.bound).map_err(|refusal| {
+            if refusal.word == RefusalWord::ExplorationTooLarge {
+                let detail = format!(
+                    "{} in the variant with delta [{}]",
+                    refusal.detail,
+                    spelled(delta)
+                );
+                Refusal { detail, ..refusal }
+            } else {
+                refusal
+            }
+        })?;
         let inputs: Vec<&Name> = circuit.inputs().iter().map(|port| &port.name).collect();
         let assignment = |values: &Vec<Value>| -> Assignment {
             inputs
@@ -322,4 +366,26 @@ impl Search {
             rows,
         })
     }
+}
+
+/// A delta as a refusal names it: `point: value`, separated by commas; empty for the base.
+fn spelled(delta: &[Edit]) -> String {
+    delta
+        .iter()
+        .map(|edit| format!("{}: {}", edit.point, edit.value))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// `n` with a comma between each group of three digits, as the refusals spell a limit.
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }

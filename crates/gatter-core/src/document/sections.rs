@@ -1,16 +1,14 @@
 //! The sections a composite document may add: `check`, `explore`, `search` with the results
 //! they must give, and `refuse` (`spec/meta/documents.yaml`, shapes `check` to `refusal`).
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::document::assignment::Assignment;
 use crate::name::Name;
 use crate::refusal::{Command, RefusalWord};
 use crate::types::Literal;
-
-/// The input values of one tick, or one explored state, by name.
-pub type Assignment = BTreeMap<Name, Literal>;
 
 /// What `check` gives for an admitted composite.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -48,8 +46,9 @@ pub struct ExploreSection {
     pub expect: Option<ExploreExpect>,
 }
 
-/// The result of `explore`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+/// The result of `explore`. Two results are equal when their `states` hold the same states in
+/// any order (rule `explore`: `states` is compared as a set) and every other field is equal.
+#[derive(Clone, Debug, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExploreExpect {
     /// True when every reached state was explored within the bound.
@@ -60,6 +59,18 @@ pub struct ExploreExpect {
     pub states: Vec<Assignment>,
     /// One per property of the composite, in its order.
     pub properties: Vec<PropertyResult>,
+}
+
+impl PartialEq for ExploreExpect {
+    fn eq(&self, other: &Self) -> bool {
+        fn set(states: &[Assignment]) -> BTreeSet<&Assignment> {
+            states.iter().collect()
+        }
+        self.complete == other.complete
+            && self.reachable == other.reachable
+            && self.properties == other.properties
+            && set(&self.states) == set(&other.states)
+    }
 }
 
 /// The verdict of one property.

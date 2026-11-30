@@ -11,8 +11,8 @@
 use std::collections::BTreeSet;
 
 use gatter_core::{
-    Assignment, Circuit, ExploreExpect, Name, Port, PropertyResult, PropertyVerdict, Refusal,
-    RefusalWord, State, Value, evaluate,
+    Assignment, Circuit, EXPLORE_INPUT_LIMIT, EXPLORE_STATE_LIMIT, ExploreExpect, Name,
+    PropertyResult, PropertyVerdict, Refusal, RefusalWord, State, Value, evaluate,
 };
 
 /// The exposed input values of each tick, from the initial state, in declared input order.
@@ -103,10 +103,13 @@ fn assignment(names: &[Name], values: &[Value]) -> Assignment {
 }
 
 /// Explores `circuit` exhaustively, taking ticks from the states of levels 0 to `bound` - 1.
-/// Refuses a circuit with a port or state of a type that is not finite as `NonFiniteType`.
+/// Refuses a circuit with a port or state of a type that is not finite as `NonFiniteType`;
+/// one with more input combinations per tick than [`EXPLORE_INPUT_LIMIT`] before any tick, and
+/// one that reaches more states than [`EXPLORE_STATE_LIMIT`] before the state past it is
+/// stored, as `ExplorationTooLarge`.
 pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
-    require_finite(circuit)?;
-    let combinations = combinations(circuit.inputs());
+    let combinations = Combinations::of(circuit)?;
+    let state_limit = usize::try_from(EXPLORE_STATE_LIMIT).unwrap_or(usize::MAX);
     let initial = circuit.initial_state();
     let mut seen = BTreeSet::from([initial.clone()]);
     let mut states = vec![initial];
@@ -119,15 +122,28 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
             let Some(start) = states.get(from).cloned() else {
                 continue;
             };
-            for (combination, inputs) in combinations.iter().enumerate() {
-                let evaluation = evaluate(circuit, &start, inputs);
+            for combination in 0..combinations.count {
+                let evaluation = evaluate(circuit, &start, &combinations.get(combination));
                 for (property, failure) in circuit.properties().iter().zip(failures.iter_mut()) {
                     if failure.is_none() && !property.holds(&evaluation, &start) {
                         *failure = Some((from, combination));
                     }
                 }
                 let (_, next) = evaluation.into_parts();
-                if seen.insert(next.clone()) {
+                if !seen.contains(&next) {
+                    if states.len() >= state_limit {
+                        return Err(Refusal::new(
+                            RefusalWord::ExplorationTooLarge,
+                            circuit.name().as_str(),
+                            format!(
+                                "the exploration reaches more than {} states \
+                                 (explore_state_limit), passed at level {}",
+                                grouped(EXPLORE_STATE_LIMIT),
+                                level + 1
+                            ),
+                        ));
+                    }
+                    seen.insert(next.clone());
                     states.push(next);
                     parents.push(Some((from, combination)));
                 }
@@ -146,7 +162,7 @@ pub fn explore(circuit: &Circuit, bound: u32) -> Result<Exploration, Refusal> {
         ticks
             .iter()
             .rev()
-            .map(|index| combinations.get(*index).cloned().unwrap_or_default())
+            .map(|index| combinations.get(*index))
             .collect()
     };
     let properties = circuit
@@ -203,20 +219,79 @@ pub fn require_finite(circuit: &Circuit) -> Result<(), Refusal> {
     }
 }
 
-/// Every combination of the present values of `inputs`, ordered lexicographically with the
-/// first input the most significant; one empty combination for no input.
-fn combinations(inputs: &[Port]) -> Vec<Vec<Value>> {
-    inputs.iter().fold(vec![Vec::new()], |partial, port| {
-        let values = port.ty.values().unwrap_or_default();
-        partial
+/// The number of input combinations of one tick of `circuit`, once every port and state is
+/// finite ([`require_finite`]) and the count is at most [`EXPLORE_INPUT_LIMIT`]. The count is
+/// multiplied in input order and refused as `ExplorationTooLarge` at the composite once the
+/// running product passes the limit, naming that input; no combination is built.
+pub fn require_input_limit(circuit: &Circuit) -> Result<u64, Refusal> {
+    Combinations::of(circuit)
+        .map(|combinations| u64::try_from(combinations.count).unwrap_or(u64::MAX))
+}
+
+/// The input combinations of one tick, each built when it is asked for: every exposed input
+/// over its present values, ordered lexicographically with the first input the most
+/// significant; one empty combination for no input.
+struct Combinations {
+    values: Vec<Vec<Value>>,
+    count: usize,
+}
+
+impl Combinations {
+    fn of(circuit: &Circuit) -> Result<Self, Refusal> {
+        require_finite(circuit)?;
+        let mut values = Vec::with_capacity(circuit.inputs().len());
+        let mut count: u64 = 1;
+        for port in circuit.inputs() {
+            let present = port.ty.values().unwrap_or_default();
+            count = count.saturating_mul(u64::try_from(present.len()).unwrap_or(u64::MAX));
+            if count > EXPLORE_INPUT_LIMIT {
+                return Err(Refusal::new(
+                    RefusalWord::ExplorationTooLarge,
+                    circuit.name().as_str(),
+                    format!(
+                        "one tick has more than {} input combinations (explore_input_limit), \
+                         passed at input `{}`",
+                        grouped(EXPLORE_INPUT_LIMIT),
+                        port.name
+                    ),
+                ));
+            }
+            values.push(present);
+        }
+        Ok(Self {
+            values,
+            count: usize::try_from(count).unwrap_or(usize::MAX),
+        })
+    }
+
+    /// The combination at `index` of the order, the last input the least significant.
+    fn get(&self, index: usize) -> Vec<Value> {
+        let mut rest = index;
+        let mut combination: Vec<Value> = self
+            .values
             .iter()
-            .flat_map(|prefix| {
-                values.iter().map(move |value| {
-                    let mut combination = prefix.clone();
-                    combination.push(value.clone());
-                    combination
-                })
+            .rev()
+            .map(|present| {
+                let count = present.len().max(1);
+                let value = present.get(rest % count).cloned().unwrap_or(Value::Absent);
+                rest /= count;
+                value
             })
-            .collect()
-    })
+            .collect();
+        combination.reverse();
+        combination
+    }
+}
+
+/// `n` with a comma between each group of three digits, as the refusals spell a limit.
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }

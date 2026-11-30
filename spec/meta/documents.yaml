@@ -206,13 +206,13 @@ meta:
       fields:
         - {name: name, of: name, required: true, summary: "Unique in the search."}
         - {name: point, of: word<point>, required: true, summary: "`kind` or `source`."}
-        - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`)."}
-        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`) or endpoints of outputs (`source`); the first is the base circuit's."}
+        - {name: at, of: endpoint, required: true, summary: "An instance (`kind`) or an instance's input (`source`); no two points of one search name the same place (rule `search`)."}
+        - {name: values, of: list<text>, required: true, summary: "Kind names (`kind`), each a kind with the same ports as the base instance's kind, or endpoints of outputs (`source`); the first is the base circuit's. Other values are refused up front (rule `search`)."}
 
     - name: search-expect
       summary: The result of `search`.
       fields:
-        - {name: product, of: integer, required: true, summary: "The number of variants, stated before any is evaluated."}
+        - {name: product, of: integer, required: true, summary: "The number of variants, stated before any is evaluated; a search whose product passes `search_limit` is refused instead and states no product."}
         - {name: rows, of: list<row>, required: true, summary: "One per variant, in enumeration order."}
 
     - name: row
