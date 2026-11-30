@@ -30,9 +30,10 @@ build order is one vertical slice through every layer first, then each layer wid
 
 - `slot task check`: file and no-Python checks, `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, then the test step.
-- The test step is `gatter-xtask test` (`task test`): `cargo nextest run --workspace` under a
-  deadline of 120 s (`--deadline <secs>` lowers it, never raises it), then the ten slowest tests
-  from nextest's JUnit report. The profile is `NEXTEST_PROFILE`, else `default`; CI sets `ci`.
+- The test step is `gatter-xtask test` (`task test`): it builds the test binaries
+  (`cargo nextest run --workspace --no-run`, bounded only by the build pool), then runs them with
+  `cargo nextest run --workspace` under a deadline of 120 s (`--deadline <secs>` lowers it, never
+  raises it), then prints the ten slowest tests from nextest's JUnit report. The profile is `NEXTEST_PROFILE`, else `default`; CI sets `ci`.
   Run `NEXTEST_PROFILE=ci slot task check` to run what CI runs.
 - Every nextest profile kills a test at 60 s; a test in `gatter-xtask` fails when a profile of
   `.config/nextest.toml` or the profile `check.yml` names does not.

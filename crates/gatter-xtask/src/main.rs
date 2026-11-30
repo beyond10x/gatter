@@ -59,7 +59,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                         .and_then(|c| u8::try_from(c).ok())
                         .unwrap_or(1),
                 ),
-                Ended::DeadlineExceeded => ExitCode::FAILURE,
+                Ended::DeadlineExceeded | Ended::BuildFailed(_) => ExitCode::FAILURE,
             })
         }
         "budget-proof" => {

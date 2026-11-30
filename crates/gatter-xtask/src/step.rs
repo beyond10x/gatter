@@ -1,5 +1,6 @@
-//! The test step of `task check`: `cargo nextest run --workspace` under a deadline of 120 s, then
-//! the ten slowest tests from nextest's JUnit report.
+//! The test step of `task check`: build the test binaries, run them with
+//! `cargo nextest run --workspace` under a deadline of 120 s, then print the ten slowest tests
+//! from nextest's JUnit report.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -24,13 +25,16 @@ pub enum Ended {
     Exited(ExitStatus),
     /// The deadline passed and the command was stopped.
     DeadlineExceeded,
+    /// The test binaries did not build; nothing ran. Only the test step ends this way.
+    BuildFailed(ExitStatus),
 }
 
 /// One run of the test step.
 #[derive(Debug)]
 pub struct StepReport {
     pub ended: Ended,
-    /// From the start of `cargo nextest run` to its end.
+    /// From the start of the test run to its end; the build before it is not counted. For a
+    /// failed build, the time of the build.
     pub elapsed: Duration,
     /// The tests of nextest's JUnit report of this run; empty when it wrote none.
     pub cases: Vec<TestCase>,
@@ -51,6 +55,33 @@ pub struct StepOptions {
     pub profile: String,
     /// Further arguments to `cargo nextest run`, such as a filter.
     pub nextest_args: Vec<String>,
+}
+
+/// The two phases of the step: building the test binaries, then running them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Build,
+    Run,
+}
+
+/// The arguments to cargo of one phase: `nextest run --workspace --profile <profile> <args>`, and
+/// `--no-run` for the build.
+pub fn nextest_args(options: &StepOptions, phase: Phase) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "nextest",
+        "run",
+        "--workspace",
+        "--profile",
+        &options.profile,
+    ]
+    .into_iter()
+    .map(String::from)
+    .chain(options.nextest_args.iter().cloned())
+    .collect();
+    if phase == Phase::Build {
+        args.push("--no-run".to_string());
+    }
+    args
 }
 
 /// A deadline in whole seconds, from 1 to 120.
@@ -138,8 +169,10 @@ pub fn junit_path(root: &Path, profile: &str) -> PathBuf {
     target.join("nextest").join(profile).join("junit.xml")
 }
 
-/// Runs the step once: `cargo nextest run --workspace --profile <profile> <args>` under the
-/// deadline, then reads the JUnit report this run wrote.
+/// Runs the step once. First it builds the test binaries (`cargo nextest run --no-run` with the
+/// same profile and arguments), bounded only by the build pool, so a cold build never fails the
+/// step on its deadline. Then it runs them under the deadline and reads the JUnit report this run
+/// wrote.
 pub fn run(options: &StepOptions) -> io::Result<StepReport> {
     let root = workspace_root()?;
     let report = junit_path(&root, &options.profile);
@@ -147,28 +180,30 @@ pub fn run(options: &StepOptions) -> io::Result<StepReport> {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
         _ => {}
     }
-    let mut command = Command::new(cargo());
-    command
+
+    let build_args = nextest_args(options, Phase::Build);
+    println!("test step: build: cargo {}", build_args.join(" "));
+    let build_start = Instant::now();
+    let built = Command::new(cargo())
         .current_dir(&root)
-        .args([
-            "nextest",
-            "run",
-            "--workspace",
-            "--profile",
-            &options.profile,
-        ])
-        .args(&options.nextest_args);
+        .args(&build_args)
+        .status()?;
+    if !built.success() {
+        return Ok(StepReport {
+            ended: Ended::BuildFailed(built),
+            elapsed: build_start.elapsed(),
+            cases: Vec::new(),
+        });
+    }
+
+    let run_args = nextest_args(options, Phase::Run);
     println!(
-        "test step: cargo nextest run --workspace --profile {}{}{} (deadline {} s)",
-        options.profile,
-        if options.nextest_args.is_empty() {
-            ""
-        } else {
-            " "
-        },
-        options.nextest_args.join(" "),
+        "test step: run: cargo {} (deadline {} s)",
+        run_args.join(" "),
         options.deadline.as_secs()
     );
+    let mut command = Command::new(cargo());
+    command.current_dir(&root).args(&run_args);
     let (ended, elapsed) = run_with_deadline(&mut command, options.deadline)?;
     let cases = std::fs::read_to_string(&report)
         .map(|x| junit::parse(&x))
@@ -191,6 +226,9 @@ pub fn summary(report: &StepReport, deadline: Duration) -> String {
             "test step: FAILED: the deadline of {} s passed; nextest was stopped after {secs:.1} s\n",
             deadline.as_secs()
         ),
+        Ended::BuildFailed(status) => {
+            format!("test step: FAILED: the test binaries did not build in {secs:.1} s ({status})\n")
+        }
     });
     text
 }

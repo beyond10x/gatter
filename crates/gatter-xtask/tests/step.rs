@@ -3,7 +3,33 @@
 use std::process::Command;
 use std::time::Duration;
 
-use gatter_xtask::step::{Ended, MAX_DEADLINE, parse_deadline, run_with_deadline};
+use gatter_xtask::step::{
+    Ended, MAX_DEADLINE, Phase, StepOptions, nextest_args, parse_deadline, run_with_deadline,
+};
+
+#[test]
+fn the_build_runs_first_with_the_same_flags_and_only_the_run_has_the_deadline() {
+    let options = StepOptions {
+        deadline: MAX_DEADLINE,
+        profile: "ci".to_string(),
+        nextest_args: vec!["-E".to_string(), "test(=x)".to_string()],
+    };
+    let build = nextest_args(&options, Phase::Build);
+    let run = nextest_args(&options, Phase::Run);
+    let expected_run = [
+        "nextest",
+        "run",
+        "--workspace",
+        "--profile",
+        "ci",
+        "-E",
+        "test(=x)",
+    ];
+    assert_eq!(run, expected_run);
+    let mut expected_build = expected_run.to_vec();
+    expected_build.push("--no-run");
+    assert_eq!(build, expected_build);
+}
 
 #[test]
 fn a_command_past_the_deadline_is_stopped() {

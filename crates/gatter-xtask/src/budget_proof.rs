@@ -7,7 +7,6 @@
 //!   deadline.
 
 use std::io;
-use std::process::Command;
 use std::time::Duration;
 
 use crate::junit::Outcome;
@@ -31,6 +30,9 @@ pub fn judge_kill(report: &StepReport) -> Result<String, String> {
         Ended::Exited(status) if !status.success() => status,
         Ended::Exited(_) => return Err("the step passed".to_string()),
         Ended::DeadlineExceeded => return Err("the step ended on its deadline".to_string()),
+        Ended::BuildFailed(status) => {
+            return Err(format!("the test binaries did not build ({status})"));
+        }
     };
     let case = report
         .cases
@@ -84,26 +86,9 @@ fn only(test: &str) -> Vec<String> {
         .collect()
 }
 
-/// Builds the test binaries, runs both parts and prints each verdict. True when both hold.
+/// Runs both parts through the test step, which builds before its deadline starts, and prints
+/// each verdict. True when both hold.
 pub fn run(profile: &str) -> io::Result<bool> {
-    let root = step::workspace_root()?;
-    println!("budget proof: building the test binaries (profile {profile})");
-    let built = Command::new(step::cargo())
-        .current_dir(&root)
-        .args([
-            "nextest",
-            "run",
-            "--workspace",
-            "--profile",
-            profile,
-            "--no-run",
-        ])
-        .status()?;
-    if !built.success() {
-        println!("budget proof: FAILED: the test binaries did not build ({built})");
-        return Ok(false);
-    }
-
     let parts = [
         (
             "a",
