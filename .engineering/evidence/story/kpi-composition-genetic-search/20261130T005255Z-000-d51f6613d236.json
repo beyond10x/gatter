@@ -1,0 +1,14 @@
+{
+  "at": "2026-11-30T00:52:55Z",
+  "actor": "human:operator",
+  "artifact": "story:kpi-composition-genetic-search",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "review_outcome",
+    "source": "review-result:plan-acceptance-round-1",
+    "review": "review-result:plan-acceptance-round-1",
+    "outcome": "fixed"
+  }
+}

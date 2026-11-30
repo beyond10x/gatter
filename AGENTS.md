@@ -8,14 +8,24 @@ structural variants. Humans start at [`README.md`](README.md); the design is
 
 ## State
 
-Design only (2026-11-26). No code, no ESS specification, no planning store. Public repository.
+Design decided for v0.1 (Q1, Q4, Q5 in design § 9.1); planning store adopted 2026-11-30. The
+build order is one vertical slice through every layer first, then each layer widened (design
+§ 10.1, `epic:kernel-v0-1`). Public repository.
 
 ## Map
 
 | path | what |
 |---|---|
 | `docs/design/gatter-v0.1.md` | the design: model, oracles, learned nodes, consumers, search |
-| `Taskfile.yml` | `task check`: the checks that exist for a design-only repository |
+| `.engineering/planning/` | the AEP planning store; change it only through `aep plan artifact` |
+| `Taskfile.yml` | `task check`: the gate |
+
+## Planning
+
+- Work is planned in the AEP store (`aep plan artifact list`). A story moves only through
+  `aep plan artifact move`; body files for `--from` go in `.engineering/drafts/` (git-ignored).
+- A batch of stories is built on one branch per story, merged into one integration branch, held to
+  one `task check`, and opened as one pull request.
 
 ## Owns
 
@@ -35,7 +45,8 @@ Design only (2026-11-26). No code, no ESS specification, no planning store. Publ
 
 - **IO-free kernel.** A kernel crate that gains a dependency or a `std` module that can do IO is a
   defect. The boundary test (design § 8) holds it once code exists.
-- **Spec first.** Gatter's nouns get an ESS domain in `spec/` before code (design § 10, story 1).
+- **Spec first.** Every noun gets its ESS entity in `spec/`, and every behaviour its `gatter/1`
+  document with the outcome it must produce, before the code that implements it (design § 10.1).
 - **No Python** in anything committed.
 - Builds and tests go through [`slot`](https://github.com/beyond10x/slot). The test step ends
   within 2 minutes and no test runs over 60 s. Exploration and search tests use small bounded
