@@ -1,0 +1,22 @@
+# `gatter kpi` over a composite that declares no KPI: there is nothing to derive or measure, and
+# the command does not make a result up (rule `kpi`). `check` admits the document; `kpi` refuses
+# it at `composite.kpis`.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate and no KPI.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+refuse:
+  command: kpi
+  word: MalformedDocument
+  at: composite.kpis

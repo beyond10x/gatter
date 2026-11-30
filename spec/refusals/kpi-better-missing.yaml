@@ -1,0 +1,24 @@
+# A KPI with no `better`: which way is better is always declared, since the search and the front
+# read it (rule `kpi`). The reader refuses it, for every command, at the key.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate, with a KPI that does not say which way is better.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure: g
+  kpis:
+    - {name: cost, unit: units, compose: additive, figures: {and: 2}}
+refuse:
+  command: check
+  word: MalformedDocument
+  at: composite.kpis[0].better

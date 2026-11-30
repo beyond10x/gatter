@@ -1,0 +1,31 @@
+# The KPIs are derived for every variant, so a value of a `kind` point must be one the KPIs can be
+# derived for: the figures of `cost` give a value for `and` and none for `or` (rule `search`, step
+# 2 of rule `kpi`). The search is refused up front at the value, as `MalformedDocument`, before any
+# variant is evaluated.
+format: gatter/1
+composite:
+  name: tiny
+  summary: One gate that the search may exchange for one the cost has no figure for.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: g, kind: and, params: {t: bool}}
+  connections:
+    - {from: x, to: g.a}
+    - {from: y, to: g.b}
+    - {from: g.z, to: z}
+  structure: g
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2}}
+search:
+  mode: exhaustive
+  require: []
+  points:
+    - {name: g_kind, point: kind, at: g, values: [and, or]}
+refuse:
+  command: search
+  word: MalformedDocument
+  at: search.points[0].values[1]

@@ -1,0 +1,40 @@
+# The instance `e` is of the entry `pair`, which has no `structure`: its value cannot come from
+# figures, since an entry is no atom, so the entry must say how its instances compose (rule
+# `kpi-compose`, step 2 of rule `kpi`). `check` admits the document; `kpi` refuses it as
+# `InvalidKpi` at the instance of the entry.
+format: gatter/1
+composites:
+  - name: pair
+    summary: One gate, with no structure.
+    inputs:
+      - {name: p, type: bool}
+      - {name: r, type: bool}
+    outputs:
+      - {name: z, type: bool}
+    instances:
+      - {name: g, kind: and, params: {t: bool}}
+    connections:
+      - {from: p, to: g.a}
+      - {from: r, to: g.b}
+      - {from: g.z, to: z}
+composite:
+  name: tiny
+  summary: One entry in use.
+  inputs:
+    - {name: x, type: bool}
+    - {name: y, type: bool}
+  outputs:
+    - {name: z, type: bool}
+  instances:
+    - {name: e, kind: pair}
+  connections:
+    - {from: x, to: e.p}
+    - {from: y, to: e.r}
+    - {from: e.z, to: z}
+  structure: e
+  kpis:
+    - {name: cost, unit: units, better: lower, compose: additive, figures: {and: 2}}
+refuse:
+  command: kpi
+  word: InvalidKpi
+  at: tiny/e
